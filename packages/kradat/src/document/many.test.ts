@@ -14,10 +14,12 @@ import { addTextField } from "../forms/add-field";
 import { getField, getFields } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import { drawGroup } from "../graphics/draw-group";
+import { drawStamp } from "../graphics/draw-image";
 import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText, layoutText } from "../graphics/draw-text";
+import { createStamp } from "../graphics/stamp";
 import type { TextContent, TextLayout } from "../graphics/text-layout";
-import { PdfDict, PdfName, PdfString } from "../syntax/values";
+import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 import { readText, type ReadTextOptions } from "../text/read-text";
 import { addAttachment, getAttachment, getAttachments } from "./attachments";
 import { createPdf } from "./create";
@@ -26,6 +28,7 @@ import { flattenPdf } from "./flatten";
 import { loadPdf } from "./load";
 import { mergePdfs } from "./merge";
 import { addPage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 
 const COLORS = ["#000", "#c00"] as const;
@@ -39,7 +42,7 @@ const WORDS = "and then the river goes on through the hills";
 const numbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 
 /** The text of a very wide page */
-function readPage(content: string, options?: ReadTextOptions): string {
+function readPage(content: string): string {
   const pdf = loadPdf(
     makePdf({
       objects: {
@@ -50,7 +53,27 @@ function readPage(content: string, options?: ReadTextOptions): string {
     }),
   );
 
-  return readText(pdf.pages[0], options).text;
+  return readText(pdf.pages[0]).text;
+}
+
+/**
+ * The same for a table with too many ways to divide it. It is right to read it row by row, but there could have been
+ * columns that nobody looked for.
+ */
+function readTable(content: string): string {
+  const { warn } = console;
+  const warnings: string[] = [];
+
+  console.warn = (text: string) => warnings.push(text);
+
+  try {
+    return readPage(content);
+  } finally {
+    console.warn = warn;
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("too many gaps in its text to look for columns in all of them");
+    expect(warnings[0]).toContain("detectColumns: false");
+  }
 }
 
 function withPages(count: number): PdfDocument {
@@ -223,9 +246,7 @@ describe("many", () => {
     const text = lines.map(() => cells.join(" ")).join("\n");
 
     // The time doubled with each column
-    expect(readPage(content)).toBe(text);
-    // Also without a limit, because the same parts of it are only looked at once
-    expect(readPage(content, { columns: { searchEffortLimit: Infinity } })).toBe(text);
+    expect(readTable(content)).toBe(text);
   });
 
   it("columns of a table with empty cells", () => {
@@ -239,7 +260,7 @@ describe("many", () => {
       row.map(({ column, text }) => `1 0 0 1 ${column * 200} ${900 - i * 15} Tm (${text}) Tj`),
     );
 
-    expect(readPage(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
+    expect(readTable(`BT /F 7 Tf ${cells.join(" ")} ET`)).toBe(
       rows.map(row => row.map(({ text }) => text).join(" ")).join("\n"),
     );
   });
@@ -315,5 +336,49 @@ describe("many", () => {
 
     expect(links).toHaveLength(5000);
     expect(links.every((link, i) => link.destination?.page === again.pages[i % 10])).toBe(true);
+  });
+
+  it("areas of a page to redact", () => {
+    // With marks in each other around the first one, which all have words that have to go
+    const count = 60_000;
+    const marks = `${"/P <</ActualText(a)>> BDC ".repeat(count)}0 0 5 5 re f ${"EMC ".repeat(count)}`;
+    const text = `BT /F 5 Tf 0 20 Td ${"0 1 Td (some text) Tj ".repeat(900)}ET`;
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 1000 1000]/Contents 4 0 R/Resources<</Font<</F ${FONT}>>>>>>`,
+          4: streamSource(marks + text),
+        },
+      }),
+    );
+    const [page] = pdf.pages;
+
+    redact(page, [
+      { x: 0, y: 990, width: 10, height: 10 },
+      ...numbers(2000).map(i => ({ x: 200 + (i % 50) * 10, y: 100 + i / 4, width: 5, height: 5 })),
+    ]);
+
+    // The text is between the areas, so all of it stays
+    expect(readText(page).text.match(/some text/g)).toHaveLength(900);
+  });
+
+  it("pages with the same stamp to redact", () => {
+    const pdf = withPages(1500);
+    const stamp = createStamp(pdf, { width: 50, height: 50 });
+
+    drawRectangle(stamp, { x: 0, y: 0, width: 10, height: 10 }, { fill: "#000" });
+    drawRectangle(stamp, { x: 30, y: 30, width: 10, height: 10 }, { fill: "#000" });
+    pdf.pages.forEach(page => drawStamp(page, { stamp, x: 0, y: 0 }));
+
+    for (const page of pdf.pages) {
+      redact(page, { x: 0, y: 0, width: 20, height: 20 });
+    }
+
+    const { objects } = loadPdf(savePdf(pdf));
+    const kinds = [...objects.numbers()].map(i => toDict(objects.get(i))?.name("Subtype"));
+
+    // Each page has what is left of it, and the original is gone
+    expect(kinds.filter(kind => kind === "Form")).toHaveLength(1500);
   });
 });

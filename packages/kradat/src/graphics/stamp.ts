@@ -7,13 +7,14 @@ import { Canvas, type Drawable, type DrawingTarget, type PlacedLink } from "./ca
 import { ContentWriter, findNoPlace, Resources } from "./content";
 import { Matrix } from "./matrix";
 
-/** Make a drawing that can be used on many pages, such as a logo or a watermark. */
+/**
+ * Make a drawing that can be used on many pages, such as a logo or a watermark.
+ *
+ * @param size How large it is, before `drawStamp()` makes it larger or smaller
+ */
 export function createStamp(
   pdf: PdfDocument,
-  {
-    width,
-    height,
-  }: {
+  size: {
     /** In points */
     width: number;
     /** In points */
@@ -21,6 +22,7 @@ export function createStamp(
   },
 ): PdfStamp {
   const { context } = pdf;
+  const { width, height } = size;
 
   if (!(width > 0 && height > 0 && findNoPlace([width, height]) === undefined)) {
     reportValue(context, `A stamp cannot be ${width} × ${height}`, ". It is empty");

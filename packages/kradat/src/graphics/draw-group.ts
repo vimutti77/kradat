@@ -6,6 +6,7 @@ import { hasLayer } from "./layer-rules";
 import { type Box, intersect, Matrix } from "./matrix";
 import {
   addGroup,
+  blendOf,
   decoration,
   drawNowhere,
   leaveOut,
@@ -18,6 +19,7 @@ import {
 } from "./paint";
 import { PathWriter } from "./path";
 import type { DrawingKind } from "./tags";
+import { fillRuleOf } from "./values";
 
 /**
  * Draw several things with something in common, such as a layer, or a turn.
@@ -48,8 +50,8 @@ function drawAs<T extends Canvas>(
   draw: (canvas: T) => void,
 ): void {
   const { context } = canvas;
-  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity, blend } = options;
-  const { clip, clipRule, mask, isolate = false, layer } = options;
+  const { x = 0, y = 0, rotate = 0, scale = 1, transform, opacity } = options;
+  const { clip, mask, isolate = false, layer } = options;
   const matrix = (transform ?? Matrix.identity)
     .then(Matrix.scale(scale))
     .then(Matrix.rotate(rotate))
@@ -70,6 +72,8 @@ function drawAs<T extends Canvas>(
     return;
   }
 
+  const blend = blendOf(options.blend, canvas);
+  const clipRule = fillRuleOf(options.clipRule, "clipRule", context);
   const frame = clip === undefined ? undefined : clipOf(canvas, clip);
   const above = canvas.group;
   const target = canvas.current;

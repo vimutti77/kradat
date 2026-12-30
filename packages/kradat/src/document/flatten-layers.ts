@@ -7,6 +7,7 @@ import { hasLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
 import { Matrix } from "../graphics/matrix";
 import { WORDS } from "../graphics/tags";
 import { nameOf } from "../graphics/walk-content";
+import { needWord, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import {
@@ -36,6 +37,8 @@ export interface FlattenLayersOptions {
   as?: "screen" | "print";
 }
 
+const USES: Words<NonNullable<FlattenLayersOptions["as"]>> = { screen: true, print: true };
+
 /**
  * Make what the visible layers show a part of the pages, and remove the hidden ones with everything
  * in them: text, pictures, comments and form fields. Nobody can show that again, or find it in the
@@ -49,8 +52,10 @@ export interface FlattenLayersOptions {
  */
 export function flattenLayers(
   pdf: PdfDocument,
-  { layers, as = "screen" }: FlattenLayersOptions = {},
+  { layers, as: use = "screen" }: FlattenLayersOptions = {},
 ): void {
+  // The others would remove what somebody wants to keep, and nobody can get it back
+  const as = needWord(USES, use, "`as` of layers to flatten");
   const { catalog, context, pages } = pdf;
   const { objects, tags, list } = context;
   const all = getLayers(pdf);

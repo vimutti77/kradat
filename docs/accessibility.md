@@ -165,17 +165,14 @@ tags yourself, and draw into them:
 const pdf = createPdf({ tagged: true });
 const contents = addTag(pdf.tags, "Sect");
 const paragraph = addTag(pdf.tags, "P");
-let rest = longText;
+const place = { x: 40, y: 40 };
+const options = { width: 200, height: 100, font, tag: paragraph };
 
 // It goes on on the next page, but is one paragraph
-while (rest) {
-  const box = { x: 40, y: 40, width: 200, height: 100 };
+let { rest } = drawText(addPage(pdf), { ...place, text: longText }, options);
 
-  ({ rest } = drawText(
-    addPage(pdf),
-    { text: rest, x: box.x, y: box.y },
-    { width: box.width, height: box.height, font, tag: paragraph },
-  ));
+while (rest) {
+  ({ rest } = drawText(addPage(pdf), { ...place, text: rest }, options));
 }
 
 // It is drawn last, but read first
@@ -211,11 +208,10 @@ Something else that leads somewhere, such as a picture, is in a tag that you add
 const pdf = createPdf({ tagged: true });
 const page = addPage(pdf);
 const tag = addTag(pdf.tags, "Link");
-const place = { x: 40, y: 40, width: 60 };
 const box = drawImage(
   page,
-  { image: logo, x: place.x, y: place.y },
-  { width: place.width, tag: addTag(tag, "Figure"), alt: "Our company" },
+  { image: logo, x: 40, y: 40 },
+  { width: 60, tag: addTag(tag, "Figure"), alt: "Our company" },
 );
 
 addLink(page, { area: box, target: { url: "https://example.com" } }, { tag });
@@ -254,12 +250,12 @@ movePage(all, { page: all.pages[1], to: 0 });
 
 If only some files have tags, the merged document has those. But screen readers leave out pages without any, so there is a
 warning that says which pages these are. It is the same for `addPagesFrom()`. The warning goes to the console, or to
-`onError`:
+`onWarning`:
 
 ```ts
 const pdf = mergePdfs([file, otherFile], {
   // Pages 3 to 5 have no tags, so that screen readers leave them out
-  onError: error => console.log(error.message),
+  onWarning: warning => console.log(warning.message),
 });
 ```
 

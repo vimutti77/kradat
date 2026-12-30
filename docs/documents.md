@@ -30,7 +30,7 @@ There is no `await` here: only [signatures](signatures.md) and the start of some
 | Option          | Default                              | What it does                                                                                                         |
 | --------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `incremental`   | `true` for documents with signatures | Adds the changes behind the original file, so that signatures stay valid. `pdf.canSaveIncrementally` says if it can. |
-| `objectStreams` | `true`                               | Packs objects together, for smaller files. Very old readers need `false`.                                            |
+| `objectStreams` | `true`, but `false` for PDF/A-1      | Packs objects together, for smaller files. Very old readers need `false`.                                            |
 
 ## Add, move and remove pages
 
@@ -88,15 +88,33 @@ const first = addPage(pdf);
 pdf.pageLabels = [...pdf.pageLabels, { from: pdf.pages.indexOf(first), prefix: "B-" }]; // …, B-1
 ```
 
-When you add, move or remove pages, the part that they are in gets longer or shorter, and all numbers stay in
-order. Where a part begins, a new page becomes the first one of it. It can also go on with the part in front:
+When you add a page, all others keep their numbers, because these can be printed on them. The new page goes on from the one
+in front of it. With `shiftPageLabels`, it takes the number of the page that was there, and all behind it go up by one:
 
 ```ts
 const pdf = loadPdf(file);
 
 pdf.pageLabels = [{ from: 0, style: "LowerRoman" }, { from: 1 }]; // i, 1, 2
 
-addPage(pdf, { at: 1, continuePageLabels: true }); // i, ii, 1, 2, and not i, 1, 2, 3
+addPage(pdf, { at: 1 }); // i, ii, 1, 2
+addPage(pdf, { at: 3, shiftPageLabels: true }); // i, ii, 1, 2, 3
+```
+
+If you did not number the pages, and the file does not do so either, they are always counted 1, 2, 3. When you move or
+remove a page, those of the same part are counted anew. To remove pages and keep the numbers of the others, take the
+others with `extractPages()`.
+
+A cover in front of all pages is "1", and the others stay as they are. It can also have a name, or no number:
+
+```ts
+const pdf = loadPdf(file);
+
+addPage(pdf, { at: 0 });
+
+pdf.pageLabels = [
+  { from: 0, style: "None", prefix: "Cover" },
+  { from: 1, style: "LowerRoman" }, // i, ii, iii, …
+];
 ```
 
 Pages of another document keep the numbers that they had there, if one of the two documents has others than
@@ -154,6 +172,10 @@ copy.protection; // { permissions: { copy: false, … }, isOwner: false }
 
 `unprotectPdf()` takes the protection away.
 
+If a password is empty, everyone can open the document. So it is an error, also in production, if a password is there but
+has no value, such as `userPassword: process.env.PDF_PASSWORD` without that setting, or if neither a password nor the
+`permissions` keep anybody from anything. To let everyone open it, leave the `userPassword` out.
+
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and
 not all of them respect it.
 
@@ -195,8 +217,8 @@ Look at the result before you send it to somebody, and think of these:
 - Pictures with JPEG 2000 or JBIG2 have other data after that, which often takes more space. They look the same.
 - Pictures that Kradat cannot read, such as damaged ones, can only go as a whole. If a part of one is in the area, that is
   a `PdfError` during development, and nothing changes. In production, all of the picture goes, with a warning.
-- An area that cannot be, such as with `NaN` as its `x`, is an error during development, too. In production, nothing is
-  removed there, with a warning. With [`onError`](#what-is-no-reason-to-stop), you decide yourself, such as to stop.
+- An area that cannot be, such as with `NaN` as its `x`, is always an error, also in production, and nothing is removed.
+  Otherwise a name could stay in a file that you send away.
 - In documents with [tags](accessibility.md), the words for a picture are gone if a part of it is, because they can tell
   what was there. [`verifyStandards()`](accessibility.md#pdfua-check-it) says which pictures have none.
 
@@ -248,6 +270,17 @@ for (const { name, data } of getAttachments(pdf)) {
 }
 ```
 
+Each file has a name of its own. If it is taken, that is [an error during development](#what-is-no-reason-to-stop). In
+production there is a warning, and the new file gets another one, such as `data (2).xml`. To replace a file, remove the
+old one first:
+
+```ts
+removeAttachment(pdf, "data.xml");
+addAttachment(pdf, { name: "data.xml", data: new TextEncoder().encode("<b/>") });
+```
+
+`removeAttachment()` also takes what `getAttachments()` gives, and tells whether there was one.
+
 Those are for the whole document. Files can also be [on a page](annotations.md#highlight-and-comment), as a comment. This gets all of
 them:
 
@@ -264,7 +297,8 @@ you save the files of other people.
 
 With `@kradat/standards`, `verifyStandards(pdf, ["PDF/A-3u"])` makes documents for archives, and `PDF/UA-1` is for those that
 everyone can read. The guides for [PDF/A](pdf-a.md) and [screen readers](accessibility.md#pdfua-check-it) say what they
-need. `pdf.standards` is what a file says that it follows.
+need. `pdf.standards` is what a file says that it follows. If you
+[change such a file](pdf-a.md#files-that-you-have), check it again.
 
 ## Errors
 
@@ -285,15 +319,14 @@ try {
 Kradat can go on without some things: [letters that no font has](drawing.md#letters-that-are-missing), what
 [standards](#documents-that-follow-standards) do not allow, [tags](accessibility.md#the-tags) that do not exist or are in
 the wrong place, [images](reading-text.md#images) that it cannot read, [links](annotations.md#add-links) in comments, and
-wrong values for [what you draw](drawing.md) and for comments. That should show up while you develop, and not stop your program later.
-So it depends on `NODE_ENV` what happens:
+wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments. That should show up while you develop, and not
+stop your program later. So it depends on `NODE_ENV` what happens:
 
 - With `development` or `test`, they are an error.
 - With `production`, or if it is not set, there is a warning in the console. In a browser without a bundler, there is
   no `NODE_ENV`, so it is the same there.
 
-To decide yourself, and to send the warnings to your log, use `onError`. If you throw the error, that stops. If not,
-Kradat goes on:
+To decide yourself, use `onError`. If you throw the error, that stops. If not, Kradat goes on:
 
 ```ts
 const pdf = loadPdf(formFile, {
@@ -302,30 +335,47 @@ const pdf = loadPdf(formFile, {
       throw error;
     }
 
-    console.warn(error.message);
+    console.error(error.message);
   },
+  onWarning: warning => console.log(warning.message),
 });
 ```
 
-`createPdf()` and `mergePdfs()` have the same option.
+`onWarning` gets the warnings, so that you can send them to your log. Some of them are about no mistake at all, but about what
+can be different from what you expect, such as a shadow in an SVG file that Kradat cannot draw, or pages without tags. These
+are warnings while you develop as well, and never go to `onError`. Without `onWarning`, all warnings go to the console.
+
+`createPdf()`, `mergePdfs()` and `extractPages()` have the same options.
 
 Many values come from data, such as the color of a customer, or a photo that someone uploaded. This is what takes the place
 of one that cannot be:
 
-| Wrong                                                               | Instead                                 |
-| ------------------------------------------------------------------- | --------------------------------------- |
-| A color that is none, such as `#red`                                | Black                                   |
-| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                      |
-| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps  |
-| The size of a text, its fonts, or a `width` below 0                 | 12, Helvetica, or lines that do not end |
-| The `width` of a table or a column that is no number, or too small  | As wide as the cells need               |
-| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down     |
-| The path of an SVG                                                  | As much of it as can be read            |
-| A `clip`                                                            | Nothing is cut off                      |
-| An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                          |
-| The size of a [pattern](drawing.md#patterns)                        | An area without it                      |
-| A position that is no number, or a shape without enough points      | It is left out                          |
-| The `searchEffortLimit` for columns                                 | 50,000                                  |
+| Wrong                                                               | Instead                                |
+| ------------------------------------------------------------------- | -------------------------------------- |
+| A color that is none, such as `#red`                                | Black                                  |
+| Parts of a color, or an `opacity`, that do not go from 0 to 1       | The nearest number                     |
+| The width of a line, or its dashes                                  | A line that is 1 wide, or without gaps |
+| A word that an option does not know, such as `align: "middle"`      | As without this option                 |
+| The size of a text, or a `width` below 0                            | 12, or lines that do not end           |
+| A font that is none                                                 | As without it                          |
+| The `width` of a table or a column that is no number, or too small  | As wide as the cells need              |
+| A `height` without space for a line or a row, also on the next page | One is drawn, and goes further down    |
+| The path of an SVG                                                  | As much of it as can be read           |
+| A `clip`                                                            | Nothing is cut off                     |
+| An image or an [SVG file](drawing.md#svg-files) that is damaged     | An empty space                         |
+| The size of a [pattern](drawing.md#patterns)                        | An area without it                     |
+| A position that is no number, or a shape without enough points      | It is left out                         |
+| Numbers for a page that does not exist, or for the same one twice   | They are left out                      |
+| The `size` of a new page                                            | `a4`                                   |
+| The `rotation` of a page, or a box such as its `cropBox`            | It stays as it was                     |
+| The size of the text in a form field                                | As without it                          |
+| What a button does                                                  | Nothing, or what it did before         |
+| The name of a new field or attachment, if it is taken               | One with a number, such as `a (2).txt` |
+
+Some mistakes are always an error, because nobody would see in time what went wrong: a place for
+[`redact()`](#black-out-names-and-numbers) that is none, passwords, `permissions` and the `algorithm` of `protectPdf()`, the
+`as` of [`flattenLayers()`](drawing.md#remove-hidden-layers), what [signatures](signatures.md) allow and how they are
+checked, and values for form fields.
 
 ## Show it on a web page
 

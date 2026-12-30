@@ -3,7 +3,7 @@
  * them, and programs that show the text in another way (ISO 32000-1, 14.7 and 14.8).
  */
 
-import { PdfError, type Reporter, reportValue } from "../syntax/errors";
+import { PdfError, type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { visitNumberTree } from "../syntax/number-tree";
 import type { ObjectStore } from "../syntax/store";
@@ -412,18 +412,19 @@ const listOf = (names: readonly string[]): string =>
     .join(", ")
     .replace(/, ([^,]*)$/, " or $1");
 
-const NUMBERINGS: readonly string[] = [
-  ...["None", "Disc", "Circle", "Square", "Decimal"],
-  ...["UpperRoman", "LowerRoman", "UpperAlpha", "LowerAlpha"],
-];
-const SCOPES: readonly string[] = ["Column", "Row", "Both"];
+const NUMBERINGS: Words<NonNullable<TagDetails["numbering"]>> = {
+  ...{ None: true, Disc: true, Circle: true, Square: true, Decimal: true },
+  ...{ UpperRoman: true, LowerRoman: true, UpperAlpha: true, LowerAlpha: true },
+};
+const SCOPES: Words<NonNullable<TagDetails["scope"]>> = { Column: true, Row: true, Both: true };
 
 /** What only some tags have (14.8.5) */
 function attributesOf(options: TagDetails, reporter: Reporter): PdfDict | undefined {
   const { name } = options;
 
   if (name === "L") {
-    const numbering = wordOf(options.numbering, "Disc", NUMBERINGS, reporter);
+    const numbering =
+      wordOf(NUMBERINGS, options.numbering, "numbering of a list", reporter) ?? "Disc";
 
     return new PdfDict({ O: PdfName.of("List"), ListNumbering: PdfName.of(numbering) });
   }
@@ -442,33 +443,17 @@ function attributesOf(options: TagDetails, reporter: Reporter): PdfDict | undefi
   return new PdfDict({
     O: PdfName.of("Table"),
     Scope:
-      name === "TH" ? PdfName.of(wordOf(options.scope, "Column", SCOPES, reporter)) : undefined,
+      name === "TH"
+        ? PdfName.of(wordOf(SCOPES, options.scope, "scope of a cell", reporter) ?? "Column")
+        : undefined,
     ColSpan: colSpan === 1 ? undefined : colSpan,
     RowSpan: rowSpan === 1 ? undefined : rowSpan,
   });
 }
 
-/** One of the words that a tag can have. Another one is as if nobody gave it. */
-function wordOf(
-  given: string | undefined,
-  usual: string,
-  words: readonly string[],
-  reporter: Reporter,
-): string {
-  if (given === undefined || words.includes(given)) {
-    return given ?? usual;
-  }
+function spanOf(span: number | undefined, what: string, reporter: Reporter): number {
+  const given = span ?? 1;
 
-  reportValue(
-    reporter,
-    `A tag cannot have "${given}", only ${words.join(", ")}`,
-    `. It is ${usual} instead`,
-  );
-
-  return usual;
-}
-
-function spanOf(given = 1, what: string, reporter: Reporter): number {
   if (Number.isInteger(given) && given >= 1) {
     return given;
   }
@@ -705,7 +690,10 @@ export class TagTree implements Pending {
   }
 
   /** A tag, or undefined if there is none with its name, which is as if nobody gave one. */
-  known(tag: Tag | undefined): Tag | undefined {
+  known(given: Tag | undefined): Tag | undefined {
+    // Data has null for what nobody has said
+    const tag = given ?? undefined;
+
     return tag === undefined ||
       tag === "Artifact" ||
       tag instanceof PdfTag ||
@@ -720,7 +708,10 @@ export class TagTree implements Pending {
       return true;
     }
 
-    reportValue(this.context, `There is no tag "${name}"`, ". It is as without it");
+    // Without TypeScript, it can be anything
+    const given = typeof name === "string" ? `"${name}"` : `of the type ${typeof name}`;
+
+    reportValue(this.context, `There is no tag ${given}`, ". It is as without it");
 
     return false;
   }

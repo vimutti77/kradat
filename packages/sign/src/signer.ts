@@ -21,7 +21,8 @@ export interface Signer {
   sign(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array>;
 }
 
-export interface SignerOptions {
+/** A key, and the certificate that says whose it is. */
+export interface CertifiedKey {
   /**
    * The key from `crypto.subtle`, which does not have to be exportable, or its bytes in the format
    * PKCS #8
@@ -32,7 +33,7 @@ export interface SignerOptions {
 }
 
 /** Sign with a key and its certificate. */
-export async function createSigner({ key, certificates }: SignerOptions): Promise<Signer> {
+export async function createSigner({ key, certificates }: CertifiedKey): Promise<Signer> {
   if (certificates.length === 0) {
     throw new PdfError("invalid-use", "A signature needs the certificate of its key");
   }

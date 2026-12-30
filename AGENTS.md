@@ -69,7 +69,7 @@ types can come from anywhere (`import type`).
 
 ## The API
 
-Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, "Hi", { x: 50, y: 50 })`. Bundlers
+Objects are data, and functions do things: `page.rotation = 90`, but `drawText(page, { text: "Hi", x: 50, y: 50 })`. Bundlers
 leave out functions that an app does not use, but not methods.
 
 Read [API-DESIGN.md](API-DESIGN.md) before you propose or add anything to the API: names, parameters, and which package it
@@ -109,6 +109,9 @@ Limits that a format has, or that only stop damaged files from going on forever,
   case, such as `feat: read WOFF2 fonts`.
 - A pull request says what somebody may want to decide, such as names, defaults and looks, also if it is only a fix.
 - What a review asks for goes into the same pull request.
+- After the merge, remove the worktree that you made for it and its local branch, with `git worktree remove` and
+  `git branch -d`. Look first for changes without a commit, and for files in `output/` that somebody may still want: git
+  does not keep those. If the folder is still there afterwards, such as with an empty `node_modules`, delete it too.
 - Ask before you merge, push a tag or publish. A tag puts the packages on npm: [RELEASING.md](RELEASING.md) says how
   to make a release.
 - The repository is public: no private paths, mail addresses or private files, also not in tests.
@@ -127,6 +130,7 @@ Limits that a format has, or that only stop damaged files from going on forever,
   the message to `reportValue()`, and then go on. It is an error with `NODE_ENV`
   `development` or `test`, and a warning in the console otherwise. If the caller has `onError`, that decides instead.
   What is no mistake, but can look a little different, goes to `warn()`: that is a warning in development too.
+  Warnings go to the `onWarning` of the caller, or to the console, and never to `onError`.
 - Comments say why, or name the part of ISO 32000-1 that asks for something.
 - What changes in the API changes in `docs/` too. `docs.test.ts` runs every example there.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for

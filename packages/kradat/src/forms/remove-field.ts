@@ -1,10 +1,28 @@
+import type { PdfDocument } from "../document/document";
+import { PdfError } from "../syntax/errors";
 import type { PdfDict } from "../syntax/values";
 import type { PdfField } from "./field";
 import { toField } from "./fields";
 import type { Form } from "./form";
 
-/** Remove a field from the document, with all places where it is. */
-export function removeField(field: PdfField): void {
+/**
+ * Remove a field from the document, with all places where it is. Nothing happens if it is not there anymore.
+ *
+ * @param field One of this document, such as from `getField()`
+ */
+export function removeField(pdf: PdfDocument, field: PdfField): void {
+  checkOwner(pdf, field);
+  takeOut(field);
+}
+
+/** A field changes its own document, and that has to be the one that the caller names. */
+export function checkOwner(pdf: PdfDocument, field: PdfField): void {
+  if (field.form.objects.context !== pdf.context) {
+    throw new PdfError("foreign-object", "The field belongs to another document");
+  }
+}
+
+export function takeOut(field: PdfField): void {
   const { form, node } = field;
 
   form.change();
@@ -22,7 +40,7 @@ export function removeFieldsAt(form: Form, places: ReadonlySet<PdfDict>): void {
 
   for (const node of places.size > 0 ? form.nodes : []) {
     if (node.widgets.some(widget => places.has(widget))) {
-      removeField(toField(form, node));
+      takeOut(toField(form, node));
     }
   }
 }

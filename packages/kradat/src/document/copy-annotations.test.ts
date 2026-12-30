@@ -7,7 +7,7 @@ import { addButton, addTextField } from "../forms/add-field";
 import { readFormValues } from "../forms/fill-form";
 import { getButton, getField, getFields, getTextField } from "../forms/get-fields";
 import { decodeStream } from "../syntax/filters";
-import { deref, PdfDict, PdfStream, PdfString } from "../syntax/values";
+import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -171,6 +171,37 @@ describe("adding the pages of a document with a form", () => {
     expect(readFormValues(reload(pdf))).toEqual({ a: "first", "a (2)": "0" });
     removePage(pdf, pdf.pages[0]);
     expect(readFormValues(reload(pdf))).toEqual({ "a (2)": "0" });
+  });
+
+  it("lets the buttons of each copy change the fields on their own page", () => {
+    // The copies shared what their buttons do, so that all of them emptied the fields of the last one
+    const other = withFields("a");
+    const { dict } = addButton(other, { name: "reset", page: other.pages[0], ...place });
+    const [a, b] = ["a", "b"].map(text => PdfString.ofText(text));
+    const hide = (T: PdfValue) => new PdfDict({ S: PdfName.of("Hide"), T });
+    const action = new PdfDict({
+      S: PdfName.of("ResetForm"),
+      Fields: [a],
+      Next: [hide(a), hide([a, b])],
+    });
+
+    dict.set("A", other.objects.add(action));
+
+    const pdf = createPdf();
+
+    addPagesFrom(pdf, other, { pages: [0, 0] });
+
+    const namesIn = (name: string) => {
+      const reset = getButton(reload(pdf), name).dict.dict("A");
+      const [one, two] = (reset?.array("Next") ?? []).map(deref) as PdfDict[];
+      const textsOf = (values: unknown) =>
+        [values].flat().map(item => (item instanceof PdfString ? item.text : item));
+
+      return [reset?.array("Fields"), one.get("T"), two.array("T")].map(textsOf);
+    };
+
+    expect(namesIn("reset")).toEqual([["a"], ["a"], ["a", "b"]]);
+    expect(namesIn("reset (2)")).toEqual([["a (2)"], ["a (2)"], ["a (2)", "b"]]);
   });
 
   it("keeps fields that are on no page if it takes all pages", () => {

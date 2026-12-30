@@ -29,7 +29,8 @@ import {
 import { varyFeatures, varyPositions } from "./vary-layout";
 import { WorkLimit } from "./work-limit";
 
-export interface StaticFontOptions {
+/** For all functions here that read a font file. */
+export interface FontFileOptions {
   /** Which font of a collection (.ttc) to use. Defaults to 0, the first one */
   face?: number;
 }
@@ -71,7 +72,7 @@ const MAX_DEPTH = 32;
  */
 export const readAxes = (
   file: Uint8Array | ArrayBuffer,
-  options: StaticFontOptions = {},
+  options: FontFileOptions = {},
 ): FontAxis[] => axesOf(read(file, options));
 
 /**
@@ -79,12 +80,12 @@ export const readAxes = (
  *
  * @param file The bytes of the font: TTF, OTF, TTC or WOFF
  * @param axes Such as `{ wght: 700 }` for bold letters. `readAxes()` tells what can be changed. What is
- * left out has its usual value
+ * left out has its usual value, and `{}` is the usual look
  */
 export function createStaticFont(
   file: Uint8Array | ArrayBuffer,
-  axes: AxisValues = {},
-  options: StaticFontOptions = {},
+  axes: AxisValues,
+  options: FontFileOptions = {},
 ): Uint8Array<ArrayBuffer> {
   const font = read(file, options);
   const all = axesOf(font);
@@ -93,7 +94,7 @@ export function createStaticFont(
   return writeTables(new Look(font, all, values).tables());
 }
 
-function read(file: Uint8Array | ArrayBuffer, { face }: StaticFontOptions): TrueTypeFont {
+function read(file: Uint8Array | ArrayBuffer, { face }: FontFileOptions): TrueTypeFont {
   // A copy, because numbers in it change
   const font = TrueTypeFont.read(new Uint8Array(file), face);
 

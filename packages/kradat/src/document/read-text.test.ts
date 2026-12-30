@@ -241,16 +241,8 @@ describe("lines", () => {
 
     it("are read row by row if nobody wants columns", () => {
       expect(readText(page).text).toBe(byColumn);
-      expect(readText(page, { columns: true }).text).toBe(byColumn);
-      expect(readText(page, { columns: false }).text).toBe(byRow);
-    });
-
-    it("are read row by row if it takes too much effort to find the columns", () => {
-      expect(readText(page, { columns: { searchEffortLimit: 1 } }).text).toBe(byRow);
-      expect(readText(page, { columns: { searchEffortLimit: 0 } }).text).toBe(byRow);
-      expect(readText(page, { columns: { searchEffortLimit: 1000 } }).text).toBe(byColumn);
-      expect(readText(page, { columns: { searchEffortLimit: Infinity } }).text).toBe(byColumn);
-      expect(readText(page, { columns: {} }).text).toBe(byColumn);
+      expect(readText(page, { detectColumns: true }).text).toBe(byColumn);
+      expect(readText(page, { detectColumns: false }).text).toBe(byRow);
     });
   });
 

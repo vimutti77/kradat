@@ -1,7 +1,7 @@
 /** Draws tables, and divides them into pages. */
 
 import { reportValue } from "../syntax/errors";
-import type { Canvas } from "./canvas";
+import type { Canvas, Place } from "./canvas";
 import type { Color } from "./color";
 import { findNoPlace, PlaceError } from "./content";
 import { acceptText } from "./draw-text";
@@ -20,6 +20,7 @@ import {
 import { type DrawnRow, drawRows } from "./table-look";
 import { addTag, type PdfTag, type Tag } from "./tags";
 import type { TextContent, TextOptions, TextStyle } from "./text-layout";
+import { checkPlace } from "./values";
 
 /** What a cell says. Without a text, it is empty. Numbers are as `String()` writes them */
 export type TableText = TextContent | number | bigint | null | undefined;
@@ -72,9 +73,17 @@ export interface TableColumn extends CellStyle {
   tag?: "TH" | "TD";
 }
 
+/** A table, and where to draw it. */
+export interface PlacedTable extends Place {
+  /**
+   * Lists of cells: texts, numbers, or objects for cells with a look of their own. Or the `rest` of a table
+   * on another page
+   */
+  rows: readonly TableRow[] | TableRest;
+}
+
 export interface DrawTableOptions
   extends
-    Point,
     Omit<TextStyle, "link">,
     Pick<CellStyle, "verticalAlign" | "minHeight">,
     Pick<TextOptions, "lineHeight" | "direction" | "linkStyle"> {
@@ -237,15 +246,17 @@ class RowStack {
  * Draw a table. Gives where its rows and columns are, and the `rest` that did not fit into
  * `height`.
  *
- * @param rows Lists of cells: texts, numbers, or objects for cells with a look of their own. Or the
- * `rest` of a table on another page
+ * @example
+ * drawTable(page, { rows: [["Tea", 2.5], ["Cake", 4]], x: 40, y: 40 }, { head: [["", "Price"]] });
  */
 export function drawTable(
   canvas: Canvas,
-  rows: readonly TableRow[] | TableRest,
-  options: DrawTableOptions,
+  table: PlacedTable,
+  options: DrawTableOptions = {},
 ): TableLayout {
-  return new TablePage(canvas, rows, options).draw();
+  checkPlace(canvas, table);
+
+  return new TablePage(canvas, table, options).draw();
 }
 
 /** The tag for a table. Undefined for decoration, and where nothing has tags. */
@@ -282,14 +293,15 @@ class TablePage {
 
   constructor(
     private readonly canvas: Canvas,
-    table: readonly TableRow[] | TableRest,
+    private readonly table: PlacedTable,
     private readonly options: DrawTableOptions,
   ) {
-    const isRest = table instanceof TableRest;
+    const { rows } = table;
+    const isRest = rows instanceof TableRest;
     const { height = Infinity } = options;
 
-    this.source = isRest ? table.rows : table;
-    this.last = isRest ? table.state : undefined;
+    this.source = isRest ? rows.rows : rows;
+    this.last = isRest ? rows.state : undefined;
     this.reports = this.last?.reports ?? new Reports(canvas.context);
     this.cells = new Cells(canvas, options, this.reports);
     this.height = Number.isNaN(height) ? Infinity : height;
@@ -301,7 +313,8 @@ class TablePage {
 
   draw(): TableLayout {
     const { canvas, cells, last, options, source } = this;
-    const { head = [], width, x, y } = options;
+    const { head = [], width } = options;
+    const { x, y } = this.table;
     const widths =
       last && Object.is(last.width, width) && cells.countOf(head) <= last.widths.length
         ? last.widths
@@ -383,7 +396,7 @@ class TablePage {
     for (const [i, contents] of rows.entries()) {
       this.rows.push({
         contents,
-        y: this.options.y + this.used,
+        y: this.table.y + this.used,
         height: heights[i],
         isHead,
         isStriped: !isHead && (above + i) % 2 === 1,
@@ -580,7 +593,8 @@ class TablePage {
   }
 
   private placesOf(widths: readonly number[]): TableLayout["columns"] {
-    const { direction, x } = this.options;
+    const { x } = this.table;
+    const { direction } = this.options;
     let used = 0;
 
     // The first column is on the side where people begin to read
