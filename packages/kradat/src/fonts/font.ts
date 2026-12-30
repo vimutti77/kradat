@@ -90,7 +90,7 @@ const standardFonts = new Map<StandardFontName, Font>();
 
 /**
  * Read a font file: TTF, OTF, TTC or WOFF. For WOFF2, there is `decompressWoff2()`, and for the looks of
- * variable fonts `createStaticFont()`.
+ * variable fonts `extractStaticFont()`.
  *
  * @param file The bytes of the file
  */

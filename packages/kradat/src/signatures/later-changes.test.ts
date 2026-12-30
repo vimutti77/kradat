@@ -13,7 +13,7 @@ import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
 import { addSignatureField, addTextField } from "../forms/add-field";
-import { setFieldLook } from "../forms/field-look";
+import { setFieldStamp } from "../forms/field-look";
 import { fillForm } from "../forms/fill-form";
 import { getField, getSignatureField, getTextField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
@@ -158,7 +158,7 @@ describe("later changes", () => {
     const added = await changed(pdf => signAs(pdf, "witness"));
     const below = await changed(pdf => signAs(pdf, "witnesses.first"));
     const looks = await changed(pdf => {
-      setFieldLook(getSignatureField(pdf, "buyer"), stampOf(pdf, "Signed"));
+      setFieldStamp(getSignatureField(pdf, "buyer"), stampOf(pdf, "Signed"));
 
       return signAs(pdf, "buyer");
     });

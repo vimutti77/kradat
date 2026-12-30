@@ -8,7 +8,7 @@ import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import { readText } from "../text/read-text";
 import { addSignatureField } from "./add-field";
-import { setFieldLook } from "./field-look";
+import { setFieldStamp } from "./field-look";
 import { fillForm, readFormValues } from "./fill-form";
 import { flattenForm } from "./flatten-form";
 import { getSignatureField } from "./get-fields";
@@ -49,7 +49,7 @@ describe("PdfSignatureField", () => {
     const stamp = createStamp(pdf, { width: 180, height: 60 });
 
     drawText(stamp, { text: "Signed", x: 20, y: 20 }, { size: 20 });
-    setFieldLook(field, stamp);
+    setFieldStamp(field, stamp);
 
     const again = loadPdf(savePdf(pdf));
 
@@ -65,7 +65,7 @@ describe("PdfSignatureField", () => {
     // Nobody can see this one, whatever it shows
     const hidden = addSignatureField(pdf, { name: "hidden", page: pdf.pages[0] });
 
-    setFieldLook(hidden, stamp);
+    setFieldStamp(hidden, stamp);
     expect(hidden.dict.has("AP")).toBe(false);
   });
 

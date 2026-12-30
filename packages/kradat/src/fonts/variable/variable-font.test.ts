@@ -35,7 +35,7 @@ import { type Font, loadFont } from "../font";
 import { TrueTypeFont } from "../truetype";
 import { componentsOf } from "./components";
 import { readOutlines } from "./glyph-variations";
-import { createStaticFont, readAxes } from "./variable-font";
+import { extractStaticFont, readAxes } from "./variable-font";
 import type { AxisValues } from "./variations";
 
 const WEIGHT: AxisSource = { tag: "wght", min: 100, usual: 400, max: 900, name: 256 };
@@ -80,7 +80,7 @@ const makeVariable = ({
 const HINTS = makeCvar([{ peak: [1], x: [10] }]);
 
 const load = (file: Uint8Array | ArrayBuffer, axes: AxisValues = {}) =>
-  loadFont(createStaticFont(file, axes));
+  loadFont(extractStaticFont(file, axes));
 
 /** The file of a font, which has the numbers that end up in a document */
 const fileOf = (font: Font): TrueTypeFont => {
@@ -497,7 +497,7 @@ describe("Variable fonts", () => {
   });
 
   it("have only this look, also in documents", () => {
-    const file = createStaticFont(makeVariable(), { wght: 900 });
+    const file = extractStaticFont(makeVariable(), { wght: 900 });
     const font = loadFont(file);
 
     expect(readAxes(file)).toEqual([]);
@@ -526,10 +526,10 @@ describe("Variable fonts", () => {
     const collection = makeCollection(makeVariable());
 
     expect(readAxes(collection, { face: 1 })).toHaveLength(1);
-    expect(loadFont(createStaticFont(collection, { wght: 900 }, { face: 1 })).name).toBe(
+    expect(loadFont(extractStaticFont(collection, { wght: 900 }, { face: 1 })).name).toBe(
       "TestFont_900wght",
     );
-    expect(() => createStaticFont(collection, {}, { face: 2 })).toThrow("2 fonts");
+    expect(() => extractStaticFont(collection, {}, { face: 2 })).toThrow("2 fonts");
   });
 
   // `slice()` of a `Buffer` gives no copy
@@ -547,7 +547,7 @@ describe("Variable fonts", () => {
   it("have to be font files", () => {
     const text = new TextEncoder().encode("This is a text, and not a font");
 
-    for (const read of [readAxes, (file: Uint8Array) => createStaticFont(file, {})]) {
+    for (const read of [readAxes, (file: Uint8Array) => extractStaticFont(file, {})]) {
       expect(errorOf(() => read(text))).toBe(
         "invalid-file: Not a font file in the format TTF, OTF, TTC or WOFF",
       );

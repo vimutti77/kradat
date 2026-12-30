@@ -77,13 +77,13 @@ k.drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", j
 Most fonts of Google Fonts come as one file that has all looks, from thin to black. These are called variable
 fonts, and have names such as `Inter[opsz,wght].ttf`. `loadFont()` alone uses only the usual look, which each
 font chooses for itself. **In many, that is the thinnest**, such as in Montserrat, Noto Sans JP, Outfit, Public Sans and
-Raleway. So if a text is too thin to read well, or for any other look, `createStaticFont()` makes the one that you want:
+Raleway. So if a text is too thin to read well, or for any other look, `extractStaticFont()` makes the one that you want:
 
 ```ts
 import * as k from "kradat";
 
-const regular = k.loadFont(k.createStaticFont(variableFontFile, { wght: 400 }));
-const bold = k.loadFont(k.createStaticFont(variableFontFile, { wght: 700 }));
+const regular = k.loadFont(k.extractStaticFont(variableFontFile, { wght: 400 }));
+const bold = k.loadFont(k.extractStaticFont(variableFontFile, { wght: 700 }));
 
 k.drawText(page, { text: "Total", x: 40, y: 40 }, { font: bold });
 ```

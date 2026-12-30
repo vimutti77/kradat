@@ -115,7 +115,7 @@ export interface AddDropdownOptions extends TaggedFieldOptions {
   editable?: boolean;
 }
 
-export interface AddListFieldOptions extends TaggedFieldOptions {
+export interface AddListBoxOptions extends TaggedFieldOptions {
   /** The values of the options that are chosen. Without it, none is */
   value?: string | readonly string[];
   /** Whether several options can be chosen. Defaults to false */
