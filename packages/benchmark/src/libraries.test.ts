@@ -67,6 +67,11 @@ const EXPECTED: Record<keyof Tasks, string | number | ((pdf: PDFDocumentProxy) =
       expect((await pdf.getMetadata()).info).toHaveProperty("Title", TITLE);
     },
     "Merge 10 files of 10 pages": isFileWith(...PAGES),
+    "Merge 50 forms of 100 fields": async pdf => {
+      expect(pdf.numPages).toBe(50);
+      // By their names, so none of them has that of another one
+      expect(await pdf.getFieldObjects()).toHaveProperty("size", 5000);
+    },
     "Fill in and flatten 100 fields": async pdf => {
       const [text] = await pageTexts(pdf);
 

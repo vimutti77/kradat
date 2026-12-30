@@ -26,6 +26,15 @@ const MAX_DEPTH = 500;
 /** Keywords that end an object, also when a closing bracket is missing. CMaps have the last one */
 const ENDS_OBJECT = new Set(["endobj", "stream", "endstream", "obj", "xref", "trailer", "def"]);
 
+/**
+ * Names that were read a moment ago, by a number that their bytes give. A file has few different ones,
+ * but each of them thousands of times, and to make a text of the bytes takes most of the time.
+ */
+const RECENT_NAMES: Array<PdfName | undefined> = Array.from({ length: 1024 });
+
+/** These names stay in memory, so longer ones are not among them. Names of the standard are shorter */
+const MAX_RECENT_LENGTH = 32;
+
 const CLOSE_ARRAY = new Keyword("]");
 const CLOSE_DICT = new Keyword(">>");
 
@@ -235,15 +244,30 @@ export class Reader {
     const { bytes } = this;
     const start = this.pos;
     let plain = true;
+    let hash = 0;
 
     while (this.pos < bytes.length && CHAR_CLASS[bytes[this.pos]] === REGULAR) {
       const byte = bytes[this.pos++];
 
+      hash = (Math.imul(hash, 31) + byte) | 0;
       plain &&= byte !== 0x23 && byte < 0x80;
     }
 
     if (plain) {
-      return PdfName.of(String.fromCharCode(...bytes.subarray(start, this.pos)));
+      const place = (hash ^ (hash >>> 10)) & (RECENT_NAMES.length - 1);
+      const recent = RECENT_NAMES[place];
+
+      if (recent && isText(recent.text, bytes, start, this.pos)) {
+        return recent;
+      }
+
+      const name = PdfName.of(String.fromCharCode(...bytes.subarray(start, this.pos)));
+
+      if (this.pos - start <= MAX_RECENT_LENGTH) {
+        RECENT_NAMES[place] = name;
+      }
+
+      return name;
     }
 
     const decoded: number[] = [];
@@ -458,6 +482,21 @@ export class Reader {
         return new Keyword(text);
     }
   }
+}
+
+/** Whether these bytes, which are all ASCII, say this text. */
+function isText(text: string, bytes: Uint8Array, start: number, end: number): boolean {
+  if (text.length !== end - start) {
+    return false;
+  }
+
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) !== bytes[start + i]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

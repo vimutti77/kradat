@@ -43,6 +43,8 @@ export interface Tasks {
   /** Without a change, some libraries give back the file that they got */
   "Change the title of 100 pages": () => File;
   "Merge 10 files of 10 pages": () => File;
+  /** All have the same names, so the fields need others */
+  "Merge 50 forms of 100 fields": () => File;
   "Fill in and flatten 100 fields": () => File;
   "Read the text of 20 pages": () => Answer<string>;
   /** Gives how often `WORD` is there */

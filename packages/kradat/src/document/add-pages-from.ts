@@ -12,6 +12,7 @@ import { addBookmark, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
+import { FreeNames } from "./free-names";
 import { copyLayers } from "./layers";
 import { PdfPage } from "./page";
 import { checkIndex } from "./page-list";
@@ -80,12 +81,16 @@ export interface Lost {
   uncalculated: string[];
 }
 
-/** @param lost Gets what this copy adds to it */
+/**
+ * @param lost Gets what this copy adds to it
+ * @param names The same one for several copies, if nothing else can change the form between them
+ */
 export function copyPages(
   target: PdfDocument,
   source: PdfDocument,
   options: AddPagesFromOptions,
   lost: Lost,
+  names = new FreeNames(formOf(target.context).objects),
 ): AddedPages {
   const { context, list } = target;
   const from = source.list.pages;
@@ -98,7 +103,7 @@ export function copyPages(
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
   const { uncalculated, ...added } = copyAll(source, target, context.copierFrom(source.context), {
     ...options,
-    ...{ places, at },
+    ...{ places, at, names },
   });
 
   list.numbers.all = labels;
@@ -171,9 +176,9 @@ function copyAll(
   source: PdfDocument,
   target: PdfDocument,
   copier: ObjectCopier,
-  options: AddPagesFromOptions & { places: readonly number[]; at: number },
+  options: AddPagesFromOptions & { places: readonly number[]; at: number; names: FreeNames },
 ): AddedPages & Pick<Lost, "uncalculated"> {
-  const { places: numbers, at } = options;
+  const { places: numbers, at, names } = options;
   const { context, list } = target;
   const form = formOf(context);
   const originals = source.list.pages;
@@ -203,6 +208,7 @@ function copyAll(
       target: form,
       copier,
       mergeFields: options.mergeFields ?? false,
+      names,
     },
     options.pages === undefined,
   );

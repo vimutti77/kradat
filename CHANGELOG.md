@@ -3,6 +3,15 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Faster
+
+- Merging many files of the same form, whose fields need other names in each. 400 files with 50 fields took 3 seconds, and
+  take half a second now.
+- Merging other files takes about a quarter less time, and changing one about a third. Line endings in Thai are found
+  faster too.
+
 ## 0.3.0
 
 `kradat` has everything now, also signatures, PDF/A and PDF/UA, SVG files, variable fonts and WOFF2. Only the plugins are

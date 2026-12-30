@@ -122,6 +122,7 @@ export const kradat: Library = {
       return savePdf(pdf);
     },
     "Merge 10 files of 10 pages": () => savePdf(mergePdfs(chapters())),
+    "Merge 50 forms of 100 fields": () => savePdf(mergePdfs(Array.from({ length: 50 }, form))),
     "Fill in and flatten 100 fields": () => {
       const pdf = loadPdf(form());
 

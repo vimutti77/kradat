@@ -245,7 +245,7 @@ export class ObjectStore implements RefTarget {
         value[i] = tidied(item);
       }
     } else if (value instanceof PdfDict) {
-      for (const [key, item] of value.entries()) {
+      for (const [key, item] of value.stored) {
         value.set(key, tidied(item));
       }
     } else if (value instanceof PdfStream) {

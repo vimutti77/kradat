@@ -33,6 +33,7 @@ const ADOBE: Runs = [
   [0xf8e5, "‾⏐⎯®©™⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪⎮⎞⎟⎠⎤⎥⎦⎫⎬⎭"],
 ];
 
+const [FIRST, LAST] = [0xf6be, 0xf8fe];
 const PRIVATE_USE = /[\uf6be-\uf8fe]/g;
 
 const USUAL = new Map([
@@ -40,5 +41,15 @@ const USUAL = new Map([
   ...Array.from(readRuns(ADOBE), ([code, text]) => [String.fromCodePoint(code), text] as const),
 ]);
 
-export const usualText = (text: string): string =>
-  text.replace(PRIVATE_USE, char => USUAL.get(char) ?? char);
+export function usualText(text: string): string {
+  // Nearly no text has any, and this is asked for each glyph of a page
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+
+    if (code >= FIRST && code <= LAST) {
+      return text.replace(PRIVATE_USE, char => USUAL.get(char) ?? char);
+    }
+  }
+
+  return text;
+}

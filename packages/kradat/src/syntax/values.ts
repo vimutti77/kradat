@@ -179,6 +179,14 @@ export class PdfDict {
     return [...this.map.keys()];
   }
 
+  /**
+   * @internal The same as `entries()` without a list of them, which takes long for all dictionaries of
+   * a file. Whoever goes through it can set entries that are there, but not add any.
+   */
+  get stored(): ReadonlyMap<string, PdfValue> {
+    return this.map;
+  }
+
   /** The entries as they are stored, references included. */
   entries(): Array<[string, PdfValue]> {
     return [...this.map];

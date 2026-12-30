@@ -244,7 +244,7 @@ function eachReference(value: PdfValue, store: ObjectStore, visit: (num: number)
   } else if (Array.isArray(value)) {
     value.forEach(item => eachReference(item, store, visit));
   } else if (value instanceof PdfDict) {
-    value.entries().forEach(([, item]) => eachReference(item, store, visit));
+    value.stored.forEach(item => eachReference(item, store, visit));
   } else if (value instanceof PdfStream) {
     eachReference(value.dict, store, visit);
   }

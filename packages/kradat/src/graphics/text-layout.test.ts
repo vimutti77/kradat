@@ -100,6 +100,13 @@ describe("breakLines", () => {
     expect(breakLines("ภาษาPDFไทย")).toEqual(["ภาษา", "PDF", "ไทย"]);
   });
 
+  it("divides Thai next to letters that take two units", () => {
+    // Between a letter of Chinese or an emoji and one of Thai, a line can end on both sides
+    expect(breakLines("𠮷ไทย𠮷𠮷ไทย🙂ไทย")).toEqual(["𠮷", "ไทย", "𠮷", "𠮷", "ไทย", "🙂", "ไทย"]);
+    // But not behind a bracket that opens, whatever is in front of it
+    expect(breakLines("𠮷(ไทย) 🙂“ไทย”")).toEqual(["𠮷", "(ไทย) ", "🙂", "“ไทย”"]);
+  });
+
   it("does not start a line with the Thai sign for repeating", () => {
     expect(breakLines("เร็วๆ นี้")).toEqual(["เร็วๆ ", "นี้"]);
   });
