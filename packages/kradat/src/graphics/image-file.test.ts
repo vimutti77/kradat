@@ -17,6 +17,8 @@ import { PdfError } from "../syntax/errors";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
 import { type ImageFile, imageFile, type ReportImage, type SaveImageOptions } from "./image-file";
 import { readJpeg } from "./jpeg";
+import { type Component, writeBlocks } from "./jpeg-blocks";
+import { decodeJpeg } from "./jpeg-pixels";
 import { readPng } from "./png";
 
 const name = (text: string): PdfName => PdfName.of(text);
@@ -35,14 +37,86 @@ const imageOf = (data: number[], entries: DictEntries = {}): PdfStream =>
   );
 
 /** The file of an image that has nothing to complain about */
-const fileOf = (data: Iterable<number>, entries?: DictEntries): ImageFile =>
-  imageFile(imageOf([...data], entries), undefined, error => {
-    throw error;
-  })!;
+const fileOf = (
+  data: Iterable<number>,
+  entries?: DictEntries,
+  options?: SaveImageOptions,
+): ImageFile =>
+  imageFile(
+    imageOf([...data], entries),
+    undefined,
+    error => {
+      throw error;
+    },
+    undefined,
+    options,
+  )!;
+
+/** The file of an image, and what is said about it */
+function toldOf(data: Iterable<number>, entries: DictEntries, options?: SaveImageOptions) {
+  const told: Array<[message: string, isWarning: boolean]> = [];
+  const file = imageFile(
+    imageOf([...data], entries),
+    undefined,
+    ({ message }, outcome, isWarning = false) => told.push([message + outcome, isWarning]),
+    undefined,
+    options,
+  );
+
+  return { file, told };
+}
 
 /** What is in the PNG file of an image */
 const pngOf = (data: number[], entries?: DictEntries) => readPngFile(fileOf(data, entries).data);
 
+/** What Adobe's programs write into JPEG files, with how the colors are stored */
+const adobe = (transform: number): number[] => [
+  ...[0xff, 0xee, 0, 14],
+  ...[...bytesOf("Adobe"), 0, 100, 0, 0, 0, 0, transform],
+];
+
+/**
+ * A JPEG file of 16 by 8 pixels, with a color on its left side and another one on its right side. They
+ * are stored as they are, without light apart from color.
+ */
+const jpegOf = (left: number[], right: number[], kept = adobe(0)): Uint8Array =>
+  writeBlocks({
+    frame: {
+      ...{ width: 16, height: 8, isProgressive: false, maxAcross: 1, maxDown: 1 },
+      components: left.map((_, i): Component => {
+        const numbers = new Int16Array(128);
+
+        [left, right].forEach((color, block) => (numbers[block * 64] = (color[i] - 128) * 8));
+
+        return {
+          ...{ id: i + 1, across: 1, down: 1, table: 0, wide: 2, high: 1, stride: 2 },
+          numbers,
+        };
+      }),
+    },
+    tables: [new Uint16Array(64).fill(1)],
+    kept: [Uint8Array.from(kept)],
+  });
+
+/** The colors on both sides of such a file, as programs read it */
+function sidesOf({ type, data }: ImageFile): number[][] {
+  if (type === "image/png") {
+    const { width, rows, chunks } = readPngFile(data);
+    const parts = rows[0].length / width;
+    const sides = [rows[0].slice(0, parts), rows[0].slice(-parts)];
+
+    return chunks.PLTE
+      ? sides.map(([color]) => chunks.PLTE.slice(color * 3, color * 3 + 3))
+      : sides;
+  }
+
+  const { data: pixels } = decodeJpeg(data, false);
+  const parts = pixels.length / 128;
+
+  return [[...pixels.slice(0, parts)], [...pixels.slice(-parts)]];
+}
+
+/** Only a header, which is enough for files that nobody has to read */
 const JPEG = makeJpeg({ width: 2, height: 2, components: 3 });
 const RGB = { ColorSpace: name("DeviceRGB") };
 const DCT = { Filter: name("DCTDecode") };
@@ -171,11 +245,13 @@ describe("Files of images", () => {
   });
 
   // They were negatives in all programs, and nobody could know
-  it("tell if JPEG files are the other way round", () => {
+  it("tell with `keepOriginal` if JPEG files are the other way round", () => {
+    const isInverted = (data: Uint8Array, entries: DictEntries) =>
+      fileOf(data, entries, { keepOriginal: true }).isInverted;
     const Decode = [1, 0, 1, 0, 1, 0, 1, 0];
     const CMYK = { ...DCT, ColorSpace: name("DeviceCMYK") };
     const inks = makeJpeg({ width: 2, height: 2, components: 4 });
-    const adobe = makeJpeg({
+    const others = makeJpeg({
       width: 2,
       height: 2,
       components: 4,
@@ -190,19 +266,19 @@ describe("Files of images", () => {
       new PdfDict({ FunctionType: 2, Domain: [0, 1], C0: [1], C1, N: 1 }),
     ];
 
-    expect(fileOf(JPEG, { ...RGB, ...DCT, Decode }).isInverted).toBe(true);
-    expect(fileOf(gray, { ...DCT, Decode: [1, 0] }).isInverted).toBe(true);
-    expect(fileOf(gray, DCT).isInverted).toBeUndefined();
+    expect(isInverted(JPEG, { ...RGB, ...DCT, Decode })).toBe(true);
+    expect(isInverted(gray, { ...DCT, Decode: [1, 0] })).toBe(true);
+    expect(isInverted(gray, DCT)).toBeUndefined();
 
     // Programs turn around the inks of Adobe's files by themselves
-    expect(fileOf(adobe, { ...CMYK, Decode }).isInverted).toBeUndefined();
-    expect(fileOf(adobe, CMYK).isInverted).toBe(true);
-    expect(fileOf(inks, { ...CMYK, Decode }).isInverted).toBe(true);
-    expect(fileOf(inks, CMYK).isInverted).toBeUndefined();
+    expect(isInverted(others, { ...CMYK, Decode })).toBeUndefined();
+    expect(isInverted(others, CMYK)).toBe(true);
+    expect(isInverted(inks, { ...CMYK, Decode })).toBe(true);
+    expect(isInverted(inks, CMYK)).toBeUndefined();
 
     // They show a single ink as if it was light
-    expect(fileOf(gray, { ...DCT, ColorSpace: inkOf(0) }).isInverted).toBe(true);
-    expect(fileOf(gray, { ...DCT, ColorSpace: inkOf(0), Decode }).isInverted).toBeUndefined();
+    expect(isInverted(gray, { ...DCT, ColorSpace: inkOf(0) })).toBe(true);
+    expect(isInverted(gray, { ...DCT, ColorSpace: inkOf(0), Decode })).toBeUndefined();
 
     // What is damaged tells nothing, but the file is there
     expect(fileOf([1, 2], { ...RGB, ...DCT })).toEqual({
@@ -210,12 +286,124 @@ describe("Files of images", () => {
       type: "image/jpeg",
       extension: "jpg",
     });
-    expect(fileOf(JPEG, { ...DCT, ColorSpace: name("Unknown"), Decode }).isInverted).toBe(true);
+    expect(isInverted(JPEG, { ...DCT, ColorSpace: name("Unknown"), Decode })).toBe(true);
+  });
+
+  // They were negatives, and an app had to turn them around with an image program
+  it("are JPEG files with the colors of the page, also if only the document says that", () => {
+    const Decode = [1, 0, 1, 0, 1, 0, 1, 0];
+    const CMYK = { ...DCT, ColorSpace: name("DeviceCMYK") };
+    const [photo, gray] = [jpegOf([250, 20, 30], [0, 128, 200]), jpegOf([10], [250])];
+    const [first, second] = [
+      [0, 50, 100, 0],
+      [0, 0, 0, 255],
+    ];
+    const shown = (data: Uint8Array, entries: DictEntries) => {
+      const file = fileOf(data, entries);
+
+      expect([file.type, file.isInverted]).toEqual(["image/jpeg", undefined]);
+
+      return file;
+    };
+    /** All that can be seen, if each number can be off by one */
+    const isNegativeOf = (file: ImageFile, ...colors: number[][]) =>
+      sidesOf(file)
+        .flat()
+        .every((value, i) => Math.abs(255 - value - colors.flat()[i]) <= 1);
+
+    expect(shown(photo, { ...RGB, ...DCT }).data).toEqual(photo);
+    expect(
+      isNegativeOf(shown(photo, { ...RGB, ...DCT, Decode }), [250, 20, 30], [0, 128, 200]),
+    ).toBe(true);
+    expect(isNegativeOf(shown(gray, { ...DCT, Decode: [1, 0] }), [10], [250])).toBe(true);
+
+    // Programs turn around the inks of Adobe's files by themselves
+    expect(shown(jpegOf(first, second), { ...CMYK, Decode }).data).toEqual(jpegOf(first, second));
+    expect(isNegativeOf(shown(jpegOf(first, second), CMYK), first, second)).toBe(true);
+    expect(isNegativeOf(shown(jpegOf(first, second, []), { ...CMYK, Decode }), first, second)).toBe(
+      true,
+    );
+    expect(shown(jpegOf(first, second, []), CMYK).data).toEqual(jpegOf(first, second, []));
+  });
+
+  // Programs showed a picture in red ink as a gray negative
+  it("are PNG files if a JPEG file cannot have the colors of the page", () => {
+    const inkOf = (...C1: number[]) => [
+      name("Separation"),
+      name("Spot"),
+      name("DeviceRGB"),
+      new PdfDict({ FunctionType: 2, Domain: [0, 1], C0: [1, 1, 1], C1, N: 1 }),
+    ];
+    const gray = jpegOf([0], [255]);
+    const black = fileOf(gray, { ...DCT, ColorSpace: inkOf(0.1, 0.1, 0.1) });
+    const lab = [name("Lab"), new PdfDict({ WhitePoint: [0.95, 1, 1.09] })];
+    const sides = (data: Uint8Array, entries: DictEntries) => {
+      const file = fileOf(data, { ...DCT, ...entries });
+
+      expect(file.type).toBe("image/png");
+
+      return sidesOf(file);
+    };
+
+    expect(sides(gray, { ColorSpace: inkOf(1, 0, 0) })).toEqual([
+      [255, 255, 255],
+      [255, 0, 0],
+    ]);
+    // Black ink is not as dark as a screen, but JPEG files are what others do with it
+    expect([black.type, sidesOf(black).map(([value]) => value > 128)]).toEqual([
+      "image/jpeg",
+      [true, false],
+    ]);
+    // No light at all, and almost no color
+    expect(
+      sides(jpegOf([255, 128, 128], [0, 128, 128]), { ColorSpace: lab })[1].every(
+        value => value < 3,
+      ),
+    ).toBe(true);
+    // Only half as light
+    expect(sides(gray, { Decode: [0, 0.5] })).toEqual([
+      [0, 0, 0],
+      [128, 128, 128],
+    ]);
+    // Without a word in the file, programs think that it has light and colors
+    expect(
+      sides(jpegOf([250, 20, 30], [0, 128, 200], []), {
+        ...RGB,
+        DecodeParms: new PdfDict({ ColorTransform: 0 }),
+      }),
+    ).toEqual([
+      [250, 20, 30],
+      [0, 128, 200],
+    ]);
+  });
+
+  it("have the color profile also if a JPEG file becomes a PNG file", () => {
+    const profile = makeProfile("RGB ");
+    const own = [0xff, 0xe2, 0, 16 + profile.length, ...ascii("ICC_PROFILE\0"), 1, 1, ...profile];
+    const ColorSpace = [
+      name("ICCBased"),
+      new PdfStream(new PdfDict({ N: 3 }), Uint8Array.from(profile)),
+    ];
+    const SMask = imageOf([1, 2, 3, 4]);
+    const [plain, tagged] = [adobe(0), [...adobe(0), ...own]].map(kept =>
+      jpegOf([1, 2, 3], [4, 5, 6], kept),
+    );
+    const profileOf = (data: Uint8Array, entries: DictEntries, options?: SaveImageOptions) =>
+      readPng(fileOf(data, { ...DCT, SMask, ...entries }, options).data).profile;
+
+    expect([...profileOf(plain, { ColorSpace })!]).toEqual(profile);
+    expect([...profileOf(tagged, RGB)!]).toEqual(profile);
+    expect(profileOf(tagged, RGB, { attachColorProfile: false })).toBeUndefined();
+    expect(profileOf(plain, RGB)).toBeUndefined();
   });
 
   it("tell it of an opacity as well", () => {
     const opacityOf = (entries: DictEntries) =>
-      fileOf([1, 2, 3, 4], { SMask: imageOf([...JPEG], { ...DCT, ...entries }) }).opacity;
+      fileOf(
+        JPEG,
+        { ...RGB, ...DCT, SMask: imageOf([...JPEG], { ...DCT, ...entries }) },
+        { keepOriginal: true },
+      ).mask;
 
     expect(opacityOf({})?.isInverted).toBeUndefined();
     expect(opacityOf({ Decode: [1, 0] })?.isInverted).toBe(true);
@@ -349,10 +537,27 @@ describe("Files of images", () => {
     ]);
   });
 
+  // Everything that can be seen was transparent, and the other way round
+  it("have the opacity also of a mask that is no stencil", () => {
+    const mask = (entries: DictEntries) =>
+      imageOf([0b01000000, 0b10000000], { BitsPerComponent: 1, ...entries });
+
+    expect(pngOf([1, 2, 3, 4], { Mask: mask({}) }).rows).toEqual([
+      [1, 0, 2, 255],
+      [3, 255, 4, 0],
+    ]);
+    // Without colors, it can only be a stencil that does not say so
+    expect(pngOf([1, 2, 3, 4], { Mask: mask({ ColorSpace: undefined }) }).rows).toEqual([
+      [1, 255, 2, 0],
+      [3, 0, 4, 255],
+    ]);
+  });
+
   it("have two files if one of them would have too many pixels", () => {
     // A picture of 2 by 2 pixels with a mask for all of a large plan
     const Mask = imageOf(
-      Array.from({ length: 1250 * 7000 }, () => 0),
+      // Some of it cannot be seen
+      Array.from({ length: 1250 * 7000 }, (_, i) => i & 1),
       {
         Width: 10_000,
         Height: 7000,
@@ -360,10 +565,13 @@ describe("Files of images", () => {
         ImageMask: true,
       },
     );
-    const { data, opacity } = fileOf([1, 2, 3, 4], { Mask });
+    const { file, told } = toldOf([1, 2, 3, 4], { Mask });
 
-    expect(readPngFile(data).width).toBe(2);
-    expect(opacity?.type).toBe("image/png");
+    expect(readPngFile(file!.data).width).toBe(2);
+    expect(file!.mask?.type).toBe("image/png");
+    expect(told).toHaveLength(1);
+    expect(told[0][0]).toMatch(/10000 × 7000.*`maxPixels`.*\n.*second file/);
+    expect(told[0][1]).toBe(true);
   });
 
   it("have no pixels of a color that means nothing", () => {
@@ -382,16 +590,137 @@ describe("Files of images", () => {
     ]);
   });
 
-  it("have the opacity in a file of its own if a JPEG file has to stay as it is", () => {
-    const photo = fileOf(JPEG, { ...DCT, SMask: imageOf([1, 2, 3, 4]) });
-    const plain = fileOf([1, 2, 3, 4], { SMask: imageOf([...JPEG], DCT) });
+  // It was a second file, which most programs know nothing about
+  it("have the opacity in them also if the document has a JPEG file", () => {
+    const photo = jpegOf([250, 20, 30], [0, 128, 200]);
+    const half = { Width: 2, Height: 1 };
+    const sides = (data: Iterable<number>, entries: DictEntries) => {
+      const file = fileOf(data, entries);
 
-    expect(photo.data).toEqual(JPEG);
-    expect(readPngFile(photo.opacity?.data ?? JPEG).rows).toEqual([
+      expect([file.type, file.mask]).toEqual(["image/png", undefined]);
+
+      return sidesOf(file);
+    };
+
+    expect(sides(photo, { ...RGB, ...DCT, SMask: imageOf([255, 51], half) })).toEqual([
+      [250, 20, 30, 255],
+      [0, 128, 200, 51],
+    ]);
+    // The other way round, and with a stencil
+    expect(
+      sides(photo, {
+        ...{ ...RGB, ...DCT, Decode: [1, 0, 1, 0, 1, 0] },
+        Mask: imageOf([0b01000000], { ...half, BitsPerComponent: 1, ImageMask: true }),
+      }),
+    ).toEqual([
+      [5, 235, 225, 255],
+      [255, 127, 55, 0],
+    ]);
+    // A color that means nothing
+    expect(sides(photo, { ...RGB, ...DCT, Mask: [0, 9, 0, 255, 0, 255] })).toEqual([
+      [250, 20, 30, 255],
+      [0, 128, 200, 0],
+    ]);
+    // And if the opacity is a JPEG file
+    expect(sides([7, 9], { ...half, SMask: imageOf([...jpegOf([40], [200])], DCT) })).toEqual([
+      [7, 40],
+      [9, 200],
+    ]);
+  });
+
+  it("stay JPEG files if there is no opacity, or it hides nothing", () => {
+    const photo = jpegOf([250, 20, 30], [0, 128, 200]);
+    const image = { ...RGB, ...DCT };
+    const file: ImageFile = { data: photo, type: "image/jpeg", extension: "jpg" };
+
+    expect(fileOf(photo, { ...image, SMask: imageOf([255, 255, 255, 255]) })).toEqual(file);
+    expect(fileOf(photo, { ...image, Mask: [9, 9, 9, 9, 9, 9] })).toEqual(file);
+
+    const { told, ...lost } = toldOf(photo, {
+      ...image,
+      SMask: imageOf([1], { Filter: name("NextDecode") }),
+    });
+
+    expect(lost.file).toEqual(file);
+    expect(told).toHaveLength(1);
+    expect(told[0][0]).toMatch(/NextDecode cannot.*\n.*transparent/);
+  });
+
+  it("are the files of the document with `keepOriginal`", () => {
+    const photo = jpegOf([250, 20, 30], [0, 128, 200]);
+    const gray = jpegOf([40], [200]);
+    const kept = (entries: DictEntries) =>
+      fileOf(photo, { ...RGB, ...DCT, ...entries }, { keepOriginal: true });
+    const profile = new PdfStream(new PdfDict({ N: 3 }), Uint8Array.from(makeProfile("RGB ")));
+    const file: ImageFile = { data: photo, type: "image/jpeg", extension: "jpg" };
+
+    expect(kept({ ColorSpace: [name("ICCBased"), profile] })).toEqual(file);
+    expect(kept({ Decode: [1, 0, 1, 0, 1, 0] })).toEqual({ ...file, isInverted: true });
+    expect(kept({ SMask: imageOf([...gray], DCT) })).toEqual({
+      ...file,
+      mask: { ...file, data: gray },
+    });
+    expect(readPngFile(kept({ SMask: imageOf([1, 2, 3, 4]) }).mask!.data).rows).toEqual([
       [1, 2],
       [3, 4],
     ]);
-    expect([plain.type, plain.opacity?.type]).toEqual(["image/png", "image/jpeg"]);
+
+    const { mask, ...rest } = kept({ Mask: [0, 9, 0, 255, 0, 255] });
+
+    expect(rest).toEqual(file);
+    expect(sidesOf(mask!)).toEqual([[255], [0]]);
+  });
+
+  it("stay as they are if a JPEG file cannot be read, or has no picture", () => {
+    // Only a few programs know this kind
+    const rare = jpegOf([250, 20, 30], [0, 128, 200]).map((byte, i, all) =>
+      byte === 0xc0 && all[i - 1] === 0xff ? 0xc9 : byte,
+    );
+    const SMask = imageOf([1, 2, 3, 4]);
+    const Decode = [1, 0, 1, 0, 1, 0];
+    const twoFiles = toldOf(rare, { ...RGB, ...DCT, SMask });
+    const negative = toldOf(rare, { ...RGB, ...DCT, Decode });
+
+    expect([twoFiles.file?.type, twoFiles.file?.mask?.type]).toEqual(["image/jpeg", "image/png"]);
+    expect(twoFiles.told).toHaveLength(1);
+    expect(twoFiles.told[0][0]).toMatch(/rare kind.*\n.*stays as it is.*JPEG file/);
+    expect([negative.file?.data, negative.file?.isInverted]).toEqual([rare, true]);
+    expect(negative.told).toEqual(twoFiles.told);
+    expect(toldOf(JPEG, { ...RGB, ...DCT, SMask }).told[0][0]).toMatch(
+      /damaged JPEG file\n.*stays/,
+    );
+    // Nobody has to read this one
+    expect(toldOf(rare, { ...RGB, ...DCT }).told).toEqual([]);
+  });
+
+  it("have the rest of a JPEG file that ends too early, with a warning", () => {
+    const photo = jpegOf([250, 20, 30], [0, 128, 200]);
+    const cut = photo.slice(0, -4);
+    const { file, told } = toldOf(cut, { ...RGB, ...DCT, SMask: imageOf([255, 0, 255, 0]) });
+
+    expect(sidesOf(file!)[0]).toEqual([250, 20, 30, 255]);
+    expect(told).toEqual([
+      ["A picture of the PDF file ends too early\nThe file has the rest of the picture", true],
+    ]);
+    expect(toldOf(cut, { ...RGB, ...DCT, Decode: [1, 0, 1, 0, 1, 0] }).told).toEqual(told);
+  });
+
+  it("respect `maxPixels` if the pixels of a JPEG file are needed", () => {
+    const photo = jpegOf([250, 20, 30], [0, 128, 200]);
+    const image = { ...RGB, ...DCT };
+    const { file, told } = toldOf(
+      photo,
+      { ...image, SMask: imageOf([1, 2, 3, 4]) },
+      { maxPixels: 99 },
+    );
+
+    expect([file?.data, file?.mask?.type]).toEqual([photo, "image/png"]);
+    expect(told).toHaveLength(1);
+    expect(told[0][0]).toMatch(/16 × 8.*`maxPixels`.*\n.*stays/);
+    expect(toldOf(photo, image, { maxPixels: 99 })).toEqual({
+      file: { data: photo, type: "image/jpeg", extension: "jpg" },
+      told: [],
+    });
   });
 
   it("are black where a stencil lets ink through", () => {
@@ -737,7 +1066,7 @@ describe("Files of JPEG 2000 images", () => {
     expect(png.chunks.tRNS).toEqual([255, 0]);
     // They have no opacity besides, whatever the document says
     expect(
-      fileOf(load("bypass.j2k"), { ...JPX, ImageMask: true, SMask: imageOf([1]) }).opacity,
+      fileOf(load("bypass.j2k"), { ...JPX, ImageMask: true, SMask: imageOf([1]) }).mask,
     ).toBeUndefined();
 
     for (let x = 0; x < WIDTH; x++) {
@@ -768,7 +1097,7 @@ describe("Files of JPEG 2000 images", () => {
     expect(lengthOf({ attachColorProfile: "compact" })).toBe(128 + 4 + 3 * 12 + 40);
     expect(lengthOf({ attachColorProfile: false })).toBeUndefined();
     // Nothing is written into the file of the document
-    expect([...made({ attachColorProfile: "compact", keepJpeg2000: true }).data]).toEqual(file);
+    expect([...made({ attachColorProfile: "compact", keepOriginal: true }).data]).toEqual(file);
   });
 
   it("have the rest if a part is missing, with a warning", () => {
@@ -798,11 +1127,11 @@ describe("Files of JPEG 2000 images", () => {
     expect(made({ SMask: imageOf(file, JPX) }, [1, 2, 3, 4])?.type).toBe("image/png");
     expect(told).toEqual([warning]);
     // Nobody has read this one
-    expect(made(JPX, file, { keepJpeg2000: true })?.type).toBe("image/jp2");
+    expect(made(JPX, file, { keepOriginal: true })?.type).toBe("image/jp2");
     expect(told).toEqual([]);
   });
 
-  describe("with `keepJpeg2000`", () => {
+  describe("with `keepOriginal`", () => {
     const stored = (data: number[]): ImageFile => ({
       data: Uint8Array.from(data),
       type: "image/jp2",
@@ -816,7 +1145,7 @@ describe("Files of JPEG 2000 images", () => {
           throw error;
         },
         undefined,
-        options ?? { keepJpeg2000: true },
+        options ?? { keepOriginal: true },
       )!;
     const file = load("bypass.j2k");
     const SMask = imageOf(file, JPX);
@@ -824,27 +1153,27 @@ describe("Files of JPEG 2000 images", () => {
     it("are as they are in the document, also if Kradat cannot read them", () => {
       expect(kept(file, JPX)).toEqual(stored(file));
       expect(kept([9], JPX)).toEqual(stored([9]));
-      expect(kept(file, JPX, { keepJpeg2000: false }).type).toBe("image/png");
+      expect(kept(file, JPX, { keepOriginal: false }).type).toBe("image/png");
       expect(kept(file, JPX, {}).type).toBe("image/png");
     });
 
     it("have their opacity in a second file", () => {
-      const { opacity, ...rest } = kept(file, { ...JPX, SMask: imageOf([1, 2, 3, 4]) });
+      const { mask, ...rest } = kept(file, { ...JPX, SMask: imageOf([1, 2, 3, 4]) });
 
       expect(rest).toEqual(stored(file));
-      expect(readPngFile(opacity!.data).rows).toEqual([
+      expect(readPngFile(mask!.data).rows).toEqual([
         [1, 2],
         [3, 4],
       ]);
-      expect(kept(file, { ...JPX, SMask }).opacity).toEqual(stored(file));
-      expect(kept(JPEG, { ...RGB, ...DCT, SMask }).opacity).toEqual(stored(file));
-      expect(kept(JPEG, { ...RGB, ...DCT, SMask }, {}).opacity?.type).toBe("image/png");
+      expect(kept(file, { ...JPX, SMask }).mask).toEqual(stored(file));
+      expect(kept(JPEG, { ...RGB, ...DCT, SMask }).mask).toEqual(stored(file));
+      expect(kept(jpegOf([1], [2]), { ...DCT, SMask }, {}).mask).toBeUndefined();
     });
 
     it("are still a part of PNG files", () => {
       const png = kept([7], { Width: 1, Height: 1, SMask });
 
-      expect(png.opacity).toBeUndefined();
+      expect(png.mask).toBeUndefined();
       expect(png).toEqual(fileOf([7], { Width: 1, Height: 1, SMask }));
     });
 
@@ -855,7 +1184,7 @@ describe("Files of JPEG 2000 images", () => {
       expect(kept(file, { ...JPX, ImageMask: true })).toEqual(
         fileOf(file, { ...JPX, ImageMask: true }),
       );
-      expect(kept(file, { ...JPX, Mask }).opacity?.type).toBe("image/png");
+      expect(kept(file, { ...JPX, Mask }).mask?.type).toBe("image/png");
     });
   });
 
@@ -868,7 +1197,7 @@ describe("Files of JPEG 2000 images", () => {
     const file: ImageFile = { data: Uint8Array.of(9), type: "image/jp2", extension: "jp2" };
 
     expect(read(JPX)).toEqual(file);
-    expect(read({ Width: 1, Height: 1, SMask: imageOf([9], JPX) }).opacity).toEqual(file);
+    expect(read({ Width: 1, Height: 1, SMask: imageOf([9], JPX) }).mask).toEqual(file);
     expect(told).toHaveLength(2);
     expect(told[0]).toMatch(/damaged.*\n.*JPEG 2000 file/);
     expect(told[1]).toBe(told[0]);

@@ -117,6 +117,40 @@ export function readJpeg(file: Uint8Array): ImageData {
   throw new PdfError("invalid-file", "The JPEG file is damaged: it does not tell its size");
 }
 
+/**
+ * Whether the first component is how bright a pixel is, and the next two are its color. Most files are
+ * like that, but not all of them say so.
+ *
+ * @param given What the document says about it, which only counts if the file says nothing (ISO 32000-1,
+ * table 13)
+ */
+export function isLightAndColor(file: Uint8Array, given?: number): boolean {
+  let adobe: number | undefined;
+
+  for (const { marker, data } of segmentsOf(file)) {
+    if (marker === APP14 && startsWith(data, "Adobe")) {
+      adobe = data[11];
+    } else if (isFrameHeader(marker)) {
+      const [, , , , , count, first, , , second, , , third] = data;
+
+      if (count < 3) {
+        return false;
+      }
+
+      if (adobe !== undefined) {
+        return adobe !== 0;
+      }
+
+      // Some programs only say it with the names of the components
+      const isNamed = String.fromCharCode(first, second, third) === "RGB";
+
+      return !isNamed && (given === undefined ? count === 3 : given !== 0);
+    }
+  }
+
+  return false;
+}
+
 /** The file with this color profile, or with none, and without the one that it has (ICC.1, B.4). */
 export function withProfile(file: Uint8Array, profile: Uint8Array = new Uint8Array()): Uint8Array {
   const count = Math.ceil(profile.length / PROFILE_PART);

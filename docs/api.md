@@ -315,11 +315,13 @@ A `box` has `x`, `y`, `width` and `height`. A `quad` has four corners, for text 
 | `image.box`                 | Where it is on the page. Also `quad`, with the corners                             |
 | `image.ref`                 | The same for each place that shows the same image                                  |
 
-The file is a JPEG or a PNG, or a JPEG 2000 file if Kradat cannot read that. If it cannot have the opacity of the
-image, that is a second file: `opacity`. With `isInverted`, it looks like a negative. An image that Kradat cannot read is
-[no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`.
-`saveImage(image, { keepJpeg2000: true })` gives JPEG 2000 files as they are in the document. With `maxPixels`, images can be
-[larger or smaller](reading-text.md#images) than usual.
+The file is a JPEG or a PNG that looks as the image does on the page. An image that Kradat cannot read is
+[no reason to stop](documents.md#what-is-no-reason-to-stop) in production: its file is `undefined`, or the one of the
+document. With `maxPixels`, images can be [larger or smaller](reading-text.md#images) than usual.
+
+`saveImage(image, { keepOriginal: true })` gives JPEG and JPEG 2000 files
+[exactly as they are in the document](reading-text.md#the-original-files). What is transparent is a second file then:
+`mask`. With `isInverted`, the file looks like a negative.
 
 The option `attachColorProfile` says how much the file has of the [color profile](reading-text.md#color-profiles):
 `"full"`, the default, `"compact"` or `false`.
