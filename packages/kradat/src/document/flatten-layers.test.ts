@@ -313,6 +313,32 @@ describe("Flattening layers", () => {
     expect(everythingIn(pdf)).not.toMatch(/Secret|\/OC/);
   });
 
+  // Chrome takes the names of layers from the page then. What they hide was still in the file
+  it("goes into objects and glyphs whose own list of resources has no layers", () => {
+    const own = "/Resources<</ProcSet[/PDF]>>";
+    const pdf = load(
+      "/A Do BT /T 9 Tf (a) Tj ET",
+      {
+        8: streamSource(
+          "/OC/Off BDC 1 1 1 1 re f EMC 5 5 5 5 re f",
+          `/Subtype/Form/BBox[0 0 9 9]${own}`,
+        ),
+        9: `<</Type/Font/Subtype/Type3/CharProcs<</a 10 0 R>>${own}>>`,
+        10: streamSource("9 0 d0 /OC/Off BDC 1 1 1 1 re f EMC 6 6 6 6 re f"),
+      },
+      "/XObject<</A 8 0 R>>",
+    );
+
+    pdf.pages[0].dict.dict("Parent")!.dict("Resources")!.dict("Font")!.set("T", pdf.objects.ref(9));
+    flattenLayers(pdf);
+
+    const file = everythingIn(pdf);
+
+    expect(file).not.toContain("1 1 1 1 re");
+    expect(file).toContain("5 5 5 5 re");
+    expect(file).toContain("6 6 6 6 re");
+  });
+
   it("removes comments and fields that are hidden", () => {
     const pdf = createPdf({ tagged: true });
     const page = addPage(pdf, { size: SIZE });

@@ -340,7 +340,9 @@ function filterEnd(bytes: Uint8Array, start: number, dict: PdfDict): number {
     case "ASCII85Decode": {
       // The first of the two signs of the end can be at the start as well, and white space can be between them
       for (let at = bytes.indexOf(0x7e, start); at >= 0; at = bytes.indexOf(0x7e, at)) {
-        while (isSpace(bytes[++at]) && at < bytes.length) {}
+        do {
+          at++;
+        } while (at < bytes.length && isSpace(bytes[at]));
 
         if (bytes[at] === 0x3e) {
           return at + 1;

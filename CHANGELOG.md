@@ -52,6 +52,18 @@ the new password too, so everybody could read the metadata, such as the title. N
 **If your app uses `redact()`** on files of others: some files show the same comment on several pages. `redact()` removed it only from the
 page with the area, so its text was still in the file. Now `redact()` removes the comment from all pages.
 
+`redact()` also left text in files with mistakes that Firefox or Chrome correct. `extractText()` and `findText()` did not find this text
+either:
+
+- **Too many or missing values** in front of an operator of the page content, or two operators without a space between them.
+- **Text after an inline image**, which is an image inside the page content, if no space follows the data of the image.
+
+**If your app checks signatures** with `checkSignatures()`: somebody could list an annotation of a signed page a second time, so that it covers
+another one. Kradat did not report this. Now it is a change of the page.
+
+**If your app opens files of others:** Kradat could take minutes to read metadata (XMP) with thousands of comments or tags that do not
+end. Now the time only grows with the size of the metadata.
+
 ### Fixed
 
 - **Values were lost when flattening:** some files leave it to the viewer to draw the form. If one field of such a form had a letter that
@@ -76,7 +88,17 @@ page with the area, so its text was still in the file. Now `redact()` removes th
 - **Annotations and fields on two pages:** some damaged files use one annotation or one field on several pages. If you removed or flattened it
   on one page, it was missing on the other pages too. Now each page keeps its own.
 - **Drawing after an error:** if a drawing function throws an error, the page stays as it was. The page kept a part of the drawing, or an
-  empty content stream.
+  empty content stream. This includes everything that you draw in a `drawGroup()`, with its tags and links.
+- **Hidden layers in files with an incomplete list of resources:** `flattenLayers()` now removes their content, if the list of a form or a font
+  does not name the layers. Chrome uses the list of the page then, and Kradat now does the same.
+- **Control characters in metadata:** titles from word processors can contain characters that XML does not allow. Other programs could
+  not read the metadata (XMP) with such a title. Kradat now leaves these characters out.
+- **Dates in metadata** without a time zone are in UTC. They depended on the time zone of the computer.
+- **Metadata without prefixes** in its names is now read.
+- **Attachments with the same key:** some damaged files have several attachments with one key. `getAttachments()` returned only the first
+  one, and the others were lost after a change.
+- **Compressed images** with 10, 12 or 20 bits for each pixel, and a PNG predictor, have the right colors.
+- **Damaged images** that say that they have very long rows no longer cause a `RangeError`.
 - **Tables for screen readers:** `removePage()` corrects the tags of a table that continues on another page. Each row still has the same
   number of cells, and no cell names a header that was removed. `extractPages()` already did most of this.
 - **Tagged images:** if you copy the same page twice, the tags of both pages lead to their own image. The tag of the second page led to the
