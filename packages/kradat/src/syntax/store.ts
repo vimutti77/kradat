@@ -3,7 +3,7 @@
 import { ascii, find, sameBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { decodeStream } from "./filters";
-import { type FileObject, ObjectReader, PackedReader } from "./objects";
+import { type FileObject, ObjectReader, PackedReader, readObject } from "./objects";
 import { Reader } from "./reader";
 import { findObjects, type FoundObjects } from "./recover";
 import { Security } from "./security";
@@ -520,7 +520,7 @@ export class ObjectStore implements RefTarget {
       return this.readPacked(num, entry);
     }
 
-    const object = this.readPlain(num, entry.pos);
+    const object = this.readPlain(num, entry);
 
     if (!object) {
       return null;
@@ -536,18 +536,29 @@ export class ObjectStore implements RefTarget {
     return this.source?.trailer.ref("Encrypt")?.num === num;
   }
 
-  private readPlain(num: number, pos: number): FileObject | undefined {
+  private readPlain(
+    num: number,
+    { pos, limit }: XrefEntry & { type: "plain" },
+  ): FileObject | undefined {
     if (!this.source) {
       return undefined;
     }
 
-    const { bytes } = this.source;
+    const { bytes, entries } = this.source;
 
-    this.objects ??= new ObjectReader(bytes, this.fileRef);
+    if (limit !== undefined) {
+      return readObject(bytes, pos, this.fileRef, limit);
+    }
 
-    const object = this.objects.read(pos);
+    this.objects ??= new ObjectReader(
+      bytes,
+      Array.from(entries.values()).flatMap(entry => (entry.type === "plain" ? entry.pos : [])),
+      this.fileRef,
+    );
 
-    if (object?.num === num) {
+    const object = this.objects.read(num, pos);
+
+    if (object) {
       return object;
     }
 
@@ -560,9 +571,9 @@ export class ObjectStore implements RefTarget {
       return undefined;
     }
 
-    this.source.entries.set(num, actual);
+    entries.set(num, actual);
 
-    return this.objects.read(actual.pos);
+    return readObject(bytes, actual.pos, this.fileRef, actual.limit);
   }
 
   private readPacked(num: number, entry: XrefEntry & { type: "packed" }): PdfValue {

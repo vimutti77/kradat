@@ -1,7 +1,7 @@
 /** Reads the numbered objects of a file: `12 0 obj … endobj` (ISO 32000-1, 7.3.10). */
 
 import { ascii, find } from "./bytes";
-import { CHAR_CLASS, isDigit, SPACE } from "./chars";
+import { CHAR_CLASS, isDigit, REGULAR, SPACE } from "./chars";
 import { Reader } from "./reader";
 import { PdfDict, type PdfRef, PdfStream, type PdfValue } from "./values";
 
@@ -16,12 +16,14 @@ export interface FileObject {
   end: number;
 }
 
+/** More white space than any program writes in one place. Damaged files can lead there thousands of times */
+const MAX_SPACE = 1000;
+
+type Header = Pick<FileObject, "num" | "gen" | "end">;
+
 /** What is in front of the object at this position, such as `12 0 obj`, and where that ends. */
-function readHeader(
-  bytes: Uint8Array,
-  pos: number,
-): { num: number; gen: number; end: number } | undefined {
-  const reader = new Reader(bytes, pos);
+function readHeader(bytes: Uint8Array, pos: number): Header | undefined {
+  const reader = new Reader(bytes.subarray(0, pos + MAX_SPACE), pos);
 
   if (isDigit(bytes[pos]) && isDigit(bytes[pos - 1])) {
     // Inside of a number
@@ -65,7 +67,7 @@ export function headerStart(bytes: Uint8Array, obj: number): number | undefined 
 }
 
 /** Where the next object starts, or the end of the file. */
-function nextHeader(bytes: Uint8Array, from: number): number {
+export function nextHeader(bytes: Uint8Array, from: number): number {
   for (let at = find(bytes, OBJ, from); at >= 0; at = find(bytes, OBJ, at + 1)) {
     const start = headerStart(bytes, at);
 
@@ -77,47 +79,16 @@ function nextHeader(bytes: Uint8Array, from: number): number {
   return bytes.length;
 }
 
-/** How much is read of all objects before they end at the next one, in sizes of the file. Usually, it is one */
-const MAX_READ = 20;
-
-/**
- * Reads the objects of a file. A text without an end goes on to the end of the file, and somebody can put thousands of
- * them into a small file to keep others busy. So after a while, each object ends where the next one starts. Before
- * that, it does not: a text can say "1 0 obj".
- */
-export class ObjectReader {
-  private left: number;
-
-  constructor(
-    private readonly bytes: Uint8Array,
-    private readonly ref: (num: number) => PdfRef,
-  ) {
-    this.left = MAX_READ * bytes.length;
-  }
-
-  /** Read the object at this position, or give undefined if none starts there. */
-  read(pos: number): FileObject | undefined {
-    const object = readObject(this.bytes, pos, this.ref, this.left <= 0);
-
-    // The data of a stream is not read here
-    if (object && !(object.value instanceof PdfStream)) {
-      this.left -= object.end - pos;
-    }
-
-    return object;
-  }
-}
-
 /**
  * Read the object at this position, or give undefined if none starts there.
  *
- * @param isAlone Whether it ends where the next one starts, also inside of a text
+ * @param limit Where it ends at the latest, also inside of a text
  */
 export function readObject(
   bytes: Uint8Array,
   pos: number,
   ref: (num: number) => PdfRef,
-  isAlone = false,
+  limit = bytes.length,
 ): FileObject | undefined {
   const header = readHeader(bytes, pos);
 
@@ -125,17 +96,26 @@ export function readObject(
     return undefined;
   }
 
-  const { num, gen } = header;
-  const part = isAlone ? bytes.subarray(0, nextHeader(bytes, header.end)) : bytes;
-  const reader = new Reader(part, header.end, { ref });
-  const value = reader.value();
+  const reader = new Reader(bytes.subarray(0, limit), header.end, { ref });
+
+  return finish(reader, header, reader.value(), bytes, () => limit);
+}
+
+/** Read the data behind the dictionary of a stream, and give the whole object. */
+function finish(
+  reader: Reader,
+  { num, gen }: Header,
+  value: PdfValue,
+  bytes: Uint8Array,
+  limit: (from: number) => number,
+): FileObject {
   const { pos: end } = reader;
 
   if (value instanceof PdfDict) {
     reader.skipSpace();
 
     if (reader.take("stream")) {
-      const range = findStreamData(bytes, reader.pos, value);
+      const range = findStreamData(bytes, reader.pos, value, limit);
 
       // Known from the data, and often an object that nothing else needs
       value.delete("Length");
@@ -152,11 +132,140 @@ export function readObject(
   return { num, gen, value, end };
 }
 
-/** Where the data of a stream is, from the position behind the word `stream`. */
+/** Where an object ends that has all of its parts. Many files have no `endobj` */
+const isAtEnd = (reader: Reader): boolean => {
+  reader.skipSpace();
+
+  const { pos } = reader;
+  const isEnd = reader.take("endobj") || reader.take("stream");
+
+  reader.pos = pos;
+
+  return isEnd;
+};
+
+/**
+ * Reads the objects that a table leads to.
+ *
+ * A text without an end goes on to the end of the file, and somebody can put thousands of them into a small file to
+ * keep others busy. So an object that starts inside of another one ends where the next one starts. All others do not,
+ * because a text can say "12 0 obj". This does not depend on what was read before: documents read their objects again
+ * to find out what has changed.
+ */
+export class ObjectReader {
+  /** Where the table says that an object starts, in the order of the file */
+  private readonly starts: Float64Array;
+  /** Those of them where one does, and where the ones inside of another one end at the latest */
+  private places: { starts: Float64Array; limits: Map<number, number> } | undefined;
+
+  constructor(
+    private readonly bytes: Uint8Array,
+    starts: readonly number[],
+    private readonly ref: (num: number) => PdfRef,
+  ) {
+    this.starts = Float64Array.from(starts).sort();
+  }
+
+  /** Read the object with this number at this position, or give undefined if it does not start there. */
+  read(num: number, pos: number): FileObject | undefined {
+    const { bytes, ref } = this;
+    const near = bytes.subarray(0, nextAfter(this.starts, pos) ?? bytes.length);
+    const header = readHeader(bytes, pos);
+
+    if (header?.num !== num) {
+      return undefined;
+    }
+
+    const limit = (from: number) => nextAfter(this.findPlaces().starts, from) ?? bytes.length;
+    const reader = new Reader(near, header.end, { ref });
+    const value = reader.value();
+
+    if (isAtEnd(reader)) {
+      return finish(reader, header, value, bytes, limit);
+    }
+
+    // It is damaged, or the table is: then this is not the start of another object
+    const end = this.findPlaces().limits.get(pos) ?? bytes.length;
+    const again = new Reader(bytes.subarray(0, end), header.end, { ref });
+
+    return finish(again, header, again.value(), bytes, limit);
+  }
+
+  private findPlaces(): { starts: Float64Array; limits: Map<number, number> } {
+    if (this.places) {
+      return this.places;
+    }
+
+    const { bytes } = this;
+    const headers = Array.from(this.starts, pos => readHeader(bytes, pos));
+    const isStart = headers.map(header => header !== undefined);
+    const starts = this.starts.filter((_, i) => isStart[i]);
+    const ends = headers.flatMap(header => header?.end ?? []);
+
+    return (this.places = { starts, limits: limitsOf(bytes, starts, ends) });
+  }
+}
+
+/**
+ * Where the values end at the latest that start inside of another one: where the next one starts.
+ *
+ * @param starts In order
+ * @param values Where the value of each starts
+ */
+function limitsOf(
+  bytes: Uint8Array,
+  starts: Float64Array,
+  values: ArrayLike<number>,
+): Map<number, number> {
+  const limits = new Map<number, number>();
+  let end = 0;
+
+  for (const [i, pos] of starts.entries()) {
+    if (pos < end) {
+      limits.set(pos, starts[i + 1] ?? bytes.length);
+    } else {
+      const reader = new Reader(bytes, values[i]);
+
+      reader.value();
+      end = reader.pos;
+    }
+  }
+
+  return limits;
+}
+
+const isInWord = (bytes: Uint8Array, pos: number): boolean =>
+  pos < bytes.length &&
+  CHAR_CLASS[bytes[pos - 1]] === REGULAR &&
+  CHAR_CLASS[bytes[pos]] === REGULAR;
+
+/** The first one of these numbers that is larger. They are in order. */
+function nextAfter(numbers: Float64Array, number: number): number | undefined {
+  let [from, to] = [0, numbers.length];
+
+  while (from < to) {
+    const middle = (from + to) >> 1;
+
+    if (numbers[middle] > number) {
+      to = middle;
+    } else {
+      from = middle + 1;
+    }
+  }
+
+  return numbers[from];
+}
+
+/**
+ * Where the data of a stream is, from the position behind the word `stream`.
+ *
+ * @param limit Where it ends at the latest, if its length is wrong
+ */
 function findStreamData(
   bytes: Uint8Array,
   pos: number,
   dict: PdfDict,
+  limit: (from: number) => number,
 ): { start: number; end: number } {
   let start = pos;
 
@@ -179,7 +288,7 @@ function findStreamData(
     const reader = new Reader(bytes, start + length);
 
     // Not skipSpace(), which would skip comments as well
-    while (CHAR_CLASS[bytes[reader.pos]] === SPACE) {
+    while (reader.pos < start + length + MAX_SPACE && CHAR_CLASS[bytes[reader.pos]] === SPACE) {
       reader.pos++;
     }
 
@@ -189,9 +298,10 @@ function findStreamData(
   }
 
   // The length is wrong or missing
-  let end = findEnd(bytes, start);
+  const last = Math.max(start, limit(start));
+  let end = findEnd(bytes, start, last);
 
-  if (end < bytes.length) {
+  if (end < last) {
     // The line end in front of the keyword is not part of the data. If the one behind
     // `stream` is only a line feed, a carriage return here is data
     const usesReturns = bytes[start - 1] === 0x0d || bytes[start - 2] === 0x0d;
@@ -204,11 +314,11 @@ function findStreamData(
 }
 
 /**
- * Where the next `endstream` or `endobj` is, or the end of the file. Both are looked for at once: in files that have
+ * Where the next `endstream` or `endobj` is, or the last place where one can be. Both are looked for at once: in files that have
  * only one of them, each stream took a search for the other one through all the rest of the file.
  */
-function findEnd(bytes: Uint8Array, start: number): number {
-  for (let at = find(bytes, END, start); at >= 0; at = find(bytes, END, at + 1)) {
+function findEnd(bytes: Uint8Array, start: number, last: number): number {
+  for (let at = find(bytes, END, start, last); at >= 0; at = find(bytes, END, at + 1, last)) {
     const reader = new Reader(bytes, at);
 
     if (reader.take("endstream") || reader.take("endobj")) {
@@ -216,16 +326,22 @@ function findEnd(bytes: Uint8Array, start: number): number {
     }
   }
 
-  return bytes.length;
+  return last;
 }
 
-/** Reads the objects in an object stream (7.5.7). */
+/**
+ * Reads the objects in an object stream (7.5.7). They end as those of `ObjectReader`. If several start at the same place,
+ * the last one has the value, and the others have none, as in PDF.js.
+ */
 export class PackedReader {
   /** Their numbers, and where they start */
   readonly index: Array<[num: number, pos: number]> = [];
   /** The place in the index of each number */
   private readonly places = new Map<number, number>();
-  private left: number;
+  private readonly starts: Float64Array;
+  /** The number of the last object at each place */
+  private readonly owners = new Map<number, number>();
+  private limits: Map<number, number> | undefined;
 
   constructor(
     private readonly data: Uint8Array,
@@ -235,8 +351,6 @@ export class PackedReader {
     const reader = new Reader(data);
     const count = Math.min(dict.number("N") ?? 0, data.length);
     const first = dict.number("First") ?? 0;
-
-    this.left = MAX_READ * data.length;
 
     for (let i = 0; i < count; i++) {
       const num = reader.next();
@@ -251,7 +365,10 @@ export class PackedReader {
       }
 
       this.index.push([num, first + offset]);
+      this.owners.set(first + offset, num);
     }
+
+    this.starts = Float64Array.from(this.owners.keys()).sort();
   }
 
   /**
@@ -268,18 +385,25 @@ export class PackedReader {
     }
 
     const [, pos] = index[at];
-    // As in a file, see ObjectReader
-    const end = this.left > 0 ? data.length : (index[at + 1]?.[1] ?? data.length);
 
-    if (end <= pos) {
+    if (this.owners.get(pos) !== num) {
       return null;
     }
 
-    const reader = new Reader(data.subarray(0, end), pos, { ref: this.ref });
+    const next = nextAfter(this.starts, pos) ?? data.length;
+    const reader = new Reader(data.subarray(0, next), pos, { ref: this.ref });
     const value = reader.value();
+    // Nothing else can end between two letters or digits
+    const isWhole = !reader.isCut && !(reader.pos === next && isInWord(data, next));
 
-    this.left -= reader.pos - pos;
+    if (isWhole) {
+      return value;
+    }
 
-    return value;
+    this.limits ??= limitsOf(data, this.starts, this.starts);
+
+    const end = this.limits.get(pos) ?? data.length;
+
+    return new Reader(data.subarray(0, end), pos, { ref: this.ref }).value();
   }
 }

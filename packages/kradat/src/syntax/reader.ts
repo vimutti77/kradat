@@ -41,6 +41,8 @@ const CLOSE_DICT = new Keyword(">>");
 const ESCAPES: Record<string, number> = { n: 0x0a, r: 0x0d, t: 0x09, b: 0x08, f: 0x0c };
 
 export class Reader {
+  /** Whether the data ended before a value did, such as a text without its closing bracket */
+  isCut = false;
   private depth = 0;
 
   constructor(
@@ -82,6 +84,8 @@ export class Reader {
     const { bytes } = this;
 
     if (this.pos >= bytes.length) {
+      this.isCut = true;
+
       return END;
     }
 
@@ -292,7 +296,12 @@ export class Reader {
     const out: number[] = [];
     let open = 1;
 
-    while (this.pos < bytes.length) {
+    for (;;) {
+      if (this.pos >= bytes.length) {
+        this.isCut = true;
+        break;
+      }
+
       let byte = bytes[this.pos++];
 
       if (byte === 0x28) {
@@ -352,7 +361,12 @@ export class Reader {
     const out: number[] = [];
     let high = -1;
 
-    while (this.pos < bytes.length) {
+    for (;;) {
+      if (this.pos >= bytes.length) {
+        this.isCut = true;
+        break;
+      }
+
       const byte = bytes[this.pos++];
 
       if (byte === 0x3e) {

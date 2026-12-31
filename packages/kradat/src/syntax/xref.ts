@@ -10,8 +10,8 @@ import { isName, PdfDict, type PdfRef, PdfStream } from "./values";
 /** Where an object is. */
 export type XrefEntry =
   | { type: "free" }
-  /** At this position in the file */
-  | { type: "plain"; pos: number; gen: number }
+  /** At this position in the file. The search for objects knows where it ends at the latest, see `ObjectReader` */
+  | { type: "plain"; pos: number; gen: number; limit?: number }
   /** In the object stream with this number */
   | { type: "packed"; stream: number; index: number };
 

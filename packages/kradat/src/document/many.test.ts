@@ -170,6 +170,49 @@ describe("many", () => {
     expect(() => loadPdf(bytesOf(`%PDF-1.7\n${lost}`))).toThrow("too damaged to read");
   });
 
+  // The next word for the end was looked for up to the end of the file, and again for each object
+  it("streams without an end that a table leads to", () => {
+    const count = 20_000;
+    const pages = numbers(count).map(i => [10 + i, "<</Type/Page>>stream\n"]);
+    const file = makePdfText({
+      objects: { ...ONE_PAGE, ...Object.fromEntries(pages) },
+      // The table still has the right places
+    }).replaceAll(/(<<\/Type\/Page>>stream\n\s*)endobj/g, "$1      ");
+    const { objects } = loadPdf(bytesOf(file));
+
+    expect(objects.numbers()).toHaveLength(count + 3);
+    expect(numbers(count).filter(i => toDict(objects.get(10 + i))?.has("Type"))).toHaveLength(
+      count,
+    );
+  });
+
+  // How much was read had a limit for the whole life of a document. After it, objects ended where a text said "12 0 obj",
+  // and the rest was gone from the file
+  it("incremental saves, which read the objects again", () => {
+    const contents = "An object begins with 12 0 obj and ends with endobj";
+    const note = (text: string) =>
+      `<</Type/Annot/Subtype/Text/Rect[1 1 9 9]/Contents(${text})/T(Mali)>>`;
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]/Annots[5 0 R 6 0 R]>>",
+          5: note("First"),
+          6: note(contents),
+        },
+      }),
+    );
+    const { length } = savePdf(pdf, { incremental: true });
+
+    for (let i = 0; i < 200; i++) {
+      expect(savePdf(pdf, { incremental: true })).toHaveLength(length);
+    }
+
+    const [, last] = getAnnotations(loadPdf(savePdf(pdf)).pages[0]);
+
+    expect([last.contents, last.author]).toEqual([contents, "Mali"]);
+  });
+
   it("pages with one list for all of their images, of which some are removed or extracted", () => {
     const count = 6000;
     const list = numbers(count).map(i => `/I${i} ${2 * count + i} 0 R`);

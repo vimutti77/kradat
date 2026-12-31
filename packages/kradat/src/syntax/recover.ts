@@ -1,7 +1,7 @@
 /** Finds the objects of a file without its cross-reference tables, by looking at all of it. */
 
 import { ascii, find } from "./bytes";
-import { headerStart, ObjectReader } from "./objects";
+import { headerStart, nextHeader, readObject } from "./objects";
 import { Reader } from "./reader";
 import { isName, PdfDict, type PdfRef, PdfStream, toDict } from "./values";
 import { MAX_OBJECT_NUMBER } from "./xref";
@@ -10,6 +10,8 @@ export interface FoundObject {
   type: "plain";
   pos: number;
   gen: number;
+  /** Where it ends at the latest, see `ObjectReader` */
+  limit: number;
 }
 
 export interface FoundObjects {
@@ -26,9 +28,6 @@ export interface FoundObjects {
 const OBJ = ascii("obj");
 const TRAILER = ascii("trailer");
 
-/** How much is read of all trailers, in sizes of the file. Like objects, they can have texts without an end */
-const MAX_READ = 20;
-
 export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): FoundObjects {
   const found: FoundObjects = {
     objects: new Map(),
@@ -39,29 +38,39 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
 
   // The end of the last object, behind which a trailer can be
   let end = 0;
-  let left = MAX_READ * bytes.length;
-  const objects = new ObjectReader(bytes, ref);
+  // What starts before these is inside of another object or trailer, so it ends where the next one starts. Otherwise,
+  // each text without an end would be read up to the end of the file
+  let objectEnd = 0;
+  let trailerEnd = 0;
 
   const addTrailers = (from: number, to: number): void => {
-    for (let at = find(bytes, TRAILER, from, to); at >= 0 && left > 0;) {
-      const reader = new Reader(bytes, at + TRAILER.length, { ref });
+    for (let at = find(bytes, TRAILER, from, to); at >= 0;) {
+      const next = find(bytes, TRAILER, at + 1, to);
+      const isInside = at < trailerEnd;
+      const limit = isInside ? (next >= 0 ? next : to) : bytes.length;
+      const reader = new Reader(bytes.subarray(0, limit), at + TRAILER.length, { ref });
       const trailer = toDict(reader.value());
-
-      left -= reader.pos - at;
 
       if (trailer) {
         found.trailers.unshift(trailer);
       }
 
-      at = find(bytes, TRAILER, at + 1, to);
+      trailerEnd = isInside ? trailerEnd : reader.pos;
+      at = next;
     }
   };
 
   for (let at = find(bytes, OBJ); at >= 0;) {
     const start = headerStart(bytes, at);
-    const object = start === undefined ? undefined : objects.read(start);
+    const isInside = start !== undefined && start < objectEnd;
+    const limit = isInside ? nextHeader(bytes, at + OBJ.length) : bytes.length;
+    const object = start === undefined ? undefined : readObject(bytes, start, ref, limit);
 
     let next = at + OBJ.length;
+
+    if (object && !isInside) {
+      objectEnd = object.end;
+    }
 
     if (start !== undefined && object && object.num <= MAX_OBJECT_NUMBER) {
       const { num, gen, value } = object;
@@ -70,7 +79,7 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
       end = start;
 
       if (num > 0) {
-        found.objects.set(num, { type: "plain", pos: start, gen });
+        found.objects.set(num, { type: "plain", pos: start, gen, limit });
       }
 
       if (value instanceof PdfStream) {
