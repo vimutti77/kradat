@@ -115,6 +115,8 @@ export async function saveSignedPdf(
     const signature = prepare(pdf, { ...parts, ...options }, undo);
     const file = writePdf(pdf, incremental, objectStreams);
 
+    pdf.context.fonts.seal();
+
     if (incremental) {
       tellRefusedChanges(pdf, file.source);
     }

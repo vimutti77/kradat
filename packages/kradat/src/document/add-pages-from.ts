@@ -23,7 +23,7 @@ import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-names";
-import { copyLayers } from "./layers";
+import { copyLayers, keepLayers } from "./layers";
 import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
 import { PdfPage } from "./page";
 import { pageResources } from "./page-content";
@@ -217,7 +217,7 @@ export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
 
   if (hasFiles) {
     const message =
-      "Attachments are only copied if you copy all pages. To copy them anyway, pass each file from getAttachments() to addAttachment()";
+      "Attachments are only copied if you copy all pages. To copy them anyway, use addAttachment(pdf, file, file) for each file from getAttachments()";
 
     pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
@@ -290,8 +290,12 @@ function copyAll(
     return { page: originals[number], dict, ref: copier.to.add(dict) };
   });
 
-  // Nothing of the others may come along, also of those that were removed
-  if (!isComplete || source.removedPages.size > 0) {
+  if (source === target) {
+    // Everything else is there already
+    originals.forEach(({ ref }) => copier.assign(ref, ref));
+    keepLayers(context, copier);
+  } else if (!isComplete || source.removedPages.size > 0) {
+    // Nothing of the others may come along, also of those that were removed
     copier.prepare = withUsedResources;
   }
 
@@ -318,7 +322,7 @@ function copyAll(
   );
   const copiedPages = new Map<PdfPage, PdfPage>();
   const pages = copies.map(({ page, dict, ref }, i) => {
-    resolvePlaces(dict, source, copier);
+    resolvePlaces([dict, ...dictsIn(dict.array("Annots"))], source, copier);
 
     const copy = new PdfPage(context, { ref, dict, inherited: new PdfDict() });
 
@@ -327,6 +331,14 @@ function copyAll(
 
     return copy;
   });
+
+  /** Also of pages that an earlier call has copied, and that are still there */
+  let there: Map<PdfValue, PdfPage> | undefined;
+  const copyOf = (page: PdfPage): PdfPage | undefined =>
+    copiedPages.get(page) ??
+    (there ??= new Map(list.pages.map(item => [item.ref, item]))).get(
+      copier.copyOf(page.ref) ?? null,
+    );
 
   const { tags } = context;
   const places = tags && source.context.tagPlaces;
@@ -356,7 +368,7 @@ function copyAll(
 
     // Most pages of a book have none, or only one
     if (kept?.size !== 0) {
-      copyBookmarks(getBookmarks(source), target, copiedPages, kept);
+      copyBookmarks(getBookmarks(source), target, { source, copier, copyOf, kept });
     }
   }
 
@@ -368,7 +380,7 @@ function copyAll(
     targets: countLostTargets(isComplete ? [] : copiedPages.keys(), dict => {
       const page = pageLedTo(dict, source.catalog, source.list);
 
-      return page !== undefined && !copiedPages.has(page) && urlOf(dict) === undefined;
+      return page !== undefined && !copyOf(page) && urlOf(dict) === undefined;
     }),
     hasFiles: !isComplete && getAttachments(source).length > 0,
   };
@@ -395,7 +407,11 @@ function copyRest({ entry }: PdfPage, dict: PdfDict, copier: ObjectCopier): void
 }
 
 /** Let links lead to places instead of names and numbers of pages, which mean something else in another document. */
-function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier): void {
+function resolvePlaces(
+  holders: readonly PdfDict[],
+  source: PdfDocument,
+  copier: ObjectCopier,
+): void {
   const dests = source.catalog.dict("Names")?.dict("Dests");
   let names: Map<string, PdfValue> | undefined;
 
@@ -404,7 +420,7 @@ function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier)
       ? source.catalog.dict("Dests")?.raw(name.text)
       : findInNameTree(dests, name, () => (names ??= readNameTree(dests)));
 
-  for (const from of [page, ...dictsIn(page.array("Annots"))]) {
+  for (const from of holders) {
     for (const action of actionsIn(from)) {
       // An element of the tags, which has not come along. With it, viewers would not go to the place in "D"
       action.delete("SD");
@@ -434,32 +450,44 @@ function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier)
   }
 }
 
-/**
- * Copy bookmarks, with those below them.
- *
- * @param kept Those to copy. All of them without it
- */
+interface BookmarkCopy {
+  source: PdfDocument;
+  copier: ObjectCopier;
+  copyOf: (page: PdfPage) => PdfPage | undefined;
+  /** Those to copy. All of them without it */
+  kept: ReadonlySet<PdfDict> | undefined;
+}
+
+/** Copy bookmarks, with those below them. */
 function copyBookmarks(
   bookmarks: readonly PdfBookmark[],
   parent: PdfDocument | PdfBookmark,
-  pages: ReadonlyMap<PdfPage, PdfPage>,
-  kept: ReadonlySet<PdfDict> | undefined,
+  how: BookmarkCopy,
   depth = 0,
 ): void {
+  const { source, copier, copyOf, kept } = how;
+
   for (const bookmark of bookmarks) {
     if (kept && !kept.has(bookmark.dict)) {
       continue;
     }
 
-    const { title, target, bold, italic, color, open, children } = bookmark;
-    const page = target?.page && pages.get(target.page);
+    const { title, target, bold, italic, color, open, children, dict } = bookmark;
+    const page = target?.page && copyOf(target.page);
+    const action = dict.dict("A");
     const copy = insertBookmark(parent, title, {
       target: target?.url === undefined ? page && { ...target, page } : target,
       ...{ bold, italic, color, open },
     });
 
+    // Such as one that opens another file. Links keep theirs too
+    if (!target && action && action.name("S") !== "GoTo") {
+      copy.dict.set("A", copier.copy(action));
+      resolvePlaces([copy.dict], source, copier);
+    }
+
     if (depth < MAX_DEPTH) {
-      copyBookmarks(children, copy, pages, kept, depth + 1);
+      copyBookmarks(children, copy, how, depth + 1);
     }
   }
 }

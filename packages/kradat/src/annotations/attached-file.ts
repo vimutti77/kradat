@@ -92,9 +92,12 @@ export class PdfAttachment {
     return parseDate(this.stream?.dict.dict("Params")?.text("ModDate"));
   }
 
-  /** The relationship of the file to the document, such as `Alternative` */
-  get relationship(): string | undefined {
-    return this.dict.name("AFRelationship");
+  /**
+   * The relationship of the file to the document, such as `Alternative`. Files can also have other
+   * ones, which TypeScript does not know
+   */
+  get relationship(): Relationship | undefined {
+    return this.dict.name("AFRelationship") as Relationship | undefined;
   }
 
   private get stream(): PdfStream | undefined {

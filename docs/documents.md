@@ -159,7 +159,8 @@ const { pages, renamedFields } = k.addPagesFrom(pdf, k.loadPdf(file), { pages: [
 const part = k.extractPages(pdf, [0]);
 ```
 
-You can list a page twice, as in `[0, 1, 0]`. The index of a page that does not exist is always an error, also in
+You can list a page twice, as in `[0, 1, 0]`. To duplicate a page in its own document, use
+`addPagesFrom(pdf, pdf, { pages: [0] })`. The copy shares its images, fonts and layers with the original page. The index of a page that does not exist is always an error, also in
 production.
 
 This is what happens to everything that belongs to the pages:
@@ -172,7 +173,8 @@ This is what happens to everything that belongs to the pages:
   `keepTags: false` in `mergePdfs()` or `extractPages()`. `addPagesFrom()` copies them if the document that you add the
   pages to has tags.
 - **Attachments** come along only if you take all pages, in any order. Otherwise, they are left out, and there is a
-  warning.
+  warning. To copy an attachment with its description and its other details, use `addAttachment(part, file, file)` for
+  each `file` from `getAttachments(pdf)`.
 - **[Signatures](signatures.md)** are left out with a warning, because they are only valid in the document that was
   signed.
 - **Private data of programs** (`PieceInfo`) is left out, unless you set `keepPieceInfo: true`. Programs such as
@@ -328,8 +330,9 @@ Check the result before you send it to somebody, and keep these limits in mind:
   get a `PdfError` during development, and nothing changes. In production, the whole picture is removed, with a warning.
 - **Invalid areas**, such as an `x` that is `NaN` or a `width` of 0, are always an error, also in production, and nothing
   is removed. Otherwise, a name could stay in a file that you send away.
-- **Rotated or cropped pages:** if you change the `rotation` or the `cropBox` of a page, the matches that you found before
-  are still at the right place. A box with your own numbers is not, because it always means the page as it is now.
+- **Rotated or cropped pages:** if you change the `rotation` or the `cropBox` of a page, the matches, lines, images and
+  comments that you found before are still at the right place. A box with your own numbers is not, because it always means
+  the page as it is now.
 - **Alternative text:** in documents with [tags](accessibility.md), a picture loses its alternative text if a part of
   the picture is removed, because the text could reveal what was there.
   [`setTargetStandards()`](accessibility.md#check-a-document-for-pdfua) finds pictures without one.

@@ -78,6 +78,23 @@ describe("What documents have in common", () => {
     );
   });
 
+  // The first copy of a page repeated its fonts and images, so the file was twice as large
+  it("is only once if a document gets its own pages again", () => {
+    const pdf = loadPdf(invoice(1));
+
+    addPagesFrom(pdf, pdf);
+    addPagesFrom(pdf, pdf, { pages: [0] });
+    expect(inCommon(pdf)).toEqual(["F", "Logo"]);
+
+    const file = savePdf(pdf, { objectStreams: false });
+
+    expect(textOf(file).match(/\/FontDescriptor\/FontName/g)).toHaveLength(1);
+    expect(textOf(file).match(/\/SMask/g)).toHaveLength(1);
+    expect(loadPdf(file).pages.map(page => extractText(page).text)).toEqual([
+      ...["Invoice 1", "Invoice 1", "Invoice 1"],
+    ]);
+  });
+
   it("is only once if pages are drawn like pictures", () => {
     const pdf = createPdf();
     const page = addPage(pdf);

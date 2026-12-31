@@ -155,7 +155,7 @@ export function addNote(
 ): PdfAnnotation<"Text"> {
   options = optionsOf(options, page.context);
 
-  const { color = "#ffe100" } = options;
+  const { author, color = "#ffe100", opacity, tag } = options;
   const contents = textFrom(note.contents, "contents of a note", page.context);
   const { x, y } = toPoint(note);
 
@@ -164,7 +164,7 @@ export function addNote(
     PdfAnnotation<"Text">,
     "Text",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
-    { ...options, contents },
+    { author, contents, opacity, tag },
     () => ({ C: [...componentsOf(color, page.context)], Name: PdfName.of("Note") }),
     (look, { annotation, opacity }) =>
       drawGroup(look, { opacity }, () => {
@@ -331,7 +331,7 @@ export function addFileAnnotation(
 ): PdfAnnotation<"FileAttachment"> {
   options = optionsOf(options, page.context);
 
-  const { color = "#333" } = options;
+  const { author, color = "#333", opacity, tag } = options;
   const { context } = page;
   const { x, y } = toPoint(file);
   const name = nameFrom(file.name, "name of a file", context);
@@ -342,7 +342,7 @@ export function addFileAnnotation(
     PdfAnnotation<"FileAttachment">,
     "FileAttachment",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
-    { ...options, contents },
+    { author, contents, opacity, tag },
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),

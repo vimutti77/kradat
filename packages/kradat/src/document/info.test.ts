@@ -1,6 +1,7 @@
 import { countCalls, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { setTargetStandards } from "../standards/target-standards";
 import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
@@ -95,6 +96,31 @@ describe("info", () => {
     expect(told).toEqual([
       'The keyword "Doe, Jane" becomes several keywords in the file, because it contains a comma or a semicolon',
     ]);
+  });
+
+  // It became a text, which PDF does not allow for this entry, and dates were wrong in the XMP metadata
+  it("can be what the file had", () => {
+    const source = newPdf();
+
+    updateInfo(source, { title: "One", created: new Date("2026-01-02T03:04:05Z") });
+    // They need the XMP metadata
+    setTargetStandards(source, ["PDF/A-2b"]);
+
+    const pdf = reload(source);
+    const dict = pdf.objects.trailer.dict("Info")!;
+
+    dict.set("Trapped", PdfName.of("True"));
+
+    for (const name of ["Trapped", "CreationDate"]) {
+      setInfoEntry(pdf, { name, value: getInfoEntry(pdf, name)! });
+    }
+
+    expect(dict.name("Trapped")).toBe("True");
+    expect(getXmpProperties(pdf, "http://ns.adobe.com/xap/1.0/").CreateDate).toBe(
+      "2026-01-02T03:04:05Z",
+    );
+    setInfoEntry(pdf, { name: "Trapped", value: "False" });
+    expect(dict.name("Trapped")).toBe("False");
   });
 
   it("is removed by null", () => {

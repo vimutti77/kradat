@@ -118,7 +118,7 @@ export class PdfInfo {
       Object.entries(entries).map(([name, value]) => ({
         name,
         value: value instanceof Date ? formatDate(value) : value,
-        xmpValue: value instanceof Date ? formatXmpDate(value) : value,
+        xmpValue: value instanceof Date ? formatXmpDate(value) : xmpValueOf(name, value),
       })),
     );
   }
@@ -133,7 +133,15 @@ export class PdfInfo {
     }
 
     for (const { name, value } of entries) {
-      dict.set(name, value === undefined ? undefined : PdfString.ofText(value));
+      // What was read can be written back. This is the only entry that has to be a name (14.3.3)
+      if (value === undefined || dict.name(name) !== value) {
+        const isName = name === "Trapped";
+
+        dict.set(
+          name,
+          value === undefined ? undefined : isName ? PdfName.of(value) : PdfString.ofText(value),
+        );
+      }
     }
 
     const { xmp } = this;
@@ -233,17 +241,21 @@ export class PdfInfo {
     );
     const entries = Object.keys(XMP_PROPERTIES).flatMap(name => {
       const value = this.get(name);
-      const date = name.endsWith("Date") ? parseDate(value) : undefined;
 
-      return value === undefined
-        ? []
-        : [{ name, value, xmpValue: date ? formatXmpDate(date) : value }];
+      return value === undefined ? [] : [{ name, value, xmpValue: xmpValueOf(name, value) }];
     });
 
     this.catalog.set("Metadata", this.objects.add(stream));
 
     this.writeAll(entries);
   }
+}
+
+/** What XMP metadata has for an entry. Dates are written in another way there. */
+function xmpValueOf(name: string, value: string | undefined): string | undefined {
+  const date = name.endsWith("Date") ? parseDate(value) : undefined;
+
+  return date ? formatXmpDate(date) : value;
 }
 
 export const parseXmp = (data: Uint8Array): Xmp => Xmp.parse(decodeXml(data));

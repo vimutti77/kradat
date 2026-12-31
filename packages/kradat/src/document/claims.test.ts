@@ -195,8 +195,9 @@ describe("a file that says it follows a standard", () => {
 
     fillForm(pdf, { name: "Zoo" });
     expect(claimsOf(savePdf(pdf))).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("The font Helvetica is not embedded");
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('The field "name" has another font now');
+    expect(warnings[1]).toContain("The font Helvetica is not embedded");
   });
 
   it("is written without object streams if it is PDF/A-1", () => {

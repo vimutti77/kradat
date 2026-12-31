@@ -142,13 +142,17 @@ export class PageNumbers {
    * are numbered like pages that are added.
    */
   with(source: PageNumbers, numbers: readonly number[], at: number, continues = false): Labels[] {
-    if (!continues && !(source.isPlain() && this.isPlain())) {
+    if (!continues && source.isCounted() && this.isCounted()) {
+      return this.existing().slice(0, 1);
+    }
+
+    if (!continues) {
       const own = Array.from({ length: this.count() }, (_, i) => i);
 
       return labelsOf(this.numbersOf(own).toSpliced(at, 0, ...source.numbersOf(numbers)));
     }
 
-    const last = continues && at > 0 ? at - 1 : at;
+    const last = Math.max(0, at - 1);
 
     return this.existing().map(own =>
       own.from > last ? { ...own, from: own.from + numbers.length } : own,
@@ -179,6 +183,14 @@ export class PageNumbers {
     return this.existing().every(
       ({ from, style, prefix, start }) =>
         from === 0 && style === "Decimal" && prefix === "" && start === 1,
+    );
+  }
+
+  /** Whether all pages have the number of their place, also if the file says it in several parts. */
+  private isCounted(): boolean {
+    return this.existing().every(
+      ({ from, style, prefix, start }) =>
+        style === "Decimal" && prefix === "" && start === from + 1,
     );
   }
 

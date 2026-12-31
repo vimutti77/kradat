@@ -67,6 +67,31 @@ describe("attachments", () => {
     expect(textOf(comment.file!.data)).toBe("Hello");
   });
 
+  // The warning about them said to add the file alone, and then its description and relationship were gone
+  it("are copied with all details as the warning about them says", () => {
+    const told: string[] = [];
+    const pdf = withPages(1);
+    const details = {
+      description: "The bill",
+      mimeType: "text/xml",
+      relationship: "Alternative",
+    } as const;
+
+    addPage(pdf, { size: pageSize });
+    addAttachment(pdf, { name: "a.xml", data: bytesOf("<a/>") }, details);
+
+    const part = extractPages(pdf, [0], { onWarning: ({ message }) => told.push(message) });
+
+    expect(told.join()).toContain(
+      "use addAttachment(pdf, file, file) for each file from getAttachments()",
+    );
+    getAttachments(pdf).forEach(file => addAttachment(part, file, file));
+
+    const [{ name, description, mimeType, relationship }] = getAttachments(reload(part));
+
+    expect({ name, description, mimeType, relationship }).toEqual({ name: "a.xml", ...details });
+  });
+
   it("come back as they were", () => {
     const pdf = withPages(1);
     const date = new Date("2026-01-02T03:04:05Z");
@@ -1369,6 +1394,75 @@ describe("addPagesFrom", () => {
 
     return pdf;
   }
+
+  // Pages that came along before counted as lost, and so did all others of the document that a page is copied in
+  it("knows the pages that were copied before", () => {
+    const told: string[] = [];
+    const onWarning = ({ message }: PdfError) => told.push(message);
+    const area = { x: 10, y: 10, width: 20, height: 10 };
+    const targets = (pdf: PdfDocument) =>
+      pdf.pages.map(page =>
+        getAnnotations(page).map(link => pdf.pages.indexOf((link as PdfLink).target!.page!)),
+      );
+    const pdf = withPages(3);
+    const [first, second] = pdf.pages;
+
+    addLink(second, { area, target: { page: first } });
+    addLink(second, { area, target: { page: second } });
+
+    const other = createPdf({ onWarning });
+
+    pdf.pages.forEach((_, i) => addPagesFrom(other, pdf, { pages: [i] }));
+    expect(told).toEqual([]);
+    expect(targets(reload(other))).toEqual([[], [0, 1], []]);
+
+    const again = loadPdf(savePdf(pdf), { onWarning });
+
+    addPagesFrom(again, again, { pages: [1] });
+    expect(told).toEqual([]);
+    expect(targets(reload(again))).toEqual([[], [0, 1], [], [0, 3]]);
+  });
+
+  // The copy was on a layer of its own with the same name, so that turning off one of them did not hide both
+  it("keeps the layers of pages that are copied in their document", () => {
+    const pdf = withPages(1);
+    const layer = addLayer(pdf, "Notes");
+
+    drawGroup(pdf.pages[0], { layer }, group => {
+      drawText(group, { text: "Note", x: 10, y: 10 });
+    });
+
+    const saved = reload(pdf);
+
+    addPagesFrom(saved, saved);
+    expect(getLayers(saved).map(({ name }) => name)).toEqual(["Notes"]);
+    expect(getLayers(reload(saved))).toHaveLength(1);
+  });
+
+  // They came without it, so that nothing happened when somebody clicked on them
+  it("copies what bookmarks do besides leading to a page", () => {
+    const pdf = withPages(2);
+    const actions: Record<string, PdfDict> = {
+      "Another file": new PdfDict({ S: PdfName.of("GoToR"), F: PdfString.ofText("b.pdf"), D: [0] }),
+      Print: new PdfDict({ S: PdfName.of("Named"), N: PdfName.of("Print") }),
+    };
+
+    for (const [title, action] of Object.entries(actions)) {
+      addBookmark(pdf, title).dict.set("A", action);
+    }
+
+    addBookmark(pdf, "Page", { target: { page: pdf.pages[1] } });
+
+    const copy = createPdf();
+
+    addPagesFrom(copy, reload(pdf));
+
+    const [file, print, page] = getBookmarks(reload(copy));
+
+    expect(file.dict.dict("A")?.text("F")).toBe("b.pdf");
+    expect(print.dict.dict("A")?.name("N")).toBe("Print");
+    expect(page.target?.page).toBeDefined();
+  });
 
   // Nobody heard that the links of a table of contents did nothing anymore
   it("tells how many links lost their page", () => {

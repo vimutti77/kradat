@@ -13,11 +13,12 @@ invalid `date` is always an error, also in production. This applies to all funct
 
 **If your app uses `redact()`** and changes pages before that: if you changed the `rotation` or the `cropBox` of a page after `findText()`,
 the matches were at the wrong place. `redact()` removed something else, and the text that you wanted to remove was still in the file. Now
-the matches stay at the right place, also for `addMarkup()`, `addLink()` and `extractTextIn()`.
+the matches stay at the right place, also for `addMarkup()`, `addLink()` and `extractTextIn()`. The same applies to the areas of lines,
+images, comments and form fields that you read before.
 
 **If your app opens files of others:** damaged files could keep Kradat busy for a long time, if they contain thousands of texts or streams
 without an end. For example, `loadPdf()` needed half a minute for a file of 300 KB. Now the time only grows with the size of the
-file. `parseFdf()` had the same problem.
+file. `parseFdf()` had the same problem. So had files with thousands of objects that are not where the file says.
 
 ### Changed
 
@@ -45,12 +46,21 @@ file. `parseFdf()` had the same problem.
 - **Areas without a size:** if the `width` or the `height` of an area is 0, `redact()` now throws an error, also in production. It removed
   nothing, and did not say so.
 
+- **New warning for form fields:** if the font in the file does not have all letters of the new text, Kradat uses another font for the field.
+  This is now a warning. To choose the font, use [`setFormFonts()`](docs/forms.md#fill-in-non-latin-text).
+
+- **Stamps that contain themselves:** if you draw a stamp on itself, there is now an error during development. In production, there is a warning, and
+  Kradat leaves it out. No viewer could show such a stamp.
+
 - **New warning for emoji:** if a font has several colors for a letter, there is a warning, because Kradat draws the letter in one color.
 
 ### Fixed
 
 **Drawing**
 
+- **Cells over several rows** no longer cover the repeated `foot` of a table that continues on the next page.
+- **`rest.rows` of a table:** if you pass `rest.rows` to the next page instead of `rest`, the table continues correctly. If a row was higher than
+  the page, a loop that waited for the end of the table never ended.
 - **Fonts with colored pictures:** some fonts for emoji have no outlines, only pictures. Kradat drew nothing for such a letter. Now the next font in
   the list is used, or the letter counts as [missing](docs/drawing.md#letters-that-are-missing). If the font has no outlines at all, the
   error of `loadFont()` says so.
@@ -73,6 +83,27 @@ file. `parseFdf()` had the same problem.
 - **`<use>` with `x` and `y`** moves its clip and its mask too.
 - **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
 
+**Signatures, tags and copied pages**
+
+- **Changes after `sign()`:** if you continue with the same document, such as to fill in the next field, the signature now stays valid. Before, a
+  letter that the embedded font did not have yet changed this font in the signed part of the file. This was an error during development. In
+  production, the signature was no longer valid.
+- **Documents that lose their last tagged content:** if you remove the last page with tags or redact its text, a document that you loaded
+  still has its tags. Before, `pdf.tags` was `undefined` afterwards, and new content had no tags.
+- **New text on a page that lost all of its content** keeps its tag. It could lose the tag if you saved the document in between, and
+  then removed another page or comment.
+- **Pages that are copied in their own document:** if you call `addPagesFrom(pdf, pdf)`, the copies use the images, fonts and layers of
+  the original pages. Before, the file had all of them twice.
+- **Pages that are copied one by one:** there is no longer a warning about links to a page that you copied before, and bookmarks
+  lead to this page too.
+- **Bookmarks that do something else** than open a page, such as open another file or print, still do that after you copy the
+  pages. The copies did nothing.
+- **Page labels of merged files:** some files say in several parts that their pages count from 1. After `mergePdfs()`, the
+  labels are now 1 to 5, and not 1, 2, 3, 1, 2.
+- **Warnings that say how to fix a problem:** the one about attachments now keeps their description and relationship:
+  `addAttachment(pdf, file, file)`. The one about changes that a signature does not allow no longer advises `allowedChanges` for a
+  second signature, which cannot have this option.
+
 **Reading text**
 
 - **Spaces in short lines:** lines such as `A or B` and `5 x 10` keep their spaces, if the file has gaps instead of space characters. In
@@ -87,6 +118,9 @@ file. `parseFdf()` had the same problem.
 - **Texts with escape characters**, such as lines that somebody copied from a terminal: titles, form fields and comments no longer lose the
   text between two of these characters. Kradat now leaves the characters out.
 - **Texts that begin with `ï»¿`** keep these characters.
+- **`setInfoEntry()` with a value of `getInfoEntry()`** keeps the entry as it was. `Trapped` had a type that PDF does not allow, and dates were wrong in
+  the XMP metadata.
+- **Another annotation as options**, such as `addNote(page, note, annotation)`, also passes on its `author`.
 - **Check boxes:** in some files, only the drawing of the checked state has the box. This box now stays if you change the field.
 - **Adding pages to two documents in turn:** the list of layers has each heading once. It had some headings twice.
 - **PDF/UA:** if you remove the title or the language of a document, it no longer follows PDF/UA. This is an error during development. In

@@ -270,7 +270,8 @@ export class ObjectCopier {
       return undefined;
     }
 
-    const copy = this.shared.add(this.copyValue(value), owner);
+    // In the same document, it is there already
+    const copy = this.from === this.to ? ref : this.shared.add(this.copyValue(value), owner);
 
     this.copies.set(num, copy);
 

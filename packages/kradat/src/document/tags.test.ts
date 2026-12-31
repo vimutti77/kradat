@@ -43,7 +43,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { extractText } from "../text/extract-text";
+import { extractText, findText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { addBookmark } from "./bookmarks";
 import { createPdf } from "./create";
@@ -55,6 +55,7 @@ import { extractPages, mergePdfs } from "./merge";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage, movePage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 import { updatePdf } from "./update-pdf";
 
@@ -2570,6 +2571,38 @@ describe("Tags of pages that are copied", () => {
     expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual([
       ...["H1 A1", "H1 A2", "H1 A2", "H1 A1", "H1 A2"],
     ]);
+  });
+
+  // The next page began with the same number, which was taken for that of the old text. So nobody read the new one
+  it("are there for new text on a page that has lost all of its own", () => {
+    const { pdf, page } = newDocument();
+    const other = addPage(pdf, { size: SIZE });
+
+    drawText(page, { text: "Old", ...AT });
+    drawText(other, { text: "Other", ...AT });
+    redact(page, findText(page, "Old"), { fill: false });
+    savePdf(pdf);
+    drawText(page, { text: "New", ...AT });
+    removePage(pdf, other);
+
+    expect(tagsOf(saved(pdf))).toEqual(["P New"]);
+  });
+
+  // All tags of the document went, and what was drawn later had none
+  it("can be added to a file that has lost the last one", () => {
+    const { pdf, page } = newDocument();
+
+    drawText(page, { text: "Template", ...AT });
+
+    const file = saved(pdf);
+    const next = addPage(file, { size: SIZE });
+
+    removePage(file, file.pages[0]);
+    // Something that settles what is removed
+    expect(file.objects.numbers().length).toBeGreaterThan(0);
+    expect(file.tagged).toBe(true);
+    drawText(next, { text: "New", ...AT });
+    expect(tagsOf(saved(file))).toEqual(["P New"]);
   });
 
   it("come from damaged files, too", () => {

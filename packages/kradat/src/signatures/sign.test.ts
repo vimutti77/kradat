@@ -1,4 +1,4 @@
-import { makePdf, ONE_PAGE } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -6,13 +6,19 @@ import type { AddressInfo } from "node:net";
 
 import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
+import type { PdfPage } from "../document/page";
 import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
-import { addSignatureField } from "../forms/add-field";
+import { loadFont } from "../fonts/font";
+import { addSignatureField, addTextField } from "../forms/add-field";
+import { fillForm } from "../forms/fill-form";
+import { flattenForm } from "../forms/flatten-form";
 import { getSignatureField } from "../forms/get-fields";
 import { plainBytes } from "../syntax/bytes";
 import type { PdfError } from "../syntax/errors";
+import { extractText } from "../text/extract-text";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
+import { checkSignatures } from "./check-signatures";
 import { loadP12 } from "./p12";
 import { sign, type SignOptions } from "./sign";
 import { createSigner, type Signer } from "./signer";
@@ -32,6 +38,14 @@ const failure = (promise: Promise<unknown>): Promise<PdfError> =>
     },
     error => error as PdfError,
   );
+
+function flattened(file: Uint8Array): PdfPage {
+  const pdf = loadPdf(file);
+
+  flattenForm(pdf);
+
+  return pdf.pages[0];
+}
 
 /** The parts of a signature that tests look at, and the bytes that it is for */
 function read(file: Uint8Array, name = "Signature1") {
@@ -148,6 +162,34 @@ describe("sign", () => {
     expect(second.subarray(0, first.length)).toEqual(first);
     expect(read(second, "buyer").data).toEqual(read(first, "buyer").data);
     expect(read(second).dict?.text("Name")).toBe("Somchai");
+  });
+
+  // A font has only the letters that are used. The next letter wrote it again, in the part that was signed
+  it("stays valid if the document gets letters that its fonts did not have", async () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const signer = await signerFrom("rsa");
+    const font = loadFont(
+      makeTrueType([
+        { width: 500 },
+        { chars: "A", width: 600, box: [50, 0, 550, 500] },
+        { chars: "B", width: 600, box: [50, 0, 450, 500] },
+        { chars: "C", width: 600, box: [50, 0, 350, 500] },
+      ]),
+    );
+
+    for (const [i, name] of ["seller", "buyer"].entries()) {
+      addTextField(pdf, { name, page, x: 10, y: 10 + i * 30, width: 80, height: 20 }, { font });
+    }
+
+    fillForm(pdf, { seller: "A" });
+    await sign(pdf, signer, { allowedChanges: "forms" });
+    fillForm(pdf, { buyer: "BC" });
+
+    const file = await sign(pdf, signer);
+
+    expect((await checkSignatures(file)).map(({ isIntact }) => isIntact)).toEqual([true, true]);
+    expect(extractText(flattened(file)).text).toBe("A\nBC");
   });
 
   it("signs protected documents", async () => {

@@ -1190,8 +1190,8 @@ export class TagTree implements Pending {
     for (const element of [...elements].reverse()) {
       const reason = this.tidyElement(element, reasons, { empty, kept, elsewhere });
 
-      // Everything that is added later goes into the root
-      if (reason && element !== this.lazyRoot?.dict) {
+      // Everything that is added later goes into the root, also if nobody asked for it yet
+      if (reason && element !== this.dict && element !== this.lazyRoot?.dict) {
         reasons.set(element, reason);
 
         // What is still in it, such as the cells of a table, has nothing either
@@ -1211,6 +1211,10 @@ export class TagTree implements Pending {
 
     // Not before all of them are found, because they lead to each other
     refs.forEach(ref => this.objects.remove(ref));
+
+    // No element has them anymore. A page without anything begins again with the same numbers
+    this.lost.clear();
+    this.away.clear();
 
     for (const cell of elsewhere) {
       [...WORDS, "T"].forEach(key => cell.delete(key));

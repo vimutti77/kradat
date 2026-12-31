@@ -237,6 +237,13 @@ function layerOf(context: LayerContext, ref: PdfRef, dict: PdfDict): PdfLayer {
   return layer;
 }
 
+/** Let copies of pages in their own document have the same layers as these pages. */
+export function keepLayers(context: LayerContext, copier: ObjectCopier): void {
+  for (const { ref } of layersOf(context)) {
+    copier.assign(ref, ref);
+  }
+}
+
 /** List the layers that came with the content of another document. They are as visible as they were there. */
 export function copyLayers(source: LayerContext, target: LayerContext, copier: ObjectCopier): void {
   const listed = new Set(layersOf(target).map(({ ref }) => ref));

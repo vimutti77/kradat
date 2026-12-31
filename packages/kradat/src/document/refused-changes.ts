@@ -51,7 +51,9 @@ export function tellRefusedChanges({ context }: PdfDocument, file: SourceFile): 
     names.length === 1
       ? [`The signature ${names[0]} does`, "signature is"]
       : [`The signatures ${listOf(names)} do`, "signatures are"];
-  const canBeAllowed = refused.every(({ type }) => type === "field" || type === "comment");
+  // Only the first signature can have the option
+  const canBeAllowed =
+    signed.length === 1 && refused.every(({ type }) => type === "field" || type === "comment");
   const advice = canBeAllowed
     ? "To allow changes like these, sign the document with the option `allowedChanges`"
     : "Make these changes before the document is signed";
