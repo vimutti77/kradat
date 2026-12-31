@@ -5,7 +5,7 @@ import { isTimestamp, type LaterChange, laterChanges } from "../document/later-c
 import { loadPdf, type LoadPdfOptions } from "../document/load";
 import type { AllowedChanges } from "../document/save-signed";
 import { isAllowed, readRules, type SignatureRules } from "../document/signature-rules";
-import { getField, getFields } from "../forms/get-fields";
+import { getFields } from "../forms/get-fields";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { copyOfBytes } from "../syntax/bytes";
 import { needWord, PdfError } from "../syntax/errors";
@@ -494,15 +494,24 @@ function findSigned(
     throw error;
   }
 
-  const found = getField(document, field.name);
+  // A part of a file has no tables that can be used
+  if (document.objects.source?.xrefStart === undefined) {
+    return undefined;
+  }
 
-  return found?.type === "signature" &&
-    found.signature &&
-    // A part of a file has no tables that can be used
-    document.objects.source?.xrefStart !== undefined &&
-    isSameSignature(found.signature, dict)
-    ? { field: found, dict: found.signature, document }
-    : undefined;
+  // Not with getField(): in damaged files, several fields can have the same name
+  for (const found of getFields(document)) {
+    if (
+      found.type === "signature" &&
+      found.name === field.name &&
+      found.signature &&
+      isSameSignature(found.signature, dict)
+    ) {
+      return { field: found, dict: found.signature, document };
+    }
+  }
+
+  return undefined;
 }
 
 const isSameSignature = (a: PdfDict, b: PdfDict): boolean => {

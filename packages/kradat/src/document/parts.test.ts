@@ -141,6 +141,24 @@ describe("attachments", () => {
     expect(names(loadPdf(savePdf(pdf)))).toEqual(["two.txt", "three.txt"]);
   });
 
+  // Table 44 has names for each system, which old programs wrote. The file was empty
+  it("are read from the entries of old programs", () => {
+    for (const key of ["Unix", "Mac", "DOS"]) {
+      const pdf = loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(key)<</${key}(old.txt)/EF<</${key} 4 0 R>>>>]>>>>>>`,
+            4: streamSource("old"),
+          },
+        }),
+      );
+      const [{ name, data }] = getAttachments(pdf);
+
+      expect([name, textOf(data)]).toEqual(["old.txt", "old"]);
+    }
+  });
+
   it("can be removed by what the list of them has, also if several have one name", () => {
     const pdf = loadPdf(
       makePdf({
@@ -1189,6 +1207,18 @@ describe("layers", () => {
       null,
       [["Pipes"]],
     ]);
+
+    // Two copies in turn. Each had the heading twice
+    const shared = load();
+    const targets = [createPdf(), createPdf()];
+
+    for (const page of [0, 1]) {
+      targets.forEach(target => addPagesFrom(target, shared, { pages: [page] }));
+    }
+
+    for (const target of targets) {
+      expect(listsOf(target)[0]).toEqual([["# Languages", "en", "de"], "Pipes", "Plan", ["Wires"]]);
+    }
 
     // Page by page, and once more
     const source = load();

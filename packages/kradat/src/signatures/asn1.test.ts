@@ -2,7 +2,18 @@ import { bytesOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "../syntax/errors";
-import { Asn1, encode, integer, octetString, oid, sequence, setOf, Tag, tagged } from "./asn1";
+import {
+  Asn1,
+  concat,
+  encode,
+  integer,
+  octetString,
+  oid,
+  sequence,
+  setOf,
+  Tag,
+  tagged,
+} from "./asn1";
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
 
@@ -49,6 +60,21 @@ describe("reading ASN.1", () => {
     expect(value.items).toHaveLength(3);
     expect(value.at(0).octets).toEqual(bytes(0, 0, 7));
     expect(value.at(2).integer).toBe(5);
+  });
+
+  // It was a RangeError for whoever checked the signature
+  it("reads data in parts of parts, however many a damaged file has", () => {
+    const heads: Uint8Array[] = [bytes(4, 1, 7)];
+    let size = 3;
+
+    for (let i = 0; i < 30_000; i++) {
+      const head = bytes(0x24, 0x83, size >> 16, (size >> 8) & 0xff, size & 0xff);
+
+      heads.push(head);
+      size += head.length;
+    }
+
+    expect(Asn1.read(concat(heads.reverse())).octets).toEqual(bytes(7));
   });
 
   it("finds values by their number", () => {

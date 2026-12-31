@@ -131,13 +131,32 @@ export function setContent(
       drawFrame(stamp, frame);
     }
 
-    // With a mark around it, so that programs can find and replace it
-    stamp.target().out.value(PdfName.of("Tx")).op("BMC");
-    drawGroup(stamp, { clip: visibleBox(frame) }, content);
-    stamp.target().out.op("EMC");
+    markContent(stamp, () => drawGroup(stamp, { clip: visibleBox(frame) }, content));
   });
 
   widget.set("AP", new PdfDict({ N: look }));
+}
+
+/**
+ * The box around the sign of a check box, from how it looks when it is checked. Files do not have to say its colors, and
+ * some have no other drawing with it. Undefined if there is nothing that tells the two apart.
+ */
+export function boxAround(
+  context: DocumentContext,
+  frame: Frame,
+  picture: PdfStream,
+): Drawable | undefined {
+  const box = boxFromArray(picture.dict.numbers("BBox"));
+  const drawing = box && withoutContent(picture, box, true);
+
+  return drawing && pictureAt(context, frame, drawing);
+}
+
+/** Put a mark around the content of a field, so that programs can find and replace it. */
+export function markContent(stamp: PdfStamp, draw: () => void): void {
+  stamp.target().out.value(PdfName.of("Tx")).op("BMC");
+  draw();
+  stamp.target().out.op("EMC");
 }
 
 const TEXT = new Set(["Tj", "TJ", "'", '"']);
@@ -166,10 +185,17 @@ function backgroundOf(
     turn.a === frame.turn.a &&
     turn.b === frame.turn.b;
 
-  if (!isSame) {
-    return undefined;
-  }
+  const drawing = isSame ? withoutContent(old, box, false) : undefined;
 
+  return drawing && pictureAt(context, frame, drawing);
+}
+
+/**
+ * What a drawing has apart from the content with a mark around it, or undefined if that is nothing.
+ *
+ * @param isSign Whether the content is only a sign. Without a mark, it is what the drawing has as text
+ */
+function withoutContent(old: PdfStream, box: Box, isSign: boolean): PdfStream | undefined {
   const bytes = decodeStream(old).data;
   const rest = new ByteBuffer();
   let [depth, hasMark, hasPaint, hasText] = [0, false, false, false];
@@ -188,13 +214,16 @@ function backgroundOf(
     if (depth === 0) {
       hasPaint ||= PAINT.has(operator);
       hasText ||= TEXT.has(operator);
-      rest.append(bytes.subarray(start, end));
+
+      if (!isSign || !TEXT.has(operator)) {
+        rest.append(bytes.subarray(start, end));
+      }
     } else if (operator === "EMC") {
       depth--;
     }
   });
 
-  if (!hasMark || !hasPaint || hasText) {
+  if (!hasPaint || (isSign ? !hasMark && !hasText : !hasMark || hasText)) {
     return undefined;
   }
 
@@ -218,12 +247,7 @@ function backgroundOf(
     drawing = inner;
   }
 
-  return {
-    ref: context.objects.refOf(drawing) ?? context.objects.add(drawing),
-    width: frame.width,
-    height: frame.height,
-    toUnit: toUnitOf(boxFromArray(drawing.dict.numbers("BBox")) ?? box),
-  };
+  return drawing;
 }
 
 /** The drawing in another one that has nothing else, and is as large. */

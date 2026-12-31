@@ -74,6 +74,8 @@ interface Forgery {
   /** Change the finished signature */
   change?: (signature: Uint8Array) => Uint8Array;
   timestamp?: Uint8Array;
+  /** Another field with the same name in front of the signed one, as damaged files have it */
+  hasTwin?: boolean;
 }
 
 /** Sign without any of the checks that `sign()` and `saveSignedPdf()` do. */
@@ -83,8 +85,9 @@ async function forge(forgery: Forgery, signer = rsa): Promise<Uint8Array> {
   const text = makePdfText({
     objects: {
       ...ONE_PAGE,
-      1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</SigFlags 3/Fields[4 0 R]>>>>",
+      1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</SigFlags 3/Fields[${forgery.hasTwin ? "6 0 R " : ""}4 0 R]>>>>`,
       4: "<</FT/Sig/T(seller)/V 5 0 R>>",
+      6: "<</FT/Sig/T(seller)>>",
       5: `<</Filter/X/SubFilter/ETSI.CAdES.detached/ByteRange[${room}]/Name<41>/Contents<${"0".repeat(size)}>/Prop(ok)>>`,
     },
   });
@@ -141,6 +144,18 @@ describe("checkSignatures", () => {
       expect(check.laterChanges).toEqual([]);
       expect(check.signedFile).toEqual(file);
     }
+  });
+
+  // It looked for the signature in the first field with this name, and said that it is damaged
+  it("finds a signature if another field has the same name", async () => {
+    const pdf = loadPdf(await forge({ hasTwin: true }));
+
+    updateInfo(pdf, { title: "New" });
+
+    const { problems, laterChanges } = await checkOne(savePdf(pdf, { incremental: true }));
+
+    expect(problems).toEqual([]);
+    expect(laterChanges).toEqual([{ type: "info" }]);
   });
 
   it("says what the signature says", async () => {

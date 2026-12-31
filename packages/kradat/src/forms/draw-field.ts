@@ -28,7 +28,7 @@ import { formatNumber } from "./number-format";
 import { type PdfButton, textFor } from "./push-button";
 import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
-import { drawWidget, pictureAt, setContent } from "./widget-look";
+import { boxAround, drawWidget, markContent, pictureAt, setContent } from "./widget-look";
 
 /** What is in one of the places of a field */
 export type Content = (frame: Frame, widget: PdfDict) => Drawing;
@@ -409,18 +409,23 @@ function drawStates(
     color,
     size,
   };
-  const off = looks?.stream("Off");
+  const [on, off] = [looks?.stream(state), looks?.stream("Off")];
   // Many files say no colors, and have a box only in their drawings
   const box = off && !hasColors ? pictureAt(context, frame, off) : undefined;
+  // Some have it only around the sign. Then the field shows nothing without the sign, and that stays so
+  const boxOfSign = on && !off && !hasColors ? boxAround(context, frame, on) : undefined;
   const draw = (isOn: boolean) =>
     drawWidget(context, frame, stamp => {
-      if (box) {
-        drawObject(stamp, box, { x: 0, y: 0 });
+      if (boxOfSign ?? box) {
+        drawObject(stamp, (boxOfSign ?? box)!, { x: 0, y: 0 });
       } else {
         drawFrame(stamp, frame, isRound);
       }
 
-      if (isOn) {
+      if (boxOfSign) {
+        // The next change looks for the box again
+        markContent(stamp, () => drawMark(stamp, frame, look));
+      } else if (isOn) {
         drawMark(stamp, frame, look);
       }
     });
@@ -428,7 +433,10 @@ function drawStates(
   widget.set(
     "AP",
     new PdfDict({
-      N: new PdfDict({ [state]: draw(true), Off: off ?? draw(false) }),
+      N: new PdfDict({
+        [state]: draw(true),
+        Off: off ?? (boxOfSign ? undefined : draw(false)),
+      }),
     }),
   );
 }

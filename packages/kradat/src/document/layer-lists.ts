@@ -17,8 +17,11 @@ type Copies = ReadonlyMap<PdfRef, PdfRef>;
 /** Lists can be in each other. In damaged files, that can be any number, or a list in itself */
 const MAX_DEPTH = 24;
 
-/** The copies of lists below a heading or a layer, for those that come later, such as with the next page */
-const homes = new WeakMap<PdfArray, PdfValue[]>();
+/**
+ * The copies of lists below a heading or a layer, for those that come later, such as with the next page. This is for
+ * each target on its own, because pages can go into several ones in turn
+ */
+const homesIn = new WeakMap<PdfDict, WeakMap<PdfArray, PdfValue[]>>();
 
 const isLayer = (item: PdfValue): item is PdfRef =>
   item instanceof PdfRef && item.value instanceof PdfDict;
@@ -46,6 +49,9 @@ export function copyLists(from: PdfDict, to: PdfDict, copies: Copies): void {
 function copyOrder(order: PdfArray, config: PdfDict, copies: Copies): void {
   const list = [...(config.array("Order") ?? [])];
   const listed = new Set(layersIn(list));
+  const homes = homesIn.get(config) ?? new WeakMap<PdfArray, PdfValue[]>();
+
+  homesIn.set(config, homes);
 
   const copy = (from: PdfArray, to: PdfValue[], depth: number): void => {
     let owner: PdfRef | undefined;

@@ -28,6 +28,7 @@ import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
+import { srgbProfile } from "./srgb";
 import { setTargetStandards, type StandardList } from "./target-standards";
 
 const font = loadFont(
@@ -236,6 +237,36 @@ describe("PDF/A", () => {
       expect(loadPdf(savePdf(pdf, { incremental })).standards).toEqual([]);
       expect(errors.pop()!.message).toContain("a number that is too large");
     }
+  });
+
+  it("has numbers and inks up to the limits, and color profiles that fit", () => {
+    const withSpace = (space: string, profile: Uint8Array, count = 3): PdfDocument =>
+      withPage(`/Resources<</ColorSpace<</A ${space}>>>>`, "/A cs", {
+        5: streamSource(textOf(profile), `/N ${count}`),
+        6: "<</FunctionType 2/Domain[0 1]/N 1/C0[0 0 0]/C1[1 0 0]>>",
+      });
+    const inks = (count: number): string =>
+      `[/DeviceN[${Array.from({ length: count }, (_, i) => `/I${i}`).join("")}]/DeviceRGB 6 0 R]`;
+    const right = srgbProfile();
+    const other = right.slice();
+
+    // Of a link between two devices
+    other.set(bytesOf("link"), 12);
+
+    const BAD = ["- Page 1: it has a color profile that is damaged, or that is for other colors"];
+
+    // The lowest number was too large
+    expect(problemsOf(withPage("/A[-2147483648 2147483647]"))).toEqual([]);
+    expect(problemsOf(withPage("/A -2147483649"))).toHaveLength(1);
+    // Nobody looked at these
+    expect(problemsOf(withSpace(inks(32), right))).toEqual([]);
+    expect(problemsOf(withSpace(inks(33), right))).toEqual([
+      "- Page 1: it has colors of more than 32 inks",
+    ]);
+    expect(problemsOf(withSpace("[/ICCBased 5 0 R]", right))).toEqual([]);
+    expect(problemsOf(withSpace("[/ICCBased 5 0 R]", right, 4))).toEqual(BAD);
+    expect(problemsOf(withSpace("[/ICCBased 5 0 R]", other))).toEqual(BAD);
+    expect(problemsOf(withSpace("[/ICCBased 5 0 R]", bytesOf("no profile")))).toEqual(BAD);
   });
 
   it("does not list hundreds of problems", () => {
@@ -620,6 +651,16 @@ describe("PDF/A", () => {
       ]);
       expect(problemsOf(withFont(32, "/Widths[600]", letters))).toEqual([
         "- Page 1: the font Test has an unusual encoding",
+      ]);
+    });
+
+    // The glyph for letters that a font lacks is not allowed, also if nobody sees it (ISO 19005-2, 6.2.11.8)
+    it("finds invisible text without glyphs", () => {
+      const pdf = withFont(32, "/Encoding/WinAnsiEncoding/Widths[600]", letters);
+
+      pdf.pages[0].dict.stream("Contents")!.setData(bytesOf("BT /F 9 Tf 3 Tr (b) Tj ET"));
+      expect(problemsOf(pdf)).toEqual([
+        "- Page 1: the font Test does not have all letters of the text",
       ]);
     });
 

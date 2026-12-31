@@ -3,7 +3,7 @@
  * and comments to it, and remove comments. This is fine as long as everything else is still read in the same way.
  */
 
-import { type PdfArray, PdfDict, PdfRef, type PdfValue } from "../syntax/values";
+import { type PdfArray, PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { type Raw, valueOf, type Versions } from "./versions";
 
 /** The root and then all elements that are in both versions */
@@ -59,10 +59,19 @@ export function isReadTheSame(
         case "ParentTree":
           return isExtended(
             versions,
-            numbersIn(before.dict(key)),
-            numbersIn(after.dict(key)),
+            leavesOf(before.dict(key), "Nums"),
+            leavesOf(after.dict(key), "Nums"),
             removed,
           );
+        case "IDTree": {
+          // The headers of tables are found by these, so a new one for something else can change what is read
+          const [old, now] = [before, after].map(root => leavesOf(root.dict(key), "Names"));
+
+          return (
+            isExtended(versions, old, now, removed) &&
+            [...now].every(([id, element]) => old.has(id) || isForAnnotation(element))
+          );
+        }
         case "RoleMap":
           return isExtended(versions, entriesIn(before.dict(key)), entriesIn(after.dict(key)));
         default:
@@ -170,17 +179,22 @@ const isExtended = <K>(
 
 const entriesIn = (dict: PdfDict | undefined): Map<string, PdfValue> => new Map(dict?.entries());
 
-/** The entries of a number tree (7.9.7) */
-function numbersIn(tree: PdfDict | undefined): Map<PdfValue, PdfValue> {
-  const entries = new Map<PdfValue, PdfValue>();
+/** The entries of a name tree or a number tree (7.9.6 and 7.9.7) */
+function leavesOf(
+  tree: PdfDict | undefined,
+  key: "Names" | "Nums",
+): Map<PdfValue | string, PdfValue> {
+  const entries = new Map<PdfValue | string, PdfValue>();
   const nodes = tree ? [tree] : [];
   const seen = new Set(nodes);
 
   for (const node of nodes) {
-    const numbers = node.array("Nums") ?? [];
+    const leaves = node.array(key) ?? [];
 
-    for (let i = 0; i + 1 < numbers.length; i += 2) {
-      entries.set(valueOf(numbers[i]), numbers[i + 1]);
+    for (let i = 0; i + 1 < leaves.length; i += 2) {
+      const name = valueOf(leaves[i]);
+
+      entries.set(name instanceof PdfString ? name.bytes.join() : name, leaves[i + 1]);
     }
 
     for (const kid of node.array("Kids") ?? []) {

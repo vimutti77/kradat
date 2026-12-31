@@ -211,6 +211,33 @@ describe("what a file only draws", () => {
     expect(lookOf(dict, "Off")).toBe("1 1 18 18 re S");
   });
 
+  // Without the sign, the file shows nothing. The box was lost with the first change
+  it("stays around the sign of a check box that has no other drawing", () => {
+    const text = "BT /ZaDb 14 Tf 4 5 Td (4) Tj ET";
+    const pdf = load("/Rect[10 10 30 30]/V/On/AS/On/AP<</N<</On 5 0 R>>>>", {
+      5: drawing(`q 0 1 0 RG 1 1 18 18 re S Q ${text}`),
+    });
+    const check = getCheckbox(pdf, "a");
+
+    for (const color of ["#f00", "#00f", "#0f0"] as const) {
+      updateField(check, { color });
+    }
+
+    const [{ dict }] = check.places;
+    const looks = dict.dict("AP")!.dict("N")!;
+    const boxes = looks.stream("On")!.dict.dict("Resources")!.dict("XObject")!.entries();
+
+    expect(looks.keys()).toEqual(["On"]);
+    expect(lookOf(dict, "On")).toContain("0 1 0 rg");
+    expect(lookOf(dict, "On")).not.toContain("0 0 1 rg");
+    expect(boxes).toHaveLength(1);
+
+    const box = textOf(decodeStream(deref(boxes[0][1]) as PdfStream).data);
+
+    expect(box).toContain("1 1 18 18 re");
+    expect(box).not.toMatch(/Tj|Do/);
+  });
+
   it("is also in another place of a check box", () => {
     const pdf = load("/Rect[10 10 30 30]/V/On/AS/On/AP<</N<</On 5 0 R/Off 6 0 R>>>>", {
       5: drawing("1 1 18 18 re S 4 4 m 16 16 l S"),

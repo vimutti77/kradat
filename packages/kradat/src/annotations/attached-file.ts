@@ -98,10 +98,31 @@ export class PdfAttachment {
   }
 
   private get stream(): PdfStream | undefined {
-    const files = this.dict.dict("EF");
-
-    return files?.stream("UF") ?? files?.stream("F");
+    return fileIn(this.dict);
   }
+}
+
+/** The names of a file and its data, the best one first. Old programs wrote one for each system (Table 44) */
+const FILE_KEYS = ["UF", "F", "Unix", "Mac", "DOS"] as const;
+
+/** The data of a file specification. */
+export function fileIn(dict: PdfDict): PdfStream | undefined {
+  const files = dict.dict("EF");
+
+  return firstOf(key => files?.stream(key));
+}
+
+/** What the first of the keys has that has something. */
+function firstOf<T>(read: (key: string) => T | undefined): T | undefined {
+  for (const key of FILE_KEYS) {
+    const value = read(key);
+
+    if (value !== undefined) {
+      return value;
+    }
+  }
+
+  return undefined;
 }
 
 /** So that callers get the same object each time, and can look for one in the list */
@@ -181,4 +202,5 @@ export function setFileName(dict: PdfDict, name: string): void {
 }
 
 /** What a file is called. The names in the list of the document are only keys, and some programs use numbers. */
-export const nameIn = (dict: PdfDict): string | undefined => dict.text("UF") ?? dict.text("F");
+export const nameIn = (dict: PdfDict): string | undefined =>
+  firstOf(key => dict.text(key) || undefined);

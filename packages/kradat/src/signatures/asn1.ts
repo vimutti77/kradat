@@ -128,9 +128,22 @@ export class Asn1 {
     return this.items.find(({ tag }) => (tag & ~CONSTRUCTED) === (CONTEXT | number));
   }
 
-  /** The bytes of an octet string, which can be in several parts. */
+  /** The bytes of an octet string, which can be in several parts, and these again. Damaged files have any number of them */
   get octets(): Uint8Array {
-    return this.tag & CONSTRUCTED ? concat(this.items.map(({ octets }) => octets)) : this.content;
+    const parts: Uint8Array[] = [];
+    const waiting: Asn1[] = [this];
+
+    for (let part = waiting.pop(); part; part = waiting.pop()) {
+      if (part.tag & CONSTRUCTED) {
+        for (let i = part.items.length - 1; i >= 0; i--) {
+          waiting.push(part.items[i]);
+        }
+      } else {
+        parts.push(part.content);
+      }
+    }
+
+    return concat(parts);
   }
 
   /** The bytes of a bit string. All that is read here has whole bytes. */

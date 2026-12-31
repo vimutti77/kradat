@@ -453,6 +453,19 @@ describe("later changes", () => {
       addNote(page, { x: 9, y: 50, contents: "Second" });
       addSignatureField(pdf, { name: "seller", page }, place);
 
+      // Some programs give names to tags. The missing one of a comment was a change that no signature allows
+      const root = pdf.catalog.dict("StructTreeRoot")!;
+
+      root.set(
+        "IDTree",
+        new PdfDict({
+          Names: tags(pdf).flatMap((tag, i) => [
+            PdfString.ofText(`id${i}`),
+            pdf.objects.refOf(tag)!,
+          ]),
+        }),
+      );
+
       return pdf;
     };
     const tags = (pdf: PdfDocument): PdfDict[] => {
@@ -483,6 +496,16 @@ describe("later changes", () => {
           removeNote(pdf, 0);
           parent.set("K", parent.array("K")!.slice(1));
         },
+      ],
+      // The headers of a table are found by their names
+      [
+        ["other StructTreeRoot"],
+        pdf =>
+          pdf.catalog
+            .dict("StructTreeRoot")!
+            .dict("IDTree")!
+            .array("Names")!
+            .push(PdfString.ofText("x"), pdf.objects.refOf(tags(pdf)[0])!),
       ],
       // The comment is still there, and nobody hears it
       [
