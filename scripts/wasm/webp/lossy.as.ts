@@ -209,6 +209,8 @@ function readHeader(): void {
 
   if (hasSegments) {
     hasSegmentMap = flag();
+    // Without values, all of them are 0. The standard adds that to those of the picture, but browsers replace them
+    areSegmentsAbsolute = true;
 
     if (flag()) {
       areSegmentsAbsolute = flag();
@@ -259,7 +261,7 @@ function readSteps(): void {
 
   for (let i = 0; i < 4; i++) {
     const own = <i32>load<i8>(segmentSteps + i);
-    const index = max(0, min(127, areSegmentsAbsolute ? own : base + own));
+    const index = areSegmentsAbsolute ? own : base + own;
     const at = steps + i * 12;
 
     store<u16>(at, <u16>step(firstSteps, index + firstY));
@@ -970,7 +972,7 @@ function smooth(
 function smoothMacroblock(record: usize, column: i32, row: i32): void {
   const hasBlocks = load<u8>(record + MODE) === BLOCKS;
   const own = <i32>load<i8>(segmentFilters + load<u8>(record + SEGMENT));
-  const base = max(0, min(63, areSegmentsAbsolute ? own : filterLevel + own));
+  const base = areSegmentsAbsolute ? own : filterLevel + own;
   const level = max(0, min(63, base + filterChange + (hasBlocks ? filterChangeForBlocks : 0)));
 
   if (level === 0) {

@@ -5,4 +5,5 @@
 *.p12 binary
 *.pdf binary
 *.jp2 binary
+*.webp binary
 *.j2k binary

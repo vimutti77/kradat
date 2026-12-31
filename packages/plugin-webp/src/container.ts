@@ -35,7 +35,12 @@ const textAt = (file: Uint8Array, at: number): string =>
 export const isWebp = (file: Uint8Array): boolean =>
   textAt(file, 0) === "RIFF" && textAt(file, 8) === "WEBP";
 
-/** The first chunk of each kind. If the end of a file is missing, the last one is shorter than it says. */
+/**
+ * The first chunk of each kind. If the end of a file is missing, the last one is shorter than it says.
+ *
+ * The data of a picture says itself where it ends. As in browsers, it goes on up to the end of the file here, so a wrong
+ * size of its chunk does no harm.
+ */
 function chunksOf(file: Uint8Array, start: number): Map<string, Uint8Array> {
   const view = new DataView(file.buffer, file.byteOffset, file.length);
   const chunks = new Map<string, Uint8Array>();
@@ -45,7 +50,9 @@ function chunksOf(file: Uint8Array, start: number): Map<string, Uint8Array> {
     const size = view.getUint32(at + 4, true);
 
     if (!chunks.has(name)) {
-      chunks.set(name, file.subarray(at + CHUNK_HEADER, at + CHUNK_HEADER + size));
+      const end = name === "VP8 " || name === "VP8L" ? file.length : at + CHUNK_HEADER + size;
+
+      chunks.set(name, file.subarray(at + CHUNK_HEADER, end));
     }
 
     // They always start at an even place

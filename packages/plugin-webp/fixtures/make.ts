@@ -59,10 +59,17 @@ try {
   } as never;
   mkdirSync(join(import.meta.dir, "right"), { recursive: true });
 
-  for (const [name, [picture, options]] of Object.entries({ ...LOSSLESS, ...LOSSY })) {
+  const all = { ...LOSSLESS, ...LOSSY } as typeof LOSSY;
+
+  for (const [name, [picture, options, changedBits = []]] of Object.entries(all)) {
     const { width, height } = PICTURES[picture];
     const pixels = { data: pixelsOf(PICTURES[picture]), width, height };
     const file = await encode(pixels, { lossless: name in LOSSLESS ? 1 : 0, ...options });
+    const bytes = new Uint8Array(file);
+
+    for (const bit of changedBits) {
+      bytes[bit >> 3] ^= 1 << (bit & 7);
+    }
 
     write(name, file);
 

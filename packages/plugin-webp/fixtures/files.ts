@@ -16,8 +16,14 @@ export const LOSSLESS: Record<string, [picture: PictureName, options: Record<str
   "lossless-dot.webp": ["dot", { method: 4 }],
 };
 
-/** With a loss, `right/` has the pixels that the decoder of Google makes of the file */
-export const LOSSY: Record<string, [picture: PictureName, options: Record<string, number>]> = {
+/**
+ * With a loss, `right/` has the pixels that the decoder of Google makes of the file. Some bits of the last files are
+ * changed, for what the encoder of Google never writes.
+ */
+export const LOSSY: Record<
+  string,
+  [picture: PictureName, options: Record<string, number>, changedBits?: readonly number[]]
+> = {
   "lossy.webp": ["scene", { quality: 75 }],
   "lossy-coarse.webp": ["scene", { quality: 5, method: 6, filter_strength: 100 }],
   "lossy-fine.webp": ["scene", { quality: 100, method: 6 }],
@@ -26,4 +32,10 @@ export const LOSSY: Record<string, [picture: PictureName, options: Record<string
   "lossy-parts.webp": ["tall", { quality: 20, method: 0, partitions: 3 }],
   "lossy-opacity.webp": ["opacity", { quality: 75, alpha_filtering: 2 }],
   "lossy-dot.webp": ["dot", { quality: 75 }],
+  // The steps between values are less than 0 for a part of the picture, and only the difference for colors is more
+  "lossy-steps.webp": ["scene", { quality: 75 }, [286]],
+  // The same for how strong the filter is
+  "lossy-filters.webp": ["scene", { quality: 75 }, [284, 285]],
+  // There are parts, but nothing says what is different in them
+  "lossy-no-values.webp": ["scene", { quality: 5, method: 6, filter_strength: 100 }, [243]],
 };

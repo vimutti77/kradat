@@ -373,6 +373,41 @@ describe("damaged files", () => {
     expect(photo).toMatchObject({ width, height });
   });
 
+  it("are whole if only their last bits are missing", () => {
+    // The last row was left out, and transparency without its last bits was an error, although
+    // browsers show both
+    for (const [name, picture] of [
+      ["lossless-large", PICTURES.large],
+      ["colors-200", PICTURES.colors200],
+    ] as const) {
+      const cut = riff(["VP8L", chunkOf(load(`${name}.webp`), "VP8L").slice(0, -1)]);
+      const rgba = decode(cut).rgba!;
+
+      // The last pixel can have another color, because that is what the bits were for
+      expect(differenceOf(rgba.subarray(0, -4), pixelsOf(picture).subarray(0, -4))).toBe(0);
+      expect(rgba.at(-1)).toBe(255);
+    }
+
+    const file = load("lossy-opacity.webp");
+    const opacity = chunkOf(file, "ALPH");
+    const withOpacity = (data: Uint8Array) =>
+      decode(riff(extended(width, height), ["ALPH", data], ["VP8 ", chunkOf(file, "VP8 ")]), exact);
+
+    expect(withOpacity(opacity.slice(0, -1)).rgba).toEqual(decode(file, exact).rgba);
+    expect(() => withOpacity(opacity.slice(0, -20))).toThrow("is damaged");
+  });
+
+  it("are whole if the size of the image in them is wrong", () => {
+    // The pixels ended where the size said, but browsers read them up to the end of the file
+    for (const name of ["lossless", "lossy"]) {
+      const file = load(`${name}.webp`);
+      const right = decode(file, exact).rgba;
+
+      new DataView(file.buffer, file.byteOffset).setUint32(16, 200, true);
+      expect(decode(file, exact).rgba).toEqual(right);
+    }
+  });
+
   it("are an error if there is no image in them", () => {
     const errorOf = (file: Uint8Array) => () => decode(file);
 

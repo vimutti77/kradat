@@ -446,7 +446,10 @@ function readImage(width: i32, height: i32, isPicture: bool): usize {
   return pixels;
 }
 
-/** Gives how many rows there are before the data ends. */
+/**
+ * Gives how many rows there are before the data ends. A pixel that lacks only its last bits is
+ * read with zeros in their place, so an image without its last bits is whole, as in browsers.
+ */
 function readPixels(
   pixels: usize,
   width: i32,
@@ -472,6 +475,10 @@ function readPixels(
       group = groups + ((load<u32>(blocks + (block << 2)) >> 8) & 0xffff) * GROUP;
     }
 
+    if (isExhausted()) {
+      return row;
+    }
+
     fill();
 
     const symbol = readSymbol(group);
@@ -493,10 +500,6 @@ function readPixels(
       }
 
       if (++column === width) {
-        if (isExhausted()) {
-          return row;
-        }
-
         column = 0;
         row++;
       }
@@ -507,12 +510,14 @@ function readPixels(
 
       const distance = distanceOf(readAmount(readSymbol(group + 4 * CODE)), width);
       const stop = to + ((<usize>length) << 2);
+      const isPossible = (<usize>distance) << 2 <= to - pixels && (<usize>length) << 2 <= end - to;
 
-      if (isExhausted()) {
+      // Without its last bits, it can come from a wrong place, or from none
+      if (isExhausted() && (!isPossible || stop < end)) {
         return row;
       }
 
-      if ((<usize>distance) << 2 > to - pixels || (<usize>length) << 2 > end - to) {
+      if (!isPossible) {
         problem = DAMAGED;
 
         return 0;
@@ -550,10 +555,6 @@ function readPixels(
       store<u32>(cache + (((0x1e35a7bd * pixel) >> cacheShift) << 2), pixel);
 
       if (++column === width) {
-        if (isExhausted()) {
-          return row;
-        }
-
         column = 0;
         row++;
       }
