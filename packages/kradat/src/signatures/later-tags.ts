@@ -1,6 +1,6 @@
 /**
  * Compares the structure that screen readers use (ISO 32000-1, 14.7). Programs add new signatures
- * and comments to it, which is fine as long as everything else is still read in the same way.
+ * and comments to it, and remove comments. This is fine as long as everything else is still read in the same way.
  */
 
 import { type PdfArray, PdfDict, PdfRef, type PdfValue } from "../syntax/values";
@@ -31,12 +31,20 @@ export function pairTags(versions: Versions, before: PdfDict, after: PdfDict): P
   return pairs;
 }
 
-/** Whether nothing was changed but that elements for annotations were added. */
-export function hasOnlyNewTags(versions: Versions, pairs: Pairs): boolean {
+/**
+ * Whether nothing was changed but that elements for annotations were added, or removed together with their annotations.
+ *
+ * @param removed The annotations that are only in the first version. They are changes of their own
+ */
+export function isReadTheSame(
+  versions: Versions,
+  pairs: Pairs,
+  removed: ReadonlySet<PdfDict>,
+): boolean {
   return pairs.every(([before, after], i) => {
     const isFine = (key: string): boolean => {
       if (key === "K") {
-        return hasOnlyNewKids(versions, before, after);
+        return hasSameKids(versions, before, after, removed);
       }
 
       if (i > 0) {
@@ -49,7 +57,12 @@ export function hasOnlyNewTags(versions: Versions, pairs: Pairs): boolean {
         case "ParentTreeNextKey":
           return true;
         case "ParentTree":
-          return isExtended(versions, numbersIn(before.dict(key)), numbersIn(after.dict(key)));
+          return isExtended(
+            versions,
+            numbersIn(before.dict(key)),
+            numbersIn(after.dict(key)),
+            removed,
+          );
         case "RoleMap":
           return isExtended(versions, entriesIn(before.dict(key)), entriesIn(after.dict(key)));
         default:
@@ -61,11 +74,24 @@ export function hasOnlyNewTags(versions: Versions, pairs: Pairs): boolean {
   });
 }
 
-function hasOnlyNewKids(versions: Versions, before: PdfDict, after: PdfDict): boolean {
+function hasSameKids(
+  versions: Versions,
+  before: PdfDict,
+  after: PdfDict,
+  removed: ReadonlySet<PdfDict>,
+): boolean {
   const old = kidsOf(before);
   let next = 0;
 
   for (const kid of kidsOf(after)) {
+    while (
+      next < old.length &&
+      !versions.same(old[next], kid) &&
+      isForAnnotation(old[next], removed)
+    ) {
+      next++;
+    }
+
     if (next < old.length && versions.same(old[next], kid)) {
       next++;
     } else if (!isForAnnotation(kid)) {
@@ -73,11 +99,17 @@ function hasOnlyNewKids(versions: Versions, before: PdfDict, after: PdfDict): bo
     }
   }
 
-  return next === old.length;
+  return old.slice(next).every(kid => isForAnnotation(kid, removed));
 }
 
-/** Whether an element has only annotations in it, and no text that would be read aloud instead */
-function isForAnnotation(element: Raw): boolean {
+/**
+ * Whether an element has only annotations in it, and no text that would be read aloud instead.
+ *
+ * @param some Without others than these, and with at least one of them
+ */
+function isForAnnotation(element: Raw, some?: ReadonlySet<PdfDict>): boolean {
+  let hasSome = !some;
+
   // Each only once: in damaged files, several can have the same ones in them, or themselves
   const all = new Set([valueOf(element)]);
 
@@ -86,16 +118,22 @@ function isForAnnotation(element: Raw): boolean {
       return false;
     }
 
-    if (item.name("Type") !== "OBJR") {
-      if (!item.has("S") || item.has("ActualText")) {
+    if (item.name("Type") === "OBJR") {
+      const annotation = item.dict("Obj");
+
+      if (some && !(annotation && some.has(annotation))) {
         return false;
       }
 
+      hasSome = true;
+    } else if (!item.has("S") || item.has("ActualText")) {
+      return false;
+    } else {
       kidsOf(item).forEach(kid => all.add(valueOf(kid)));
     }
   }
 
-  return true;
+  return hasSome;
 }
 
 /** What is in an element, which does not need a list for a single thing */
@@ -117,12 +155,18 @@ const elementsIn = (element: PdfDict): Map<number, PdfDict> =>
     }),
   );
 
-/** Whether everything that was there is still the same */
+/** Whether everything that was there is still the same, except for what belongs to removed annotations */
 const isExtended = <K>(
   versions: Versions,
   before: ReadonlyMap<K, PdfValue>,
   after: ReadonlyMap<K, PdfValue>,
-): boolean => [...before].every(([key, value]) => versions.same(value, after.get(key)));
+  removed: ReadonlySet<PdfDict> = new Set(),
+): boolean =>
+  [...before].every(
+    ([key, value]) =>
+      versions.same(value, after.get(key)) ||
+      (valueOf(after.get(key)) === null && isForAnnotation(value, removed)),
+  );
 
 const entriesIn = (dict: PdfDict | undefined): Map<string, PdfValue> => new Map(dict?.entries());
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { addMarkup } from "../annotations/add-comments";
 import { drawText } from "../graphics/draw-text";
 import type { PdfError } from "../syntax/errors";
+import { sameValue } from "../syntax/store";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -450,11 +451,16 @@ describe("a page", () => {
   });
 
   it("has a rotation of 0, 90, 180 or 270", () => {
-    const rotations = ["0", "90", "-90", "450", "89.9", "/None"].map(
+    const rotations = ["0", "90", "-90", "450", "/None"].map(
       value => load(`/Rotate ${value}`).rotation,
     );
 
-    expect(rotations).toEqual([0, 90, 270, 90, 90, 0]);
+    expect(rotations).toEqual([0, 90, 270, 90, 0]);
+
+    // Kradat rounded them, but viewers show such a page as if it said nothing
+    for (const value of ["45", "60", "89.9", "-45"]) {
+      expect(load(`/Rotate ${value}`).rotation).toBe(0);
+    }
   });
 
   it("can change its boxes and rotation", () => {
@@ -469,6 +475,26 @@ describe("a page", () => {
 
     expect([saved.width, saved.height, saved.rotation]).toEqual([50, 100, 270]);
     expect(saved.mediaBox.width).toBe(300);
+  });
+
+  // Numbers such as 200.7 came back as 200.70000000000002, and a signed file had a changed page
+  it("stays the same with the values that it has", () => {
+    const boxes =
+      "/MediaBox[0.1 0.2 200.7 100.4]/CropBox[10.3 90.6 190.1 10.7]/TrimBox[11.1 11.2 80.6 80.1]";
+    const file = makePdf({
+      objects: { ...ONE_PAGE, 3: `<</Type/Page/Parent 2 0 R/Rotate -270${boxes}>>` },
+    });
+    const pdf = loadPdf(file);
+    const [added] = pdf.pages;
+    const { rotation, mediaBox, cropBox, trimBox, bleedBox } = added;
+    const before = added.dict.clone();
+
+    updatePage(added, { rotation, mediaBox, cropBox, trimBox });
+    expect(sameValue(added.dict, before)).toBe(true);
+    // It only takes this one from the crop box, and keeps it from now on
+    updatePage(added, { bleedBox });
+    updatePage(added, { cropBox: null });
+    expect(added.bleedBox).toEqual(bleedBox);
   });
 
   // Viewers showed all of the page, or nothing

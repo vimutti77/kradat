@@ -1,9 +1,11 @@
 /** The objects behind the form fields of a document (ISO 32000-1, 12.7). */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import { scaleOf } from "../annotations/shapes";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import { PdfError } from "../syntax/errors";
+import { sameValue } from "../syntax/store";
 import {
   deref,
   PdfDict,
@@ -248,7 +250,15 @@ export class FormObjects {
     const form = this.require();
     const resources = form.dict("DR") ?? new PdfDict();
     const fonts = resources.dict("Font") ?? new PdfDict();
-    const known = fonts.keys().find(key => fonts.raw(key) === font);
+    const value = deref(font);
+    // The same font can have come with another page or an older version of the file. Embedded ones are not complete yet
+    const known = fonts
+      .keys()
+      .find(
+        key =>
+          fonts.raw(key) === font ||
+          (value instanceof PdfDict && sameValue(fonts.get(key) ?? null, value)),
+      );
 
     if (known !== undefined) {
       return known;
@@ -426,6 +436,13 @@ export class FormObjects {
     this.dict?.delete("XFA");
     // Viewers would only show it to users of the old format
     this.catalog?.delete("NeedsRendering");
+  }
+
+  /** How long a point is on the page of a place. Files count the sizes of texts and lines in units of the page. */
+  scaleAt(widget: PdfDict | undefined): number {
+    const page = widget && this.pageOf(widget);
+
+    return page ? scaleOf(page.matrix) : 1;
   }
 
   /** What `/DA` says for a field. */

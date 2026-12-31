@@ -13,6 +13,7 @@ import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
 import { updateInfo } from "../document/update-info";
+import { updatePage } from "../document/update-page";
 import { updatePdf } from "../document/update-pdf";
 import { addSignatureField, addTextField } from "../forms/add-field";
 import { fillForm } from "../forms/fill-form";
@@ -22,6 +23,7 @@ import { updateField } from "../forms/update-field";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import {
+  deref,
   PdfDict,
   PdfName,
   type PdfRef,
@@ -109,6 +111,13 @@ describe("later changes", () => {
       [["comment 1"], pdf => addNote(pdf.pages[1], { x: 0, y: 0, contents: "New" })],
       [["comment 0"], pdf => getAnnotations(pdf.pages[0])[0].dict.set("Contents", undefined)],
       [["comment 0"], pdf => removeAnnotation(pdf.pages[0], getAnnotations(pdf.pages[0])[0])],
+      // With the values that it has already
+      [
+        [],
+        ({ pages: [page] }) =>
+          updatePage(page, { rotation: page.rotation, mediaBox: page.mediaBox }),
+      ],
+      [["page 0"], pdf => updatePage(pdf.pages[0], { rotation: 90 })],
       [["page 1"], pdf => drawText(pdf.pages[1], { text: "not", x: 60, y: 80 })],
       [["other Pages", "page 2"], pdf => addPage(pdf)],
       [["other Pages", "page 1"], pdf => removePage(pdf, pdf.pages[1])],
@@ -412,6 +421,76 @@ describe("later changes", () => {
       const { list } = await changed(change, { document: make() });
 
       expect(list).toEqual(expected);
+    }
+  });
+
+  // The missing tag was a change of what is read aloud, so no signature allowed this
+  it("are not the tags of comments that were removed", async () => {
+    const make = (): PdfDocument => {
+      const pdf = createPdf({ tagged: true });
+      const page = addPage(pdf);
+
+      drawText(page, { text: "Pay 100", x: 20, y: 20 });
+      addNote(page, { x: 9, y: 9, contents: "First" });
+      drawText(page, { text: "Pay 200", x: 20, y: 60 });
+      addNote(page, { x: 9, y: 50, contents: "Second" });
+      addSignatureField(pdf, { name: "seller", page }, place);
+
+      return pdf;
+    };
+    const tags = (pdf: PdfDocument): PdfDict[] => {
+      const root = pdf.catalog.dict("StructTreeRoot")!;
+
+      return (root.dict("K") ?? (deref(root.array("K")![0]) as PdfDict))
+        .array("K")!
+        .map(kid => deref(kid) as PdfDict);
+    };
+    const removeNote = ({ pages: [page] }: PdfDocument, i: number): void =>
+      removeAnnotation(page, getAnnotations(page)[i]);
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      [["comment 0"], pdf => removeNote(pdf, 0)],
+      [
+        ["comment 0"],
+        pdf => {
+          removeNote(pdf, 1);
+          removeNote(pdf, 0);
+          addNote(pdf.pages[0], { x: 9, y: 90, contents: "Third" });
+        },
+      ],
+      // Another tag as well
+      [
+        ["comment 0", "other StructTreeRoot"],
+        pdf => {
+          const parent = tags(pdf)[0].dict("P")!;
+
+          removeNote(pdf, 0);
+          parent.set("K", parent.array("K")!.slice(1));
+        },
+      ],
+      // The comment is still there, and nobody hears it
+      [
+        ["other StructTreeRoot"],
+        pdf => {
+          const parent = tags(pdf)[0].dict("P")!;
+
+          parent.set(
+            "K",
+            parent.array("K")!.filter(kid => (deref(kid) as PdfDict).name("S") !== "Annot"),
+          );
+        },
+      ],
+    ];
+
+    expect(tags(make()).map(tag => tag.name("S"))).toContain("Annot");
+
+    for (const [expected, change] of cases) {
+      const { list, isIntact } = await changed(change, {
+        document: make(),
+        allowedChanges: "comments",
+      });
+
+      expect(list).toEqual(expected);
+      expect(isIntact).toBe(expected.length === 1 && expected[0] === "comment 0");
     }
   });
 

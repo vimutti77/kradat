@@ -1,4 +1,4 @@
-import { type Box, boxToArray, intersect, toBox } from "../graphics/matrix";
+import { type Box, boxFromArray, boxToArray, intersect, toBox } from "../graphics/matrix";
 import { type Reporter, reportValue } from "../syntax/errors";
 import { type ChangeKind, changesOf } from "../syntax/options";
 import { isRotation, type PdfPage, type Rotation } from "./page";
@@ -56,7 +56,11 @@ export function updatePage(page: PdfPage, changes: PageChanges): void {
   const steps: Array<() => void> = [];
 
   // Everything that can be wrong comes first, so that nothing changes then
-  if (rotation !== undefined && isRotation(rotation, context, AS_BEFORE)) {
+  if (
+    rotation !== undefined &&
+    isRotation(rotation, context, AS_BEFORE) &&
+    rotation !== page.rotation
+  ) {
     steps.push(() => dict.set("Rotate", rotation));
   }
 
@@ -72,7 +76,8 @@ export function updatePage(page: PdfPage, changes: PageChanges): void {
       steps.push(() => removeBox(page, key));
     } else if (
       box !== undefined &&
-      (box === sheet || canBe(box, name, context, sheet ?? page.mediaBox))
+      (box === sheet || canBe(box, name, context, sheet ?? page.mediaBox)) &&
+      !hasBox(page, key, box)
     ) {
       steps.push(() => dict.set(key, boxToArray(box)));
     }
@@ -82,6 +87,22 @@ export function updatePage(page: PdfPage, changes: PageChanges): void {
     page.checkThere();
     steps.forEach(step => step());
   }
+}
+
+/**
+ * Whether a page says already that it has this box. Then nothing changes, also in a signed file. A box that the page
+ * only takes from another one is written, because it stays the same when that one changes.
+ */
+function hasBox({ dict, entry }: PdfPage, key: string, box: Box): boolean {
+  const own = boxFromArray((dict.get(key) === undefined ? entry.inherited : dict).numbers(key));
+
+  return (
+    own !== undefined &&
+    own.x === box.x &&
+    own.y === box.y &&
+    own.width === box.width &&
+    own.height === box.height
+  );
 }
 
 /** Without it, the page can still have one from above, which counts for several pages (7.7.3.4). */

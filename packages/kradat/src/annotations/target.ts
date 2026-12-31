@@ -101,24 +101,56 @@ export function prepareTarget(
   const place = usable.url === undefined ? writePlace(usable, context) : undefined;
 
   return dict => {
-    warnOfLostAction(dict, context);
-    dict.set("A", action);
-    dict.set("Dest", place);
+    const old = dict.dict("A");
+    const isTarget = isTargetAction(old);
+    // What happens after that is no part of the target, so it stays as it is
+    const next = isTarget ? old?.raw("Next") : undefined;
+
+    if (!isTarget) {
+      warnOfLostAction(old, context);
+    }
+
+    if (action) {
+      // The address can get the position of the mouse (Table 206), which is no part of the target either
+      const isMap = old?.name("S") === "URI" ? old.raw("IsMap") : undefined;
+
+      dict.set("A", action.set("IsMap", isMap).set("Next", next));
+      dict.delete("Dest");
+    } else if (next !== undefined) {
+      dict.set("A", new PdfDict({ S: PdfName.of("GoTo"), D: place, Next: next }));
+      dict.delete("Dest");
+    } else {
+      dict.delete("A");
+      dict.set("Dest", place);
+    }
   };
 }
 
 /** Let something lead to nowhere. */
 export function removeTarget(dict: PdfDict, context: Context): void {
-  warnOfLostAction(dict, context);
+  const action = dict.dict("A");
+
+  if (!isTargetAction(action)) {
+    warnOfLostAction(action, context);
+  } else if (action?.has("Next")) {
+    const message =
+      "A link or a bookmark has several actions, and its target is only the first one. To restore the others later, keep a copy of its dictionary";
+
+    context.warn(new PdfError("unsupported", message), [message], ". Kradat removes all of them");
+  }
+
   dict.delete("A");
   dict.delete("Dest");
 }
 
-/** Whoever reads the target first, to put it back later, gets nothing for what only the file can say. */
-function warnOfLostAction(dict: PdfDict, context: Context): void {
-  const type = dict.dict("A")?.name("S");
+const isTargetAction = (action: PdfDict | undefined): boolean =>
+  ["URI", "GoTo"].includes(action?.name("S") ?? "");
 
-  if (type !== undefined && type !== "URI" && type !== "GoTo") {
+/** Whoever reads the target first, to put it back later, gets nothing for what only the file can say. */
+function warnOfLostAction(action: PdfDict | undefined, context: Context): void {
+  const type = action?.name("S");
+
+  if (type !== undefined) {
     const message = `The action "${type}" of a link or a bookmark cannot be a target. To restore this action later, keep a copy of its dictionary`;
 
     context.warn(new PdfError("unsupported", message), [message], ". Kradat removes the action");

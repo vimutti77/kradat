@@ -73,6 +73,29 @@ the new password too, so everybody could read the metadata, such as the title. N
   stays closed if you remove bookmarks below it.
 - **Page boxes:** `bleedBox`, `trimBox` and `artBox` end at the `mediaBox`, as `cropBox` does. So `updatePage()` accepts every
   box that you read from a page.
+- **Pages of signed files:** `updatePage()` changes nothing if the page already has this rotation or this box. The signature reported a
+  changed page.
+- **Rotation in damaged files:** a rotation that is not a multiple of 90 degrees, such as 45, counts as 0, as in Chrome and Firefox.
+  Kradat rounded it, so new content was at another place than in the viewer.
+- **Removing a comment from a signed file** is allowed if the signature allows comments, also if the document has tags. The
+  missing tag of the comment counted as a change that no signature allows.
+- **Fields on pages with large units:** plans and maps can use a larger unit than the point. On such pages, the font size and the borders
+  of fields are now as large as you say. They were larger, by the same factor as the unit.
+- **Buttons with a picture and a text** keep both if you change the text color, the font or the size of the button. The picture was
+  lost.
+- **Boxes of check boxes and radio buttons:** in some files, only the drawing of the field has the box. This box now stays if you
+  change the color or the size, and if you add the field at another place.
+- **New fields in a group** no longer take a value, a maximum length or an alignment from the group. For example, a new field could show
+  the value of the other fields.
+- **Fonts of forms:** if you add several fields with the same font, the form lists the font once. It listed the font again with the names
+  `Helv2`, `Helv3` and so on.
+- **Copied fields without a text style** look the same in the new document. They took the text style of the form that they were added to.
+- **Layers that are only printed**, with `visible: false` and `print: true`, are now also printed by Firefox.
+- **Copied layers** keep the headings above them in the list of the viewer, and the groups in which only one layer can be visible. They
+  are also visible, locked and printed in the same cases as before.
+- **Links and bookmarks with several actions:** if you change the `target`, the actions after the first one stay. If you remove the
+  `target`, Kradat removes all actions, and there is a warning.
+- **Text boxes without a border:** `updateAnnotation()` no longer adds a border if the file does not mention one.
 - **`updateXmpProperties()`** no longer accepts the namespaces that Kradat writes itself with another prefix. The title in the metadata
   could be different from the title of the document. The error now names the function to use instead.
 - **New warning:** if a new `target` replaces an action that a `target` cannot describe, such as a link to another PDF file, there is

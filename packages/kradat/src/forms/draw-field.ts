@@ -2,6 +2,7 @@
 
 import { canWrite, chooseFonts } from "../annotations/named-fonts";
 import type { Font } from "../fonts/font";
+import { drawObject } from "../graphics/draw-image";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
@@ -20,13 +21,14 @@ import {
 import { type AnyField, toField } from "./fields";
 import type { Form, PlaceOfField } from "./form";
 import { valueIn } from "./form-objects";
-import { type Frame, readFrame } from "./frame";
-import { drawButton, type MarkLook, markOfCode } from "./marks";
+import { drawFrame, type Frame, readFrame } from "./frame";
+import { fitWithIcon, iconOf } from "./icon-text";
+import { drawMark, type MarkLook, markOfCode } from "./marks";
 import { formatNumber } from "./number-format";
 import { type PdfButton, textFor } from "./push-button";
 import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
-import { drawWidget, setContent } from "./widget-look";
+import { drawWidget, pictureAt, setContent } from "./widget-look";
 
 /** What is in one of the places of a field */
 export type Content = (frame: Frame, widget: PdfDict) => Drawing;
@@ -264,7 +266,7 @@ function lookFor(
 
   return {
     fonts: chooseFonts(text, look.fonts ?? field.fonts ?? named(), fonts),
-    size: look.size ?? size,
+    size: look.size === undefined ? size : look.size * objects.scaleAt(widget),
     color: look.color ?? color,
     align: look.align ?? ALIGNS[typeof align === "number" ? align : 0] ?? "left",
   };
@@ -302,15 +304,14 @@ export function prepareText(
     button,
     (frame, widget) => {
       const shown = text ?? textFor(widget);
+      // Viewers always write it in the middle
+      const style: FieldTextLook = { ...lookFor(button, shown, widget, look), align: "center" };
+      const icon = isAlone ? undefined : iconOf(widget);
 
-      // Viewers always write it in the middle. As large as possible would be a different size on every button
-      return fitLine(
-        shown,
-        frame,
-        { ...lookFor(button, shown, widget, look), align: "center" },
-        context,
-        USUAL,
-      );
+      // As large as possible would be a different size on every button
+      return icon
+        ? fitWithIcon(icon, shown, frame, widget, style, context)
+        : fitLine(shown, frame, style, context, USUAL);
     },
     {
       widgets,
@@ -388,10 +389,8 @@ function drawStates(
   const looks = widget.dict("AP")?.dict("N");
   const colors = widget.dict("MK");
   // Files of TCPDF have only the mark there, and leave the box around it to the viewer
-  const lacksFrame =
-    form.isOutdatedAt(widget) &&
-    !looks?.stream("Off") &&
-    (colors?.has("BC") === true || colors?.has("BG") === true);
+  const hasColors = colors?.has("BC") === true || colors?.has("BG") === true;
+  const lacksFrame = form.isOutdatedAt(widget) && !looks?.stream("Off") && hasColors;
 
   if (looks?.stream(state) && !lacksFrame && !isNew) {
     return;
@@ -403,22 +402,33 @@ function drawStates(
     return;
   }
 
+  const { context } = form.objects;
   const { color, size } = form.objects.textStyleOf(chainAt(field, widget));
   const look: MarkLook = {
     style: markOfCode(textOf(colors?.get("CA"))) ?? (isRound ? "circle" : "check"),
     color,
     size,
-    isRound,
   };
+  const off = looks?.stream("Off");
+  // Many files say no colors, and have a box only in their drawings
+  const box = off && !hasColors ? pictureAt(context, frame, off) : undefined;
   const draw = (isOn: boolean) =>
-    drawWidget(form.objects.context, frame, stamp => {
-      drawButton(stamp, frame, look, isOn);
+    drawWidget(context, frame, stamp => {
+      if (box) {
+        drawObject(stamp, box, { x: 0, y: 0 });
+      } else {
+        drawFrame(stamp, frame, isRound);
+      }
+
+      if (isOn) {
+        drawMark(stamp, frame, look);
+      }
     });
 
   widget.set(
     "AP",
     new PdfDict({
-      N: new PdfDict({ [state]: draw(true), Off: looks?.stream("Off") ?? draw(false) }),
+      N: new PdfDict({ [state]: draw(true), Off: off ?? draw(false) }),
     }),
   );
 }

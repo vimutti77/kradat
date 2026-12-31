@@ -1,8 +1,10 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { actionsIn } from "../annotations/actions";
-import { readDefaultAppearance } from "../annotations/default-appearance";
+import { readDefaultAppearance, writeDefaultAppearance } from "../annotations/default-appearance";
+import { getStandardFont } from "../fonts/font";
 import { changeForm, drawCopied } from "../forms/draw-field";
+import { nameOfFont } from "../forms/field-fonts";
 import { separate } from "../forms/field-place";
 import { type AnyField, toField } from "../forms/fields";
 import { type Form, type Lookup, lookupOf, nodesAt, placesOf } from "../forms/form";
@@ -247,11 +249,11 @@ class AnnotationCopier {
     for (const { from, dict } of places) {
       dict.delete("DA");
       dict.delete("Q");
-      this.keepLook(from === node.chain[0] ? node.chain : [from, ...node.chain], [
-        dict,
-        ...field.node.chain,
-      ]);
+      const chain = from === node.chain[0] ? node.chain : [from, ...node.chain];
+
+      this.keepLook(chain, [dict, ...field.node.chain]);
       this.keepFont(dict);
+      this.keepDefault(chain, [dict, ...field.node.chain]);
     }
 
     mergeFields(field, toField(this.options.source, node), places, !source.isLeftToViewer, value =>
@@ -377,6 +379,10 @@ class AnnotationCopier {
       ),
     ])) {
       this.keepFont(dict);
+    }
+
+    for (const [from, copy] of [...this.tops, ...this.below]) {
+      this.keepDefault(chainOf(from), chainOf(copy));
     }
 
     form.set("Fields", [
@@ -559,6 +565,25 @@ class AnnotationCopier {
       (valueIn(copies, "Q") ?? target.objects.dict?.get("Q"))
     ) {
       copy.set("Q", 0);
+    }
+  }
+
+  /**
+   * Let a field look as before that says no font, no size and no color. The standard asks for them, but not all files
+   * have them, and the other form can say them for all of its fields.
+   */
+  private keepDefault(chain: readonly PdfDict[], copies: readonly PdfDict[]): void {
+    const { objects } = this.target;
+    const isSaid = (valueIn(chain, "DA") ?? this.source.dict?.get("DA")) !== undefined;
+
+    if (!isSaid && (valueIn(copies, "DA") ?? objects.dict?.get("DA"))) {
+      // The usual name can stand for another font there
+      const font = nameOfFont(objects, getStandardFont("Helvetica"));
+
+      copies[0].set(
+        "DA",
+        writeDefaultAppearance({ ...readDefaultAppearance(undefined), font }, objects.context),
+      );
     }
   }
 

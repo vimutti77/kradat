@@ -295,11 +295,16 @@ function prepareStyle(
       // Each place can have a look of its own, which stays but for what is new
       for (const place of new Set([dict, ...node.widgets])) {
         const now = objects.textStyleOf(chainAt(field, place));
+        const scale = objects.scaleAt(node.widgets.includes(place) ? place : node.widgets.at(0));
 
         place.set(
           "DA",
           writeDefaultAppearance(
-            { font: name ?? now.font, size: size ?? now.size, color: color ?? now.color },
+            {
+              font: name ?? now.font,
+              size: size === undefined ? now.size : size * scale,
+              color: color ?? now.color,
+            },
             context,
           ),
         );

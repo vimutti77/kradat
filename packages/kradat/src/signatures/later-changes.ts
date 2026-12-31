@@ -9,7 +9,7 @@
 
 import type { PdfDocument } from "../document/document";
 import { type PdfArray, PdfDict, PdfStream } from "../syntax/values";
-import { hasOnlyNewTags, pairTags } from "./later-tags";
+import { isReadTheSame, pairTags } from "./later-tags";
 import { dictsIn, match, valueOf, Versions } from "./versions";
 
 /** A change after a signature */
@@ -79,6 +79,7 @@ class Comparison {
   /** Where new signatures are on pages */
   private readonly newWidgets = new Set<PdfDict>();
   private readonly newFields = new Set<PdfDict>();
+  private readonly removedComments = new Set<PdfDict>();
 
   constructor(
     private readonly before: PdfDocument,
@@ -131,7 +132,9 @@ class Comparison {
     }
 
     this.compareForm(oldForm, form);
-    this.compareCatalog(tagPairs ? hasOnlyNewTags(versions, tagPairs) : oldTags === undefined);
+    this.compareCatalog(
+      tagPairs ? isReadTheSame(versions, tagPairs, this.removedComments) : oldTags === undefined,
+    );
 
     return [...this.changes.values()];
   }
@@ -256,7 +259,12 @@ class Comparison {
     }
 
     for (const dict of removed) {
-      this.add({ type: isWidget(dict) ? "page" : "comment", page });
+      if (isWidget(dict)) {
+        this.add({ type: "page", page });
+      } else {
+        this.add({ type: "comment", page });
+        this.removedComments.add(dict);
+      }
     }
 
     for (const dict of added) {

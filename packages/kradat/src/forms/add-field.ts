@@ -1,4 +1,5 @@
 import { writeDefaultAppearance } from "../annotations/default-appearance";
+import { scaleOf } from "../annotations/shapes";
 import type { PdfDocument } from "../document/document";
 import { type Font, fontsFrom, getStandardFont } from "../fonts/font";
 import { toBox } from "../graphics/matrix";
@@ -8,7 +9,7 @@ import { type DictEntries, PdfDict, PdfName, PdfString } from "../syntax/values"
 import { writeAction } from "./button-action";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
 import { prepareText } from "./draw-field";
-import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf } from "./field";
+import { fieldSizeOf, type FieldStyle, type FieldValue, quaddingOf, setEntry } from "./field";
 import { nameOfFont } from "./field-fonts";
 import { prepareValue } from "./field-value";
 import { toField } from "./fields";
@@ -48,7 +49,7 @@ import type { PdfButton } from "./push-button";
 import { removeField } from "./remove-field";
 import type { PdfSignatureField } from "./signature-field";
 import type { PdfTextField } from "./text-field";
-import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
+import { type PdfCheckbox, type PdfRadioGroup, ToggleField } from "./toggle-fields";
 
 /**
  * Add a text field.
@@ -285,6 +286,9 @@ export function addSignatureField(
   return getSignatureField(pdf, name);
 }
 
+/** What fields say that do not want what those above them say (12.7.3.1) */
+const nothingAbove = (): DictEntries => ({ Q: 0, Ff: 0, MaxLen: 0, Opt: [], I: [], TI: 0 });
+
 /** Put a new field into the form, and on its pages. Gives the name that it has. */
 function add(
   pdf: PdfDocument,
@@ -307,29 +311,37 @@ function add(
   const fonts = isEmpty ? [] : fontsFrom(options.font, context);
   // The sign of a button is a letter of this font
   const [first = getStandardFont("Helvetica")] = mark ? [getStandardFont("ZapfDingbats")] : fonts;
-  const text = isEmpty ? {} : textEntries(form, first, options);
+  const [scale = 1, ...scales] = positions.map(({ page }) => scaleOf(page.matrix));
+  const text = isEmpty ? {} : textEntries(form, first, options, scale);
   // Buttons that belong together are below their field. Others are the field themselves
   const dict = isGroup ? new PdfDict() : widgets[0];
   const above = objects.parentFor(parts.slice(0, -1));
   const ref = context.objects.add(dict);
   // What fields above it and the form say counts for all below, unless they say something else
   const others = [...(above ? chainOf(above) : []), objects.require()];
-  const zeroFor = (key: string): 0 | undefined =>
-    valueIn(others, key) === undefined ? undefined : 0;
-  const { Q: side = zeroFor("Q") } = text;
 
   for (const [key, entry] of Object.entries({
     ...entries,
     ...text,
-    Q: side,
     T: PdfString.ofText(parts[parts.length - 1]),
     TU: options.label === undefined ? undefined : PdfString.ofText(options.label),
-    Ff:
-      flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }) ??
-      zeroFor("Ff"),
+    Ff: flagsOf({ readOnly: options.readOnly, required: options.required, ...flags }),
     Parent: above && context.objects.refOf(above),
   })) {
     dict.set(key, entry);
+  }
+
+  for (const [key, nothing] of Object.entries(nothingAbove())) {
+    if (!dict.has(key) && valueIn(others, key) !== undefined) {
+      dict.set(key, nothing);
+    }
+  }
+
+  // The size of the text counts in units of the page, which can be other ones for the next button
+  for (const [i, other] of scales.entries()) {
+    if (other !== scale && !isEmpty) {
+      widgets[i + 1].set("DA", textEntries(form, first, options, other).DA);
+    }
   }
 
   for (const [i, widget] of widgets.entries()) {
@@ -365,7 +377,16 @@ function add(
     } else {
       prepareValue(field, value)();
       // What it goes back to when somebody empties the form
-      dict.set("DV", value ? dict.get("V") : undefined);
+      setEntry(
+        field,
+        "DV",
+        value ? dict.get("V") : undefined,
+        field.type === "text"
+          ? PdfString.ofText("")
+          : field instanceof ToggleField
+            ? PdfName.of("Off")
+            : [],
+      );
     }
   } catch (error) {
     removeField(pdf, field);
@@ -375,13 +396,14 @@ function add(
   return name;
 }
 
-function textEntries({ objects }: Form, font: Font, style: FieldStyle): DictEntries {
+/** @param scale How long a point is on the page */
+function textEntries({ objects }: Form, font: Font, style: FieldStyle, scale: number): DictEntries {
   const { fontSize: size, color = "#000", align } = style;
   const { context } = objects;
 
   return {
     DA: writeDefaultAppearance(
-      { font: nameOfFont(objects, font), size: fieldSizeOf(size, context), color },
+      { font: nameOfFont(objects, font), size: fieldSizeOf(size, context) * scale, color },
       context,
     ),
     Q: quaddingOf(align, context) || undefined,

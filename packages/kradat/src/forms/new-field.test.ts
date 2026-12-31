@@ -1,17 +1,19 @@
 /** Adding fields to pages. */
 
-import { makeTrueType, textOf } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addPagesFrom } from "../document/add-pages-from";
 import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { flattenPdf } from "../document/flatten";
 import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
-import { addPage } from "../document/pages";
+import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { loadFont } from "../fonts/font";
 import { decodeStream } from "../syntax/filters";
+import type { PdfDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import {
   addButton,
@@ -23,6 +25,7 @@ import {
   addTextField,
 } from "./add-field";
 import type { PdfField } from "./field";
+import { addFieldPlace } from "./field-place";
 import { getFormValues } from "./fill-form";
 import {
   getDropdown,
@@ -229,6 +232,88 @@ describe("new fields", () => {
     expect(line.box.width).toBeGreaterThan(line.box.height);
   });
 
+  // Sizes in a file count in units of the page. On a plan with other units, all of this was too large
+  it("have the same sizes on a page with other units", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/UserUnit 2>>",
+          4: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>",
+        },
+      }),
+    );
+    const [plan, plain] = pdf.pages;
+    const look = { value: "Hi", fontSize: 10, stroke: "#000", strokeWidth: 3 } as const;
+    const field = addTextField(pdf, { name: "a", page: plan, ...place }, look);
+    const sizesOf = (dict: PdfDict) => [
+      dict.text("DA")?.split(" ")[1],
+      dict.dict("BS")?.number("W"),
+      / ([\d.]+) Tf/.exec(textOf(decodeStream(dict.dict("AP")!.stream("N")!).data))?.[1],
+    ];
+
+    addFieldPlace(field, { page: plain, ...place });
+    addFieldPlace(field, { page: plain, ...place }, { fontSize: 20 });
+    addFieldPlace(field, { page: plan, ...place }, { fontSize: 20 });
+    expect(field.places.map(({ dict }) => sizesOf(dict))).toEqual([
+      ["5", 1.5, "5"],
+      ["10", 3, "10"],
+      ["20", 3, "20"],
+      ["10", 1.5, "10"],
+    ]);
+
+    updateField(field, { fontSize: 8 });
+    expect(field.places.map(({ dict }) => sizesOf(dict))).toEqual([
+      ["4", 1.5, "4"],
+      ["8", 3, "8"],
+      ["8", 3, "8"],
+      ["4", 1.5, "4"],
+    ]);
+
+    // Each button of a group can be on another page
+    const options = [plan, plain].map((page, i) => ({ ...place, page, value: String(i) }));
+    const group = addRadioGroup(pdf, { name: "r", options }, { fontSize: 10, mark: "cross" });
+    const [first, second] = group.places.map(({ dict }) => dict);
+
+    expect(group.dict.text("DA")).toContain(" 5 Tf");
+    expect([first.text("DA"), second.text("DA")]).toEqual([
+      undefined,
+      group.dict.text("DA")?.replace(" 5 Tf", " 10 Tf"),
+    ]);
+  });
+
+  // They took all of this from the field above them. So nothing longer than 3 characters fit into one
+  it("have nothing from the field above them that nobody asked for", () => {
+    const load = () =>
+      loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DA(/Helv 0 Tf 0 g)>>>>",
+            3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[5 0 R]>>",
+            4: "<</T(g)/FT/Tx/MaxLen 3/Ff 16777216/V(abc)/DV(abc)/Opt[(abc)(b)]/I[0]/TI 1/Kids[5 0 R]>>",
+            5: "<</Type/Annot/Subtype/Widget/Rect[0 0 100 20]/T(a)/Parent 4 0 R>>",
+          },
+        }),
+      );
+    const pdf = load();
+    const [page] = pdf.pages;
+    const text = addTextField(pdf, { name: "g.b", page, ...place }, { value: "Hello" });
+    const empty = addTextField(pdf, { name: "g.c", page, ...place });
+    const check = addCheckbox(pdf, { name: "g.d", page, ...place });
+    const list = addListBox(pdf, { name: "g.e", page, ...place, options: ["x", "abc"] });
+
+    expect([text.value, text.maxLength, text.comb]).toEqual(["Hello", undefined, false]);
+    expect([empty, check, list].flatMap(field => field.resetValue ?? [])).toEqual([]);
+    expect([empty.value, check.value, list.value]).toEqual(["", false, []]);
+    expect(textOf(decodeStream(list.places[0].dict.dict("AP")!.stream("N")!).data)).toContain(
+      "(x)",
+    );
+    // The one that was there keeps all of it
+    expect(getTextField(reload(pdf), "g.a").maxLength).toBe(3);
+  });
+
   it("have a sign of their own when they are on", () => {
     const { pdf, page } = newPage();
     const marks = ["check", "cross", "circle", "square", "diamond", "star"] as const;
@@ -360,6 +445,25 @@ describe("new fields", () => {
 
     expect(fonts?.keys()).toEqual(["Helv", "TiRo"]);
     expect(fonts?.dict("TiRo")?.name("BaseFont")).toBe("Times-Roman");
+  });
+
+  // Each round added the same font with another name
+  it("do not add a font that the form has from an older version of the file", () => {
+    const { pdf, page } = newPage();
+
+    addTextField(pdf, { name: "a", page, ...place }, { value: "1" });
+
+    let again = reload(pdf);
+
+    for (let i = 0; i < 3; i++) {
+      addTextField(again, { name: "b", page: again.pages[0], ...place }, { value: "1" });
+      addPagesFrom(again, again, { pages: [0] });
+      removePage(again, again.pages[1]);
+      again = reload(again);
+      removeField(again, getField(again, "b")!);
+    }
+
+    expect(again.catalog.dict("AcroForm")?.dict("DR")?.dict("Font")?.keys()).toEqual(["Helv"]);
   });
 });
 
