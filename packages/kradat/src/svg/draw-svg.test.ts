@@ -175,6 +175,8 @@ describe("Parts that cannot be drawn", () => {
       'mask "linear-gradient(#000, #fff)"',
     ]);
     expect(styled("mask-image: url(a.png)")).toEqual(['mask-image "url(a.png)"']);
+    // Taken for two times 1
+    expect(styled("scale: 11")).toEqual(['scale "11"']);
     expect(styled("rotate: 45deg; scale: 2; translate: 3px")).toEqual([
       'rotate "45deg", scale "2", translate "3px"',
     ]);

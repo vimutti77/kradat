@@ -40,7 +40,7 @@ const NOT_DRAWN: ReadonlyArray<[name: string, value: RegExp]> = /* @__PURE__ */ 
     ["mask", allBut("url\\(")],
     ["mask-image", allBut("$")],
     ["rotate", allBut("0(?:deg|grad|rad|turn)?$")],
-    ["scale", allBut("(?:(?:1|100%)\\s*)+$")],
+    ["scale", allBut("(?:1|100%)(?:\\s+(?:1|100%))*$")],
     ["translate", allBut("(?:0(?:px|%)?\\s*)+$")],
     ["vector-effect", allBut("non-scaling-stroke$")],
     ["text-decoration", /\boverline\b/i],

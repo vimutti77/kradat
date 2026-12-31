@@ -794,6 +794,13 @@ describe("protection", () => {
 
     protectPdf(old, options);
     expect(messages).toEqual(["The metadata cannot be readable with the algorithm rc4-128"]);
+
+    // Whoever caught the error had a protected document anyway
+    const strict = createPdf();
+
+    expect(() => protectPdf(strict, options)).toThrow("rc4-128");
+    addPage(strict);
+    expect(textOf(savePdf(strict))).not.toContain("/Encrypt");
   });
 
   it("cannot change in an update", () => {

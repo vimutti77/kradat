@@ -218,8 +218,16 @@ export class TableRest {
     readonly rows: readonly TableRow[],
     /** @internal */
     readonly state: TableState,
-  ) {}
+  ) {
+    rests.set(rows, this);
+  }
 }
+
+/**
+ * What tables go on with, by its rows, because callers can pass only these. Without the rest, a row that is higher than each page
+ * would never have an end.
+ */
+const rests = new WeakMap<object, TableRest>();
 
 /** What the next page has to know of those before it */
 export interface TableState {
@@ -377,11 +385,13 @@ class TablePage {
     private readonly options: DrawTableOptions,
   ) {
     const { rows } = table;
-    const isRest = rows instanceof TableRest;
+    const rest = rows instanceof TableRest ? rows : rests.get(Object(rows));
     const { height = Infinity } = options;
 
-    this.source = isRest ? rows.rows : listFrom(rows, "rows of a table", canvas.context);
-    this.last = isRest ? rows.state : undefined;
+    this.source = rest
+      ? rest.rows
+      : listFrom(rows as readonly TableRow[], "rows of a table", canvas.context);
+    this.last = rest?.state;
     this.reports = this.last?.reports ?? new Reports(canvas.context);
     this.cells = new Cells(canvas, toPoint(table).x, options, this.reports);
     this.height = Number.isNaN(height) ? Infinity : height;

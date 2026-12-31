@@ -19,6 +19,7 @@ import {
   type DrawTableOptions,
   type TableCell,
   type TableLayout,
+  type TableRest,
   type TableRow,
 } from "./table";
 
@@ -1269,6 +1270,50 @@ describe("a table over several pages", () => {
     const { tables } = drawAll([[""], [null], []], { ...PAGED, columns: [{}], height: 25 });
 
     expect(tables.map(heightsOf)).toEqual([[10, 10], [10]]);
+  });
+
+  // The cell took the row of the foot for one of its own, and its text was on top of that
+  it("does not draw a cell of several rows over the foot", () => {
+    const page = newPage();
+    const rows = [
+      [{ text: "cell", rowSpan: 15, verticalAlign: "bottom" as const }, "r0"],
+      ...Array.from({ length: 14 }, (_, i) => [`r${i + 1}`]),
+    ];
+    const { rest } = drawTable(
+      page,
+      { rows, x: 0, y: 0 },
+      { ...PAGED, height: 101, foot: [["foot", ""]], repeatFoot: true },
+    );
+    const [cell, foot] = ["cell", "foot"].map(text => findText(page, text)[0].box);
+
+    expect(rest).toBeDefined();
+    expect(cell.y + cell.height).toBeLessThan(foot.y + 2);
+  });
+
+  // Without the rest, nobody knew that the page before had no space either. The loop had no end
+  it("goes on with the rows of the rest as well", () => {
+    const pagesOf = (next: (rest: TableRest) => TableRest | readonly TableRow[]): number[] => {
+      const pdf = createPdf();
+      const heights: number[] = [];
+      let rows: TableRest | readonly TableRow[] | undefined = [["word ".repeat(300)]];
+
+      while (rows && heights.length < 9) {
+        const { height, rest }: TableLayout = drawTable(
+          addPage(pdf),
+          { rows, x: 40, y: 40 },
+          { width: 200, height: 300 },
+        );
+
+        heights.push(Math.round(height));
+        rows = rest && next(rest);
+      }
+
+      return heights;
+    };
+    const heights = pagesOf(rest => rest);
+
+    expect(heights.length).toBeLessThan(9);
+    expect(pagesOf(({ rows }) => rows)).toEqual(heights);
   });
 
   it("goes on with the text of a cell that takes several rows", () => {

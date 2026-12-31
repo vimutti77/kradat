@@ -26,10 +26,10 @@ export interface ImageData {
   /** Pixels per inch, if the file says so */
   dpi?: number;
   /**
-   * That the file ends too early. `some` pixels are missing, or `perhaps`: only somebody who reads the pixels of a
-   * JPEG file would know
+   * What pixels are missing. The file ends too early and is `cut`, or it is `damaged`. Or `perhaps` some are missing: only
+   * somebody who reads the pixels of a JPEG file would know
    */
-  missing?: "some" | "perhaps";
+  missing?: "cut" | "damaged" | "perhaps";
 }
 
 /**

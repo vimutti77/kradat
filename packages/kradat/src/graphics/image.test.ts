@@ -259,7 +259,11 @@ describe("PNG files", () => {
     const [cut, whole] = [file(2), file(3)];
 
     expect(embed(cut).pixels).toEqual([1, 2, 3, 4, 0, 0]);
-    expect(loadImage(cut).image.missing).toBe("some");
+    expect(loadImage(cut).image.missing).toBe("cut");
+    // The end of the file is there, but not all rows. The message said that the end was missing
+    const short = png({ width: 1, height: 3, bits: 8, type: 4, rows: rows.slice(0, 2) });
+
+    expect(loadImage(short).image.missing).toBe("damaged");
     // All pixels are there
     expect(embed(whole).pixels).toEqual([1, 2, 3, 4, 5, 6]);
     expect(loadImage(whole).image.missing).toBeUndefined();

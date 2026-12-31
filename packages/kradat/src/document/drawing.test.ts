@@ -26,7 +26,7 @@ import { drawText, layoutText } from "../graphics/draw-text";
 import type { Gradient } from "../graphics/gradient";
 import { Matrix, type Point } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
-import { createStamp } from "../graphics/stamp";
+import { createStamp, type PdfStamp } from "../graphics/stamp";
 import { drawSvg } from "../svg/draw-svg";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
@@ -1390,6 +1390,21 @@ describe("Stamps", () => {
     expect(new Set(refs).size).toBe(1);
     // Twice as large, and with y going up inside
     expect(contentOf(saved.pages[0])[3]).toBe("2 0 0 -2 10 120 cm");
+  });
+
+  // No viewer could show it, and flattening or redacting it had no end
+  it("cannot contain themselves", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const [a, b] = [0, 1].map(() => createStamp(pdf, { width: 100, height: 50 }));
+    const drawIn = (canvas: PdfStamp, stamp: PdfStamp) => drawStamp(canvas, { stamp, x: 0, y: 0 });
+
+    drawIn(b, a);
+    expect(told).toEqual([]);
+    drawIn(a, a);
+    drawIn(a, b);
+    expect(told).toEqual([...Array.from({ length: 2 }, () => "A stamp cannot contain itself")]);
+    expect(a.ref.value instanceof PdfStream && textOf(a.ref.value.data)).not.toContain("Do");
   });
 
   it("can be drawn on after they were used", () => {

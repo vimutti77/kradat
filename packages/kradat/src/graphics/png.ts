@@ -83,7 +83,7 @@ export function readPng(file: Uint8Array): ImageData {
   }
 
   const { pixels, isWhole } = readPixels(data, header);
-  const missing = isWhole ? undefined : "some";
+  const missing = isWhole ? undefined : isCut ? "cut" : "damaged";
 
   if (hasAlpha) {
     const parts = splitAlpha(pixels, header);

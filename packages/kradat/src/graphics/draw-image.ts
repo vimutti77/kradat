@@ -1,5 +1,6 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
+import { deref, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { Canvas, Drawable, PictureOptions, Place } from "./canvas";
 import { imageFrom, PdfImage } from "./image";
 import { type Box, Matrix, toPoint } from "./matrix";
@@ -81,12 +82,17 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
   }
 }
 
-/** Tell about a file that ends too early, such as after an upload that was interrupted. */
+/** Tell about a file without all of its pixels, such as after an upload that was interrupted. */
 function tellMissing({ context }: Canvas, { image: { missing } }: PdfImage): void {
   const outcome = ". Kradat draws the part that is there";
 
-  if (missing === "some") {
-    const error = new PdfError("invalid-file", "The PNG file ends too early");
+  if (missing === "cut" || missing === "damaged") {
+    const error = new PdfError(
+      "invalid-file",
+      missing === "cut"
+        ? "The PNG file ends too early"
+        : "The PNG file is damaged, and a part of the image is missing",
+    );
 
     context.report(error, [error.message], outcome);
   } else if (missing === "perhaps") {
@@ -126,6 +132,15 @@ export function drawObject(
   const shown = fit === "cover" ? { x, y, width, height } : box;
 
   checkObject(canvas, object.ref);
+
+  // Not by its class, which would come into each app that draws an image
+  const own = "ref" in canvas ? (canvas as PdfStamp).ref : undefined;
+
+  if (own?.value instanceof PdfStream && isDrawnBy(object.ref, own)) {
+    reportValue(canvas.context, "A stamp cannot contain itself", ". Kradat leaves it out");
+
+    return shown;
+  }
 
   const matrix = paint(canvas, "picture", { ...options, x, y }, ({ out, resources }) => {
     if (fit === "cover") {
@@ -168,6 +183,29 @@ export function drawObject(
   );
 
   return shown;
+}
+
+/** Whether a drawing has another one in it, or is the same. Viewers could not draw a stamp that contains itself. */
+function isDrawnBy(drawing: PdfRef, other: PdfRef): boolean {
+  const drawings = new Set<PdfValue>([drawing]);
+
+  for (const item of drawings) {
+    if (item === other) {
+      return true;
+    }
+
+    const value = deref(item);
+    const resources = value instanceof PdfStream ? value.dict.dict("Resources") : undefined;
+
+    for (const kind of ["XObject", "Pattern"]) {
+      resources
+        ?.dict(kind)
+        ?.entries()
+        .forEach(([, inner]) => drawings.add(inner));
+    }
+  }
+
+  return false;
 }
 
 /** The size that something gets with these options. */
