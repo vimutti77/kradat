@@ -5,6 +5,19 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### Added
+
+- **WebP images:** the new package `@kradat/plugin-webp` draws WebP images in browsers, Node.js and Bun:
+  `createPdf({ plugins: [await webp()] })`. Photos become JPEG files in the document, with a `quality` of 80 if you do not choose
+  another one. With `lossless: true`, every pixel stays exactly as it is. See [WebP images](docs/drawing.md#webp-images).
+- **Plugins for images:** `decode()` can return a `jpeg` file instead of pixels, with the transparency in `alpha`. It can also return
+  the `colorProfile` and the `orientation` of the image.
+- **SVG files:** `drawSvg()` also draws embedded images that a plugin can read, such as WebP images.
+
+### Fixed
+
+- **Plugins for images:** if two documents drew the same bytes with different plugins, both documents got the image of the first plugin.
+
 ### Changed
 
 - **Faster in browsers:** Kradat now compresses and decompresses data with WebAssembly. Before, it used JavaScript. In Chrome,

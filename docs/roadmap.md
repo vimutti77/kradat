@@ -22,6 +22,7 @@ This page lists what Kradat can already do, what comes next, and ideas that are 
 - [x] Checking signatures: who signed, if somebody trusted confirms the certificate, and if the document was changed after
       that
 - [x] Long-term signatures: ask if a certificate was revoked, and keep in the file what others need to check that later
+- [x] WebP images: `@kradat/plugin-webp`
 - [x] Text from right to left, and Arabic, Khmer and the scripts of India: `@kradat/plugin-harfbuzz`
 - [x] [PDF/A](pdf-a.md), the standard for documents that are kept for years. Also for invoices with attached data that
       computers can read, such as Factur-X and the e-Tax invoice of Thailand
@@ -40,7 +41,6 @@ Nothing is decided. The ideas are below.
 Not decided yet:
 
 - **Images:** convert CMYK colors to RGB exactly, with the color profile of the image
-- **Images:** draw WebP files. Until then, you need a plugin for them
 - **Images:** make the images in a document smaller, for files that are too large to send
 - **Forms:** calculate a total from other fields. Until then, you have to fill in the total as well
 - **Documents:** set which page viewers show first, and its zoom

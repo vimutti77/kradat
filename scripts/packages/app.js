@@ -5,6 +5,7 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
+import { webp } from "@kradat/plugin-webp";
 import {
   addAttachment,
   addPage,
@@ -16,6 +17,7 @@ import {
   drawSvg,
   drawText,
   extractFontAxes,
+  extractImages,
   extractStaticFont,
   extractText,
   fillForm,
@@ -29,6 +31,7 @@ import {
   mergePdfs,
   PdfError,
   protectPdf,
+  saveImage,
   savePdf,
   setFormFonts,
   setTargetStandards,
@@ -40,10 +43,10 @@ import {
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12, woff2File, variableFile] = await Promise.all(
-    ["font.ttf", "logo.png", "rsa.p12", "font.woff2", "variable.ttf"].map(load),
+  const [fontFile, logo, p12, woff2File, variableFile, photo] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "font.woff2", "variable.ttf", "photo.webp"].map(load),
   );
-  const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] })];
+  const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] }), await webp()];
   const font = loadFont(fontFile);
   const pdf = createPdf({ plugins });
   const page = addPage(pdf);
@@ -116,6 +119,11 @@ export async function run(load) {
     { text: "A", x: 40, y: 40 },
     { fontSize: 10, font: bold },
   );
+  const gallery = addPage(createPdf({ plugins }));
+
+  drawImage(gallery, { image: photo, x: 0, y: 0 });
+
+  const picture = saveImage(extractImages(gallery)[0], { keepOriginal: true });
   // The types say that this is possible, which is not so for all arrays of bytes
   const blob = new Blob([file, signed, attachment, check.signedFile]);
 
@@ -132,6 +140,7 @@ export async function run(load) {
     standards: [kept, refused, notKept],
     webFont: [findMissingLetters(loadFont(webFont), "AB"), webFont.join()],
     look: [extractFontAxes(variableFile), bold.name, width],
+    photo: [picture?.type, picture?.data.join()],
     signature: [check.isTrusted, check.reason, check.certificate?.name],
   };
 }

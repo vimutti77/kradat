@@ -181,11 +181,12 @@ Guides:
 
 ### Packages
 
-| Package                                                             | What it is for                  |
-| ------------------------------------------------------------------- | ------------------------------- |
-| `kradat`                                                            | Everything except the two below |
-| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more   |
-| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line breaks in Thai text |
+| Package                                                             | What it is for                      |
+| ------------------------------------------------------------------- | ----------------------------------- |
+| `kradat`                                                            | Everything except the plugins below |
+| [`@kradat/plugin-harfbuzz`](packages/plugin-harfbuzz/README.md)     | Arabic, Khmer, Hindi and more       |
+| [`@kradat/plugin-thai-break`](packages/plugin-thai-break/README.md) | Better line breaks in Thai text     |
+| [`@kradat/plugin-webp`](packages/plugin-webp/README.md)             | WebP images                         |
 
 To work on Kradat itself, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/roadmap.md).
 

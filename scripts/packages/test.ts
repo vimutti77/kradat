@@ -25,7 +25,7 @@ const root = join(import.meta.dir, "../..");
 /** For browsers that hang */
 const TIMEOUT = 60_000;
 const NO_ANSWER = "No answer";
-/** A page whose Content Security Policy forbids WebAssembly. The app needs it for HarfBuzz, so this one does less */
+/** A page whose Content Security Policy forbids WebAssembly. The app needs it for its plugins, so this one does less */
 const STRICT = "strict";
 const STRICT_RESULT = "Paid, without WebAssembly";
 
@@ -114,7 +114,7 @@ async function makeProject(): Promise<void> {
       import { readFileSync } from "node:fs";
       import { run } from "./app.js";
       console.log(JSON.stringify(await run(async name => readFileSync(name))));`,
-    // HarfBuzz starts in another way, so only the compression of Kradat makes a `Module`
+    // The plugins start theirs in another way, so only the compression of Kradat makes a `Module`
     "page.js": `
       let result;
       let modules = 0;
@@ -151,6 +151,7 @@ async function makeProject(): Promise<void> {
     cp(app, join(project, "app.js")),
     cp(join(root, "packages/kradat/fixtures/signatures/rsa.p12"), join(project, "rsa.p12")),
     cp(join(root, "packages/kradat/fixtures/woff2/outlines.woff2"), join(project, "font.woff2")),
+    cp(join(root, "packages/plugin-webp/fixtures/lossy.webp"), join(project, "photo.webp")),
     ...Object.entries(files).map(([name, content]) => Bun.write(join(project, name), content)),
   ]);
 }

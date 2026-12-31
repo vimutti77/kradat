@@ -48,6 +48,11 @@ Take the first that fits:
 - Nothing that callers get has a `then`: `await` takes it for a promise that never ends. So it is `matrix.andThen(next)`. The
   linter finds it.
 - Nothing is global: no `extend()`, and importing something changes nothing.
+- An image keeps every pixel exactly. Only if it has lost quality before, as a lossy WebP file has, and if a PDF file cannot contain
+  it as it is, it may become a JPEG file, because pixels take many times more space. An option then keeps every pixel: `lossless`.
+  `quality` is a whole number from 1 to 100, as in most programs for images, and its default is 80, as in sharp.
+- A plugin gets its options before there is a document that could report something. So a wrong option of a plugin is always an
+  error, in production too.
 - Functions are synchronous, unless they have to wait for the network or Web Crypto.
 
 All examples write `import * as k from "kradat"`, and `k.drawText(…)`: editors suggest all functions after `k.` then, and

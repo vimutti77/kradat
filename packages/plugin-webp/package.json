@@ -1,0 +1,56 @@
+{
+  "name": "@kradat/plugin-webp",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Draws WebP images with Kradat, in browsers, Node.js and Bun.",
+  "keywords": [
+    "image",
+    "kradat",
+    "pdf",
+    "wasm",
+    "webp"
+  ],
+  "homepage": "https://github.com/vimutti77/kradat/blob/main/packages/plugin-webp/README.md",
+  "bugs": "https://github.com/vimutti77/kradat/issues",
+  "license": "Apache-2.0",
+  "author": "Vimutti Roatkanjanaporn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vimutti77/kradat.git",
+    "directory": "packages/plugin-webp"
+  },
+  "funding": "https://github.com/sponsors/vimutti77",
+  "files": [
+    "dist",
+    "!dist/**/*.aot.ts",
+    "LICENSE.md",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --packages external --tsconfig-override ../../tsconfig.build.json --dts"
+  },
+  "devDependencies": {
+    "kradat": "workspace:^"
+  },
+  "peerDependencies": {
+    "kradat": "workspace:^"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

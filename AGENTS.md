@@ -47,6 +47,8 @@ packages/
       index.ts     the public API, and nothing else
   plugin-harfbuzz/   writes Arabic, Khmer, the scripts of India and others
   plugin-thai-break/ finds more Thai words than the platform
+  plugin-webp/       draws WebP images, with our own decoder. fixtures/ has files from Google's encoder, and the script
+                     that makes them again
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
@@ -58,8 +60,9 @@ scripts/
                    also when the pages are made. page.ts is for all pages: the search, the contents, and copying
                    code. buttons.ts has the icons, and share.ts draws the pictures for links to the pages
   sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
-  wasm/            our own compression in AssemblyScript, which browsers run as WebAssembly. After a change there,
-                   `bun scripts/wasm/build.ts` compiles it into `syntax/flate-wasm.generated.ts`
+  wasm/            our own code in AssemblyScript, which becomes WebAssembly: flate.as.ts is the compression for browsers,
+                   and webp/ reads WebP images and writes JPEG files. After a change there, `bun scripts/wasm/build.ts`
+                   compiles it into `syntax/flate-wasm.generated.ts` and `plugin-webp/src/webp.generated.ts`
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only

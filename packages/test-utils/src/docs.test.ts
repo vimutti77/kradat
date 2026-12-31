@@ -2,6 +2,7 @@
 
 import { harfbuzz } from "@kradat/plugin-harfbuzz";
 import { thaiBreak } from "@kradat/plugin-thai-break";
+import { webp } from "@kradat/plugin-webp";
 import { describe, expect, it } from "bun:test";
 import * as kradat from "kradat";
 import {
@@ -35,6 +36,7 @@ const files = [
   "README.md",
   "packages/plugin-harfbuzz/README.md",
   "packages/plugin-thai-break/README.md",
+  "packages/plugin-webp/README.md",
   ...readdirSync("docs")
     .filter(file => file.endsWith(".md"))
     .map(file => join("docs", file)),
@@ -192,6 +194,7 @@ function samples(): Record<string, unknown> {
     k,
     harfbuzz,
     thaiBreak,
+    webp,
     cloud: { sign: (data: Uint8Array<ArrayBuffer>) => signer.sign(data) },
     p12File,
     certificateFile: authoritiesFile,
@@ -231,7 +234,8 @@ function samples(): Record<string, unknown> {
     // Browsers make a PNG file of the picture. Bun and Node.js do not have that
     createImageBitmap: async () => ({ width: 1, height: 1 }),
     OffscreenCanvas: SampleOffscreenCanvas,
-    webpFile: new Blob([]),
+    webpFile: readFileSync("packages/plugin-webp/fixtures/lossy.webp"),
+    avifFile: new Blob([]),
     scale: 1.5,
     show: async () => undefined,
     ...pdfjs,
@@ -254,7 +258,13 @@ const SAMPLE_TYPES = {
   ...{ protectedFile: "Uint8Array", contractFile: "Uint8Array", variableFontFile: "Uint8Array" },
   ...{ p12File: "Uint8Array", certificateFile: "Uint8Array", authoritiesFile: "Uint8Array" },
   ...{ fdfFile: "Uint8Array", xmlFile: "Uint8Array", woff2File: "Uint8Array", svgFile: "string" },
-  ...{ logo: "Uint8Array", flowers: "Uint8Array", webpFile: "Blob", request: "Request" },
+  ...{
+    logo: "Uint8Array",
+    flowers: "Uint8Array",
+    webpFile: "Uint8Array",
+    avifFile: "Blob",
+    request: "Request",
+  },
   ...{ longText: "string", rows: "(string | number)[][]", manyRows: "string[][]" },
   ...{ canvas: "HTMLCanvasElement", scale: "number", show: "() => Promise<void>" },
   ...{ cloud: "{ sign(data: Uint8Array): Promise<Uint8Array> }", getDocument: "any" },
@@ -262,6 +272,7 @@ const SAMPLE_TYPES = {
   ...{ writeFileSync: "(name: string, bytes: Uint8Array) => void" },
   harfbuzz: 'typeof import("@kradat/plugin-harfbuzz").harfbuzz',
   thaiBreak: 'typeof import("@kradat/plugin-thai-break").thaiBreak',
+  webp: 'typeof import("@kradat/plugin-webp").webp',
 };
 
 /** An example as a file that TypeScript can check. */
