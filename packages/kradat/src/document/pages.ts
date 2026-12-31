@@ -131,6 +131,7 @@ export function movePage(pdf: PdfDocument, move: PageMove): void {
   const index = list.indexOf(page);
 
   checkIndex(to, list.pages.length - 1);
+  tags?.settle();
   list.move(index, to);
 
   if (tags && index !== to) {

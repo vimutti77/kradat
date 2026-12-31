@@ -1079,6 +1079,18 @@ describe("layers", () => {
   });
 
   // As Acrobat writes watermarks that are only for the screen, or only for paper
+  // There was an entry for printing that listed no layer
+  it("have no rule for printing if somebody takes back what was not there", () => {
+    const pdf = createPdf();
+    const layer = addLayer(pdf, "Notes");
+    const rules = () => pdf.catalog.dict("OCProperties")?.dict("D")?.get("AS");
+
+    updateLayer(layer, { print: null });
+    expect(rules()).toBeUndefined();
+    updateLayer(layer, { print: false });
+    expect(rules()).toHaveLength(1);
+  });
+
   it("can decide themselves whether they are shown", () => {
     const usage = (view: string, print: string): string =>
       `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
@@ -1416,6 +1428,17 @@ describe("addPagesFrom", () => {
     expect(told).toEqual([]);
     expect(targets(reload(other))).toEqual([[], [0, 1], []]);
 
+    // Any change of the source in between was enough to forget them
+    const changed = createPdf({ onWarning });
+
+    for (const [i, page] of pdf.pages.entries()) {
+      addPagesFrom(changed, pdf, { pages: [i] });
+      drawText(page, { text: "Copied", x: 10, y: 50 });
+    }
+
+    expect(told).toEqual([]);
+    expect(targets(reload(changed))).toEqual([[], [0, 1], []]);
+
     const again = loadPdf(savePdf(pdf), { onWarning });
 
     addPagesFrom(again, again, { pages: [1] });
@@ -1437,6 +1460,71 @@ describe("addPagesFrom", () => {
     addPagesFrom(saved, saved);
     expect(getLayers(saved).map(({ name }) => name)).toEqual(["Notes"]);
     expect(getLayers(reload(saved))).toHaveLength(1);
+  });
+
+  /** Two pages with a text on the layer "Notes", which has another one below it */
+  function withNotes(): PdfDocument {
+    const pdf = withPages(2);
+    const layers = ["Notes", "Prices"].map(name => addLayer(pdf, name));
+    const [notes, prices] = layers.map(({ ref }) => ref);
+
+    pdf.catalog
+      .dict("OCProperties")!
+      .dict("D")!
+      .set("Order", [notes, [prices]]);
+
+    for (const page of pdf.pages) {
+      layers.forEach((layer, i) =>
+        drawGroup(page, { layer }, group => {
+          drawText(group, { text: layer.name, x: 10, y: 10 + i * 20 });
+        }),
+      );
+    }
+
+    return pdf;
+  }
+
+  const orderOf = (pdf: PdfDocument): unknown => {
+    const read = (value: PdfValue): unknown => {
+      const item = deref(value);
+
+      return Array.isArray(item) ? item.map(read) : (item as PdfDict).text("Name");
+    };
+
+    return read(reload(pdf).catalog.dict("OCProperties")!.dict("D")!.get("Order") ?? []);
+  };
+
+  // Any change of the source in between was enough for a second layer with the same name, and each hid only its pages
+  it("brings a layer only once, also if something else has changed since then", () => {
+    const [source, target] = [withNotes(), createPdf()];
+
+    for (const page of [0, 1]) {
+      addPagesFrom(target, source, { pages: [page] });
+      drawText(source.pages[1], { text: "More", x: 10, y: 70 });
+    }
+
+    drawPage(target.pages[0], { page: source.pages[1], x: 0, y: 0 });
+    expect(getLayers(target).map(({ name }) => name)).toEqual(["Notes", "Prices"]);
+    expect(orderOf(target)).toEqual(["Notes", ["Prices"]]);
+  });
+
+  // With the first one, people could see on the new page what is hidden in the source
+  it("brings a layer again if the layer itself has changed since then", () => {
+    const [source, target] = [withNotes(), createPdf()];
+
+    addPagesFrom(target, source, { pages: [0] });
+    getLayers(source).forEach(layer => updateLayer(layer, { visible: false }));
+    addPagesFrom(target, source, { pages: [1] });
+    expect(getLayers(target).map(({ name, visible }) => [name, visible])).toEqual([
+      ["Notes", true],
+      ["Prices", true],
+      ["Notes", false],
+      ["Prices", false],
+    ]);
+    // The second one below was in the list of the first
+    expect(orderOf(target)).toEqual(["Notes", ["Prices"], "Notes", ["Prices"]]);
+    addPagesFrom(target, source, { pages: [1] });
+    expect(getLayers(target)).toHaveLength(4);
   });
 
   // They came without it, so that nothing happened when somebody clicked on them

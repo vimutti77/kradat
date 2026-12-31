@@ -3,6 +3,7 @@
 import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addPagesFrom } from "../document/add-pages-from";
 import { createPdf, type CreatePdfOptions } from "../document/create";
 import type { PdfDocument } from "../document/document";
 import { loadPdf } from "../document/load";
@@ -427,10 +428,24 @@ describe("radio buttons on several pages", () => {
       expect(getRadioGroup(pdf, "color").value).toBeUndefined();
       expect(getRadioGroup(pdf, "color").resetValue).toBeUndefined();
       expect(told).toEqual([
-        'The field "color" no longer has a value, because the chosen button was removed',
+        `The field "color" no longer has a value, because the chosen button ${
+          name === "removePage()" ? "was removed" : "is on a page that was not copied"
+        }`,
       ]);
     });
   }
+
+  // The warning named the field that still has its value and all of its buttons
+  it("tell the name of the copy if a page is copied in their document", () => {
+    const told: string[] = [];
+    const pdf = withColors("red", told);
+
+    addPagesFrom(pdf, pdf, { pages: [0] });
+    expect(getFormValues(pdf)).toEqual({ color: "red", "color (2)": null });
+    expect(told).toEqual([
+      'The field "color (2)" no longer has a value, because the chosen button is on a page that was not copied',
+    ]);
+  });
 
   // Viewers look for the value of a button in the list by its number. The numbers had stayed, so that they sent another one
   it("have the numbers of their values", () => {

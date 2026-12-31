@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
-import { getAnnotations, removeAnnotation } from "../annotations/annotation";
+import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
 import { updateAnnotation } from "../annotations/update-annotation";
 import {
   addButton,
@@ -40,6 +40,7 @@ import { flattenPdf } from "./flatten";
 import { flattenLayers } from "./flatten-layers";
 import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
+import { extractPages } from "./merge";
 import type { PdfPage } from "./page";
 import { addPage, removePage } from "./pages";
 import { redact } from "./redact";
@@ -514,11 +515,88 @@ describe("what leads to a page that was removed", () => {
     all.pages.slice(0, 3).forEach(page => removePage(all, page));
     expect(loadPdf(savePdf(all)).catalog.dict("Names")?.keys()).toEqual(["JavaScript"]);
 
-    // They are still in the file then, whatever the document says
+    // The file still has them at its beginning. A new file of it had them too, because nobody knew the page anymore
     const behind = loadPdf(file, { onWarning: () => undefined });
 
     removePage(behind, behind.pages[1]);
-    expect(namesIn(loadPdf(savePdf(behind, { incremental: true })))[1]).toEqual(["Template"]);
+    expect(namesIn(loadPdf(savePdf(behind, { incremental: true })))).toEqual([left, []]);
+  });
+
+  // The first one removed the name, so that the link led to nowhere before for the second one
+  it("is told each time that the document is saved", () => {
+    const told: string[] = [];
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R/Names<</Dests<</Names[(two)[4 0 R/Fit]]>>>>>>",
+          2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 200 100]>>",
+          3: "<</Type/Page/Parent 2 0 R/Annots[5 0 R]>>",
+          4: "<</Type/Page/Parent 2 0 R>>",
+          5: "<</Type/Annot/Subtype/Link/Rect[0 0 9 9]/Dest(two)>>",
+        },
+      }),
+      { onWarning: ({ message }) => told.push(message) },
+    );
+    const message =
+      "1 link leads to pages that were removed, so nothing happens when somebody clicks on it";
+
+    removePage(pdf, pdf.pages[1]);
+    savePdf(pdf);
+    savePdf(pdf);
+    expect(told).toEqual([message, message]);
+
+    updateAnnotation(getAnnotations(pdf.pages[0])[0] as PdfLink, {
+      target: { page: pdf.pages[0] },
+    });
+    savePdf(pdf);
+    expect(told).toHaveLength(2);
+  });
+
+  // It said nothing at all, and the new document had bookmarks that did nothing
+  it("is told by `extractPages()` as well", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const [first, second] = [addPage(pdf), addPage(pdf)];
+
+    addLink(first, { area: AREA, target: { page: second } });
+    addBookmark(pdf, "One", { target: { page: first } });
+    addBookmark(pdf, "Two", { target: { page: second } });
+    removePage(pdf, second);
+    extractPages(pdf, [0]);
+    expect(told).toEqual([
+      "1 link and 1 bookmark lead to pages that were not copied, so nothing happens when somebody clicks on them",
+    ]);
+  });
+
+  // By a name, which goes when the document is saved, and by the number of the page, which some programs write
+  it("is told by `extractPages()` before and after the document is saved", () => {
+    const file = makePdf({
+      objects: {
+        1: "<</Type/Catalog/Pages 2 0 R/Names<</Dests<</Names[(two)[4 0 R/Fit]]>>>>/Outlines 6 0 R>>",
+        2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 200 100]>>",
+        3: "<</Type/Page/Parent 2 0 R/Annots[<</Type/Annot/Subtype/Link/Rect[0 0 9 9]/Dest(two)>>]>>",
+        4: "<</Type/Page/Parent 2 0 R>>",
+        6: "<</First 7 0 R/Last 7 0 R/Count 1>>",
+        7: "<</Title(Two)/Parent 6 0 R/A<</S/GoTo/D[1/Fit]>>>>",
+      },
+    });
+
+    for (const isSaved of [false, true]) {
+      const told: string[] = [];
+      const pdf = loadPdf(file, { onWarning: ({ message }) => told.push(message) });
+
+      removePage(pdf, pdf.pages[1]);
+
+      if (isSaved) {
+        savePdf(pdf);
+      }
+
+      extractPages(pdf, [0]);
+      expect(told.map(message => message.split(", so")[0])).toEqual([
+        ...(isSaved ? ["1 link and 1 bookmark lead to pages that were removed"] : []),
+        "1 link and 1 bookmark lead to pages that were not copied",
+      ]);
+    }
   });
 
   it("is told when the document is saved, because it can still change until then", () => {

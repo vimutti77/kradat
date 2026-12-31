@@ -1600,6 +1600,52 @@ describe("Drawing pages", () => {
     expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Rome");
   });
 
+  // The first drawing was used again, so the second one showed what had been cropped since then
+  it("shows what is left of a page if it was cropped since the last time", () => {
+    for (const isOther of [false, true]) {
+      const source = createPdf();
+      const page = addPage(source, { size: { width: 200, height: 100 } });
+      const pdf = isOther ? createPdf() : source;
+      const boxOf = (): number[] | undefined => {
+        const sheet = addPage(pdf);
+
+        drawPage(sheet, { page, x: 0, y: 0 });
+        sheet.context.settle();
+
+        const [name] = sheet.dict.dict("Resources")!.dict("XObject")!.keys();
+
+        return sheet.dict.dict("Resources")?.dict("XObject")?.stream(name)?.dict.numbers("BBox");
+      };
+
+      drawText(page, { text: "secret", x: 100, y: 0 });
+      expect(boxOf()).toEqual([0, 0, 200, 100]);
+      updatePage(page, { cropBox: { x: 0, y: 0, width: 50, height: 100 } });
+      expect(boxOf()).toEqual([0, 0, 50, 100]);
+      updatePage(page, { cropBox: null });
+      expect(boxOf()).toEqual([0, 0, 200, 100]);
+    }
+  });
+
+  // It only looked for them the first time
+  it("tells of links that were added since the last time", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const [page, sheet] = [addPage(pdf), addPage(pdf)];
+    const draw = () => drawPage(sheet, { page, x: 0, y: 0 });
+
+    draw();
+    expect(told).toEqual([]);
+    addLink(page, {
+      area: { x: 10, y: 10, width: 50, height: 20 },
+      target: { url: "https://example.com" },
+    });
+    draw();
+    draw();
+    expect(told).toEqual([
+      "drawPage() draws a page without its links, so nothing happens when somebody clicks on them. To add them again, use addLink()",
+    ]);
+  });
+
   it("shows a page as it is at that time", () => {
     const pdf = createPdf();
     const [first, second] = [addPage(pdf), addPage(pdf)];

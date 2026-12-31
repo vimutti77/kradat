@@ -482,12 +482,14 @@ export function onStateOf(widget: PdfDict): string | undefined {
  * @param chain The field that has fewer now, and those above it
  * @param before All places that it had
  * @param keptAs What a place is now, if it is still there
+ * @param why Why the field has no value anymore, for a warning
  */
 export function keepPlaces(
   { name, chain }: Pick<FieldNode, "name" | "chain">,
   before: readonly PdfDict[],
   keptAs: (widget: PdfDict) => PdfDict | undefined,
   context: DocumentContext,
+  why = "because the chosen button was removed",
 ): void {
   const type = valueIn(chain, "FT");
   const left = before.filter(keptAs);
@@ -522,7 +524,7 @@ export function keepPlaces(
   }
 
   if (isGone("V")) {
-    const message = `The field "${name}" no longer has a value, because the chosen button was removed`;
+    const message = `The field "${name}" no longer has a value, ${why}`;
 
     field.set("V", PdfName.of("Off"));
     context.warn(new PdfError("invalid-use", message), [message]);

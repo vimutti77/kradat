@@ -65,8 +65,10 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 **Drawing**
 
 - **Cells over several rows** no longer cover the repeated `foot` of a table that continues on the next page.
-- **`rest.rows` of a table:** if you pass `rest.rows` to the next page instead of `rest`, the table continues correctly. If a row was higher than
-  the page, a loop that waited for the end of the table never ended.
+- **`rest.rows` of a table:** if you pass `rest.rows` to the next page instead of `rest`, Kradat draws the rows as a new table with the
+  options that you pass. If a row was higher than the page, a loop that waited for the end of the table never ended.
+- **Pages that are drawn several times:** `drawPage()` now shows a page as it is at that moment. If you changed its `cropBox` between two
+  drawings, the second one still showed the old area. If the page got new links or form fields, there was no warning that they do not come along.
 - **Fonts with colored pictures:** some fonts for emoji have no outlines, only pictures. Kradat drew nothing for such a letter. Now the next font in
   the list is used, or the letter counts as [missing](docs/drawing.md#letters-that-are-missing). If the font has no outlines at all, the
   error of `loadFont()` says so.
@@ -88,20 +90,35 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 - **Clips, masks and gradients** that depend on the size of a group no longer count a `<symbol>` in this group that is not drawn there.
 - **`<use>` with `x` and `y`** moves its clip and its mask too.
 - **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
+- **SVG files inside of SVG files** (`<image>`): a file without a size is now as large as its place, and a file without a `viewBox` is
+  stretched. Before, both could be too small.
 
 **Signatures, tags and copied pages**
 
 - **Changes after `sign()`:** if you continue with the same document, such as to fill in the next field, the signature now stays valid. Before, a
   letter that the embedded font did not have yet changed this font in the signed part of the file. This was an error during development. In
   production, the signature was no longer valid.
+- **Tags after `movePage()`:** if you moved a page and then copied pages with `addPagesFrom()` or `extractPages()`, the copies had no
+  tags, or those of another page. Screen readers did not read them, or read them in the wrong order.
+- **Tags of new content on pages with drawings:** a drawing on the page, such as a group with an `opacity` or a page of another file, can have
+  its own numbers for tags. New content got the same numbers. In Firefox, a screen reader could read a part of the drawing as the new
+  heading.
+- **`redact()` with a label:** the text after the removed area no longer loses its tag. This happened if the area had an image, or was in a
+  group with an `opacity`.
 - **Documents that lose their last tagged content:** if you remove the last page with tags or redact its text, a document that you loaded
   still has its tags. Before, `pdf.tags` was `undefined` afterwards, and new content had no tags.
 - **New text on a page that lost all of its content** keeps its tag. It could lose the tag if you saved the document in between, and
   then removed another page or comment.
 - **Pages that are copied in their own document:** if you call `addPagesFrom(pdf, pdf)`, the copies use the images, fonts and layers of
-  the original pages. Before, the file had all of them twice.
+  the original pages. Before, the file had all of them twice. The attachments and the bookmarks to other pages no longer come along again.
 - **Pages that are copied one by one:** there is no longer a warning about links to a page that you copied before, and bookmarks
-  lead to this page too.
+  lead to this page too. Each layer comes along only once, unless you change it in between. Before, new text in the source was
+  enough for a second layer with the same name.
+- **Links to removed pages:** `extractPages()` and `addPagesFrom()` now have the same warning about them as `savePdf()`. If a link leads to
+  the name of a place, the warning now comes each time that you save the document, and not only the first time.
+- **Names of places on removed pages** are also removed if you save with `incremental: true`.
+- **Radio buttons on several pages:** if you copy a page without the chosen button, the warning names the field of the copy. It named the
+  original field, which still has its value.
 - **Bookmarks that do something else** than open a page, such as open another file or print, still do that after you copy the
   pages. The copies did nothing.
 - **Page labels of merged files:** some files say in several parts that their pages count from 1. After `mergePdfs()`, the
@@ -128,6 +145,8 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
   the XMP metadata.
 - **Another annotation as options**, such as `addNote(page, note, annotation)`, also passes on its `author`.
 - **Check boxes:** in some files, only the drawing of the checked state has the box. This box now stays if you change the field.
+- **Text fields with several lines:** if somebody opens the file again and changes a letter, the lines stay where they are. With an embedded
+  font, they moved up or down.
 - **Adding pages to two documents in turn:** the list of layers has each heading once. It had some headings twice.
 - **PDF/UA:** if you remove the title or the language of a document, it no longer follows PDF/UA. This is an error during development. In
   production, there is a warning, and the file does not say anymore that it follows the standard. Kradat did not notice it.

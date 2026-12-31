@@ -41,6 +41,12 @@ const IN_TRAILER = ["Root", "Info", "ID"];
 /** Values nested deeper than this contain themselves */
 const MAX_DEPTH = 1000;
 
+/**
+ * What is needed to read another object, such as the length of a stream, is a number, and needs little itself. With more
+ * than these, the file has a stream for the length of a stream, and so on: that is no length, whatever is in it
+ */
+const MAX_NEEDED = 10;
+
 interface OpenOptions {
   password?: string;
 }
@@ -159,7 +165,7 @@ export class ObjectStore implements RefTarget {
     }
 
     // An object that needs itself to be read, such as a stream whose length is inside of it
-    if (this.loading.has(num)) {
+    if (this.loading.has(num) || this.loading.size > MAX_NEEDED) {
       return null;
     }
 

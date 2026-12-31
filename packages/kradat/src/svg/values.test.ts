@@ -155,7 +155,28 @@ describe("Colors", () => {
 
     expect(colorOf("light-dark(rgb(255, 0, 51), #fff)")?.color).toEqual(color);
     expect(colorOf("light-dark(light-dark(rgb(255, 0, 51), red), blue)")?.color).toEqual(color);
-    expect(colorOf("light-dark()")).toBeUndefined();
+    expect(
+      colorOf(" light-dark( rgb(255, 0, 51) , light-dark(red, rgb(0, 0, 0)) ) ")?.color,
+    ).toEqual(color);
+
+    // They need two colors, as in all browsers. With one of them, it was that color
+    for (const text of [
+      ...["light-dark()", "light-dark(red)", "light-dark(red, )", "light-dark(, red)"],
+      ...["light-dark(red, blue, green)", "light-dark(light-dark(red, blue))"],
+      ...["light-dark(light-dark(red), blue)", "light-dark(red, blue) green"],
+    ]) {
+      expect([text, colorOf(text)]).toEqual([text, undefined]);
+    }
+  });
+
+  // Each of them was looked for in all of the rest, so that this took minutes
+  it("can be in each other without an end", () => {
+    const count = 30_000;
+
+    expect(colorOf("light-dark(".repeat(count))).toBeUndefined();
+    expect(colorOf(`${"light-dark(".repeat(count)}red${", blue)".repeat(count)}`)?.color).toEqual(
+      colorOf("red")!.color,
+    );
   });
 
   it("can be none", () => {

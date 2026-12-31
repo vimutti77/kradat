@@ -77,11 +77,14 @@ function readMetrics(descriptor: PdfDict | undefined, fallback: FileMetrics): Fi
   const box = descriptor.numbers("FontBBox");
   const bbox: FileMetrics["bbox"] =
     box?.length === 4 && box.some(Boolean) ? [box[0], box[1], box[2], box[3]] : fallback.bbox;
+  const ascent = value("Ascent", fallback.ascent);
+  const descent = -Math.abs(value("Descent", fallback.descent));
 
   return {
-    ascent: value("Ascent", fallback.ascent),
-    descent: -Math.abs(value("Descent", fallback.descent)),
-    lineGap: 0,
+    ascent,
+    descent,
+    // From one line to the next (Table 122). Many programs write less than the letters need, which cannot be that
+    lineGap: Math.max(0, value("Leading", 0) - ascent + descent),
     capHeight: value("CapHeight", fallback.capHeight),
     xHeight: value("XHeight", fallback.xHeight),
     bbox,

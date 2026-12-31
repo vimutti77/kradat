@@ -6,7 +6,7 @@ import { PdfError } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import { deref, PdfDict, PdfName, type PdfRef, PdfStream, type PdfValue } from "../syntax/values";
 import type { DocumentContext } from "./context";
-import { copyLayers } from "./layers";
+import { copierFor, copyLayers } from "./layers";
 import type { PdfPage } from "./page";
 import {
   ownResources,
@@ -59,18 +59,23 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   context.settle();
 
   const known = forms.get(target);
-  // In the same document, changes of fonts and images need no new copy of the page
-  const revision = target === context ? (page.content?.revision ?? 0) : context.revision;
+  // If something has changed in another document, there is a new one. In the same document, changes of fonts and images
+  // need no new copy of the page
+  const copier = target === context ? undefined : copierFor(context, target);
+  const revision = copier ? 0 : (page.content?.revision ?? 0);
+  const { cropBox } = page;
+  // Somebody can have added some since the last time
+  const told = warnOfFieldsOn(page, target, known?.told ?? new Set());
 
-  if (known?.revision === revision) {
+  // The box is no part of the content, so that it can change without it
+  if (
+    known?.copier === copier &&
+    known?.revision === revision &&
+    isSameBox(known.cropBox, cropBox)
+  ) {
     return known.ref;
   }
 
-  if (!known) {
-    warnOfFieldsOn(page, target);
-  }
-
-  const copier = target === context ? undefined : target.copierFrom(context);
   const copy = <T extends PdfValue>(value: T): T => (copier ? copier.copy(value) : value);
   const from = pageResources(entry);
 
@@ -84,7 +89,7 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   const dict = new PdfDict({
     Type: PdfName.of("XObject"),
     Subtype: PdfName.of("Form"),
-    BBox: boxToArray(page.cropBox),
+    BBox: boxToArray(cropBox),
     // The page can get this object among its own resources
     Resources: target.tags ? withoutMarksInside(resources, from, target.objects) : resources,
     Group: copy(entry.dict.get("Group") ?? null),
@@ -98,13 +103,20 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
     copyLayers(context, target, copier);
   }
 
-  forms.set(target, { ref, revision });
+  forms.set(target, { ref, copier, revision, cropBox, told });
 
   return ref;
 }
 
-/** People see them on the page, or click on them, and so would miss them. */
-function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
+const isSameBox = (a: Box, b: Box): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/**
+ * People see them on the page, or click on them, and so would miss them.
+ *
+ * @param told What was told before of this page
+ */
+function warnOfFieldsOn(page: PdfPage, target: DocumentContext, told: Set<string>): Set<string> {
   const kinds = (page.dict.array("Annots") ?? []).flatMap(item => {
     const dict = deref(item);
 
@@ -128,8 +140,11 @@ function warnOfFieldsOn(page: PdfPage, target: DocumentContext): void {
   ];
 
   for (const message of messages) {
-    if (message !== false) {
+    if (message !== false && !told.has(message)) {
+      told.add(message);
       target.warn(new PdfError("invalid-use", message), [message]);
     }
   }
+
+  return told;
 }

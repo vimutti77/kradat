@@ -10,6 +10,8 @@ import { updateField } from "../forms/update-field";
 import { deref, type PdfDict, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
+import { addAttachment, getAttachments } from "./attachments";
+import { addBookmark, getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
@@ -93,6 +95,43 @@ describe("What documents have in common", () => {
     expect(loadPdf(file).pages.map(page => extractText(page).text)).toEqual([
       ...["Invoice 1", "Invoice 1", "Invoice 1"],
     ]);
+  });
+
+  // All files and bookmarks came along again. And if only some pages did, there was a warning that the files are missing
+  it("is only once if it belongs to the document, whose pages are copied in it", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const [first, second] = [addPage(pdf), addPage(pdf)];
+
+    addAttachment(pdf, { name: "data.xml", data: bytesOf("data") });
+    addBookmark(pdf, "One", { target: { page: first } });
+    addBookmark(pdf, "Two", { target: { page: second } });
+    addBookmark(pdf, "Web", { target: { url: "https://example.com/" } });
+
+    const bookmarks = () =>
+      getBookmarks(pdf).map(({ title, target }) => [title, pdf.pages.indexOf(target!.page!)]);
+    const before = [
+      ["One", 0],
+      ["Two", 1],
+      ["Web", -1],
+    ];
+
+    expect(addPagesFrom(pdf, pdf, { pages: [0] }).renamedAttachments).toEqual([]);
+    expect(bookmarks()).toEqual([...before, ["One", 2]]);
+    addPagesFrom(pdf, pdf, { pages: [1] });
+    expect(bookmarks()).toEqual([...before, ["One", 2], ["Two", 3]]);
+    expect(addPagesFrom(pdf, pdf).renamedAttachments).toEqual([]);
+    expect(bookmarks()).toEqual([
+      ...[...before, ["One", 2], ["Two", 3]],
+      ...[
+        ["One", 4],
+        ["Two", 5],
+        ["One", 6],
+        ["Two", 7],
+      ],
+    ]);
+    expect(getAttachments(pdf).map(({ name }) => name)).toEqual(["data.xml"]);
+    expect(told).toEqual([]);
   });
 
   it("is only once if pages are drawn like pictures", () => {

@@ -630,6 +630,26 @@ describe("Backgrounds", () => {
     expect(filled("background: red; opacity: 0; transform: rotate(45deg)")).toEqual(RED);
   });
 
+  // In the group, there was only the color of the background below, and not the paper: the shape had another color
+  it("do not blend with what is on them", () => {
+    const lines = filled(
+      "background: #9cf",
+      '<rect width="9" height="9" fill="#fc0" style="mix-blend-mode: multiply"/>',
+    );
+
+    expect(lines.indexOf(RED[1])).toBeGreaterThan(-1);
+    expect(lines.indexOf(RED[1])).toBeLessThan(lines.findIndex(line => line.includes("(")));
+  });
+
+  it("stay as they are if a later one has a mistake", () => {
+    for (const style of [
+      ...["background: red; background: foo", "background: red; background: red blue"],
+      ...["background: red; background-color: foo", "background-color: red; background: 1px foo"],
+    ]) {
+      expect([style, filled(style)]).toEqual([style, [...RED, AREA]]);
+    }
+  });
+
   it("are only for the file itself", () => {
     expect(
       drawn('<svg width="9" height="9" style="background: red"/><g style="background: red"/>'),
@@ -676,6 +696,32 @@ describe("Lines that keep their width", () => {
 
   it("have dashes in the same pixels", () => {
     expect(scaled(line(`${KEEP} stroke-dasharray="10 5"`))).toContain("[10 5] 0 d");
+    // All browsers take the length without the scale, which is 11 here
+    expect(scaled(line(`${KEEP} stroke-dasharray="10 5" pathLength="22"`))).toContain(
+      "[5 2.5] 0 d",
+    );
+  });
+
+  // All browsers take the place that a mask has in the file. In that of the shape, less of it could be seen
+  it("do not have the scale of a mask, a pattern or a marker around them", () => {
+    const widths = (inside: string): string[] => {
+      const lines = scaled(inside);
+      const at = lines.findIndex(text => text.endsWith(" l S"));
+
+      return [lines.slice(0, at).findLast(text => text.endsWith(" cm")) ?? "", lines[at]];
+    };
+    const mask = (group: string): string =>
+      `${group}<mask id="k" maskContentUnits="objectBoundingBox">${line().replaceAll("#000", "#fff")}</mask>
+        ${group && "</g>"}<rect width="5" height="5" mask="url(#k)"/>`;
+
+    expect(widths(mask(""))).toEqual(["0.1 0 0 0.1 0 0 cm", "0 50 m 100 50 l 100 60 l S"]);
+    expect(widths(mask('<g transform="scale(2)">'))).toEqual([
+      ...["0.05 0 0 0.05 0 0 cm", "0 100 m 200 100 l 200 120 l S"],
+    ]);
+    expect(
+      widths(`<pattern id="p" width="1" height="1" viewBox="0 0 50 50">${line()}</pattern>
+        <rect width="10" height="10" fill="url(#p)"/>`),
+    ).toEqual(["0.1 0 0 0.1 0 0 cm", "0 50 m 100 50 l 100 60 l S"]);
   });
 
   it("can have a gradient", () => {
@@ -736,6 +782,26 @@ describe("Pictures", () => {
 
     expect(image("", `data:image/svg+xml,${encodeURIComponent(file)}`)).toEqual(lines);
     expect(image("", `data:image/svg+xml;utf8;base64,${btoa(file)}`)).toEqual(lines);
+  });
+
+  // As in Chrome and in Firefox
+  it("can be SVG files with other sides than their place", () => {
+    const file = (attributes: string): string =>
+      `data:image/svg+xml,${encodeURIComponent(`<svg ${attributes}><rect width='5' height='5'/></svg>`)}`;
+    const placed = (attributes: string): string[] =>
+      image('width="40" height="10"', file(attributes));
+    const shape = ["0 0 0 rg", "[0 0 5 5] f"];
+
+    // The background was only where the rest of the file is
+    expect(
+      placed("width='20' height='20' viewBox='0 0 20 20' style='background: red'").slice(0, 4),
+    ).toEqual(["0.5 0 0 0.5 15 0 cm", "[-30 0 50 20] W", "1 0 0 rg", "[-30 0 50 20] f"]);
+    // Without a viewBox, it is stretched
+    expect(placed("width='20' height='20'")).toEqual([
+      ...["2 0 0 0.5 0 0 cm", "[0 0 20 20] W", "[0 0 20 20] W", ...shape],
+    ]);
+    // Without a size, it was as large as one on a page, and so much too small here
+    expect(placed("")).toEqual(["[0 0 40 10] W", "[0 0 40 10] W", ...shape]);
   });
 
   it("are left out if they are not in the file, or cannot be read", () => {

@@ -1,7 +1,14 @@
 /** Finds the objects of a file without its cross-reference tables, by looking at all of it. */
 
 import { ascii, find } from "./bytes";
-import { type FileObject, headerStart, isAtEnd, nextHeader, readObject } from "./objects";
+import {
+  type FileObject,
+  headerStart,
+  isAtEnd,
+  nextHeader,
+  readHeader,
+  readObject,
+} from "./objects";
 import { Reader } from "./reader";
 import { isName, PdfDict, type PdfRef, PdfStream, toDict } from "./values";
 import { MAX_OBJECT_NUMBER } from "./xref";
@@ -33,8 +40,8 @@ const TRAILER = ascii("trailer");
  *
  * They end where the next object starts. Otherwise, each text without an end would go on to the end of the file, and
  * somebody can put thousands of them into a small file to keep others busy. But a text can say "12 0 obj" as well. So an object that is cut off
- * there goes on up to the next one behind an `endobj`, if it has its own end before that. No part of the file is read twice
- * for this.
+ * there goes on up to the next one behind an `endobj`, if it has its own end before that, or if another object follows it
+ * at once. No part of the file is read twice for this.
  */
 class InnerReader {
   /** Up to where this was tried */
@@ -75,9 +82,21 @@ class InnerReader {
 
     this.tried = end;
 
-    return isWhole && (value instanceof PdfStream || isAtEnd(new Reader(bytes, end)))
+    return isWhole && (value instanceof PdfStream || this.isEnd(end))
       ? { object: longer, limit: next }
       : { object, limit };
+  }
+
+  private isEnd(pos: number): boolean {
+    const reader = new Reader(this.bytes, pos);
+
+    // Some files have no `endobj` at all
+    return (
+      isAtEnd(reader) ||
+      readHeader(this.bytes, reader.pos) !== undefined ||
+      reader.take("xref") ||
+      reader.take("trailer")
+    );
   }
 }
 
@@ -106,7 +125,7 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
       const trailer = toDict(reader.value());
 
       if (trailer) {
-        found.trailers.unshift(trailer);
+        found.trailers.push(trailer);
       }
 
       trailerEnd = isInside ? trailerEnd : reader.pos;
@@ -148,10 +167,10 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
         if (isName(value.dict.raw("Type"), "ObjStm")) {
           found.objectStreams.push(num);
         } else if (isName(value.dict.raw("Type"), "XRef")) {
-          found.trailers.unshift(value.dict);
+          found.trailers.push(value.dict);
         }
       } else if (value instanceof PdfDict && isName(value.raw("Type"), "Catalog")) {
-        found.catalogs.unshift(ref(num));
+        found.catalogs.push(ref(num));
       }
     }
 
@@ -159,6 +178,9 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
   }
 
   addTrailers(end, bytes.length);
+  // All at once: Node.js moves the whole list for each one that is put in front of it
+  found.trailers.reverse();
+  found.catalogs.reverse();
 
   return found;
 }

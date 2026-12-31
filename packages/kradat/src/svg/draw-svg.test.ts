@@ -216,6 +216,11 @@ describe("Parts that cannot be drawn", () => {
     // The usual way to write a file for programs that know them and for others
     expect(colored(`fill: red; fill: ${mixed}`)).toEqual([]);
     expect(toldAbout(`<g fill="red" style="fill: ${mixed}">${RECT}</g>`)).toEqual([]);
+    // They were black without a word
+    expect(colored("fill: rgb(from red r g b / 50%)")).toEqual([
+      'fill "rgb(from red r g b / 50%)"',
+    ]);
+    expect(colored("fill: rgb(calc(9 * 9), 0, 0)")).toHaveLength(1);
     // These can be read
     expect(colored("fill: oklch(60% 0.2 30); stroke: light-dark(red, blue)")).toEqual([]);
   });

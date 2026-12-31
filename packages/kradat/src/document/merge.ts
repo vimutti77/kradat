@@ -13,6 +13,7 @@ import {
 import { createPdf, type CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 import { namesForCopies } from "./free-names";
+import { copierFor } from "./layers";
 import { loadPdf } from "./load";
 import { updatePdf } from "./update-pdf";
 
@@ -166,7 +167,7 @@ export function extractPages(
     continuePageLabels: !keepPageLabels,
   });
 
-  const copier = extract.context.copierFrom(pdf.context, keepPieceInfo);
+  const copier = copierFor(pdf.context, extract.context, keepPieceInfo);
 
   if (keepViewerPreferences) {
     copyPreferences(pdf, extract, pages, copier);

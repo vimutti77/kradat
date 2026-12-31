@@ -160,13 +160,16 @@ const part = k.extractPages(pdf, [0]);
 ```
 
 You can list a page twice, as in `[0, 1, 0]`. To duplicate a page in its own document, use
-`addPagesFrom(pdf, pdf, { pages: [0] })`. The copy shares its images, fonts and layers with the original page. The index of a page that does not exist is always an error, also in
-production.
+`addPagesFrom(pdf, pdf, { pages: [0] })`. The copy shares its images, fonts and layers with the original page. Bookmarks to this
+page are copied too, but attachments and all other bookmarks are not, because the document already has them.
+
+The index of a page that does not exist is always an error, also in production.
 
 This is what happens to everything that belongs to the pages:
 
 - **Links, comments, form fields and layers** come along. A link to a page that you left out does nothing, and there is a
-  warning.
+  warning. If you copy pages one by one, each layer comes along only once. If you change a layer in between, such as hide it,
+  the next pages get a layer of their own with the same name.
 - **Bookmarks** come along if they lead to one of the pages, together with the bookmarks above them. If you take all
   pages, all bookmarks come along. To leave them out, set `keepBookmarks: false` in `addPagesFrom()`.
 - **[Tags](accessibility.md#merge-and-split)** for screen readers come along too. To leave them out, set

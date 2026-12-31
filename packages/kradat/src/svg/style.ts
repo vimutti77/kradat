@@ -59,8 +59,12 @@ const PLACES: Record<string, string> = {
   use: "x y width height",
 };
 
-/** Colors that browsers know. Kradat cannot read all of them, such as mixed ones (https://www.w3.org/TR/css-color-5/) */
-const COLOR_FUNCTION = /^(?:hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
+/**
+ * Colors that browsers know. Kradat cannot read all of them, such as mixed ones, and those that are made from another
+ * one (https://www.w3.org/TR/css-color-5/)
+ */
+const COLOR_FUNCTION =
+  /^(?:(?:hwb|lab|lch|oklab|oklch|color|color-mix)\(|(?:rgb|hsl)a?\((?:\s*from\s|.*calc\())/is;
 /** Lengths that need a formula, or the size of the window */
 const UNKNOWN_LENGTH = /^(?:(?:calc|clamp|max|min)\(|[-+.\de]+(?:vw|vh|vmin|vmax)$)/i;
 const LENGTHS = /^(?:stroke-(?:width|dash)|font-size|(?:letter|word)-spacing|baseline-shift)/;
@@ -285,7 +289,7 @@ export const isUnknownColor = (text: string): boolean => COLOR_FUNCTION.test(lig
 /** Whether we know what a value means. Those with mistakes are as if they were not there. */
 function isUsable(name: string, value: string): boolean {
   return (
-    !/^(?:fill|stroke|color|stop-color)$/.test(name) ||
+    !/^(?:background-color|fill|stroke|color|stop-color)$/.test(name) ||
     /^(?:none|inherit|initial|unset|currentcolor|context-fill|context-stroke)$|^url\(|var\(/i.test(
       lightOf(value),
     ) ||
@@ -296,14 +300,44 @@ function isUsable(name: string, value: string): boolean {
 const FONT_SIZE =
   /^(?:[\d.]+(?:%|[a-z]+)|(?:xx?-)?(?:small|large)|medium|smaller|larger)(?:\/.*)?$/i;
 
-/** Divide the properties that stand for several others. */
-function expand(name: string, value: string): Array<[string, string]> {
-  if (name === "background") {
-    // It can also be a variable with everything in it, so whoever draws it looks for the color
+/**
+ * The color and the picture of a background. Nothing if there is a word in it that has no meaning, or a second color:
+ * browsers ignore it then. It can also be a variable with everything in it, so whoever draws it looks for both again.
+ */
+function backgroundOf(value: string): Array<[string, string]> {
+  if (/var\(/i.test(value)) {
     return [
       ["background-color", value],
       ["background-image", "none"],
     ];
+  }
+
+  const words = splitAt(value.replace(/\s/g, " "), " ").flatMap(word => splitAt(word, ","));
+  const others = words.filter(word => !BACKGROUND_WORD.test(word));
+  const image = words.find(word => PICTURE.test(word));
+
+  return others.length > 1 || others.some(word => !isColor(word))
+    ? []
+    : [
+        ["background-color", others[0] ?? "transparent"],
+        ["background-image", image ?? "none"],
+      ];
+}
+
+/** A picture that is made from a file or from colors */
+export const PICTURE = /^(?:url|image|image-set|[-a-z]+-gradient)\(/i;
+
+export const isColor = (text: string): boolean =>
+  /^currentcolor$/i.test(text) || colorOf(text) !== undefined || isUnknownColor(text);
+
+/** What a background can have besides its color (https://www.w3.org/TR/css-backgrounds-3/#background) */
+const BACKGROUND_WORD =
+  /^(?:none|inherit|initial|revert|unset|left|right|top|bottom|center|auto|cover|contain|(?:no-)?repeat|repeat-[xy]|space|round|scroll|fixed|local|text|(?:border|content|padding)-box|[-+.\d/].*|(?:calc|url|image|image-set|[-a-z]+-gradient)\(.*)$/is;
+
+/** Divide the properties that stand for several others. */
+function expand(name: string, value: string): Array<[string, string]> {
+  if (name === "background") {
+    return backgroundOf(value);
   }
 
   if (name === "marker") {

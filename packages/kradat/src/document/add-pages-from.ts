@@ -18,13 +18,24 @@ import {
   type PdfValue,
 } from "../syntax/values";
 import { filesOf, getAttachments } from "./attachments";
-import { bookmarksTo, getBookmarks, insertBookmark, type PdfBookmark } from "./bookmarks";
+import {
+  bookmarksTo,
+  eachBookmark,
+  getBookmarks,
+  insertBookmark,
+  type PdfBookmark,
+} from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
 import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-names";
-import { copyLayers, keepLayers } from "./layers";
-import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
+import { copierFor, copyLayers, keepLayers } from "./layers";
+import {
+  countLostTargets,
+  leadsToRemoved,
+  type LostTargets,
+  warnOfLostTargets,
+} from "./lost-targets";
 import { PdfPage } from "./page";
 import { pageResources } from "./page-content";
 import { checkIndex } from "./page-list";
@@ -134,11 +145,13 @@ export function copyPages(
   }
 
   // From before, because a document can also get its own pages once more
+  target.context.tags?.settle();
+
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
   const { uncalculated, targets, hasFiles, ...added } = copyAll(
     source,
     target,
-    context.copierFrom(source.context, options.keepPieceInfo),
+    copierFor(source.context, context, options.keepPieceInfo),
     {
       ...options,
       ...{ places, at, names },
@@ -149,6 +162,7 @@ export function copyPages(
   lost.uncalculated.push(...uncalculated);
   lost.targets.links += targets.links;
   lost.targets.buttons += targets.buttons;
+  lost.targets.bookmarks += targets.bookmarks;
   lost.hasFiles ||= hasFiles;
   lost.isSigned ||= source.isSigned;
 
@@ -282,6 +296,7 @@ function copyAll(
   const { context, list } = target;
   const form = formOf(context);
   const originals = source.list.pages;
+  const isSame = source === target;
   // Also if somebody has listed all of them
   const isComplete = new Set(numbers).size === originals.length;
   const copies = numbers.map(number => {
@@ -290,7 +305,7 @@ function copyAll(
     return { page: originals[number], dict, ref: copier.to.add(dict) };
   });
 
-  if (source === target) {
+  if (isSame) {
     // Everything else is there already
     originals.forEach(({ ref }) => copier.assign(ref, ref));
     keepLayers(context, copier);
@@ -363,26 +378,45 @@ function copyAll(
   form.objects.moved();
   copyLayers(source.context, target.context, copier);
 
+  // Those that were removed do not come along either. In the same document, saving it tells of them
+  const isWhole = isComplete && (isSame || source.removedPages.size === 0);
+  const isLost = (dict: PdfDict): boolean => {
+    const page = pageLedTo(dict, source.catalog, source.list);
+
+    return page
+      ? !copyOf(page) && urlOf(dict) === undefined
+      : !isSame && leadsToRemoved(dict, source);
+  };
+
   if (options.keepBookmarks ?? true) {
-    const kept = isComplete ? undefined : bookmarksTo(source, copiedPages);
+    const kept = isComplete && !isSame ? undefined : bookmarksTo(source, copiedPages);
 
     // Most pages of a book have none, or only one
     if (kept?.size !== 0) {
-      copyBookmarks(getBookmarks(source), target, { source, copier, copyOf, kept });
+      copyBookmarks(getBookmarks(source), target, {
+        ...{ source, copier, kept },
+        // Here, all others are there already. One that leads to them would come along again with the next copy
+        copyOf: isSame ? page => copiedPages.get(page) : copyOf,
+      });
     }
   }
 
-  // Files belong to the document, not to its pages
-  const renamedAttachments = isComplete ? copyAttachments(source, target, copier, names.files) : [];
+  const lost = countLostTargets(isWhole ? [] : copiedPages.keys(), isLost);
+
+  if (options.keepBookmarks !== false && isComplete && !isWhole) {
+    eachBookmark(source.catalog, bookmark => {
+      lost.bookmarks += isLost(bookmark) ? 1 : 0;
+    });
+  }
+
+  // Files belong to the document, not to its pages, so it has its own already
+  const renamedAttachments =
+    isComplete && !isSame ? copyAttachments(source, target, copier, names.files) : [];
 
   return {
     ...{ pages, renamedAttachments, renamedFields, uncalculated },
-    targets: countLostTargets(isComplete ? [] : copiedPages.keys(), dict => {
-      const page = pageLedTo(dict, source.catalog, source.list);
-
-      return page !== undefined && !copyOf(page) && urlOf(dict) === undefined;
-    }),
-    hasFiles: !isComplete && getAttachments(source).length > 0,
+    targets: lost,
+    hasFiles: !isComplete && !isSame && getAttachments(source).length > 0,
   };
 }
 

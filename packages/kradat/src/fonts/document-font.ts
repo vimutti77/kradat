@@ -113,6 +113,7 @@ function isInFile(font: PdfValue): boolean {
 /** What a font looks like, for viewers that have to show another one (9.8) */
 function describe(fontName: string, metrics: FileMetrics, flags: number): PdfDict {
   const round = (value: number) => Math.round(value);
+  const [ascent, descent, lineGap] = [metrics.ascent, metrics.descent, metrics.lineGap].map(round);
 
   return new PdfDict({
     Type: name("FontDescriptor"),
@@ -120,8 +121,10 @@ function describe(fontName: string, metrics: FileMetrics, flags: number): PdfDic
     Flags: flags | (metrics.fixedPitch ? 1 : 0) | (metrics.italicAngle ? 64 : 0),
     FontBBox: metrics.bbox.map(round),
     ItalicAngle: metrics.italicAngle,
-    Ascent: round(metrics.ascent),
-    Descent: round(metrics.descent),
+    Ascent: ascent,
+    Descent: descent,
+    // From one line to the next. Without it, a form field would have other lines after somebody opens the file again
+    Leading: lineGap > 0 ? ascent - descent + lineGap : undefined,
     CapHeight: round(metrics.capHeight),
     XHeight: round(metrics.xHeight),
     StemV: metrics.stemV,
@@ -355,7 +358,7 @@ class EmbeddedFont implements DocumentFont {
   readonly codeSize = 2;
   readonly isMissing = false;
 
-  /** With glyphs that came after a signature, it is in the document several times */
+  /** After a signature, it is in the document once more, for the text that comes then */
   private readonly parts: EmbeddedFontPart[];
 
   constructor(
@@ -366,19 +369,35 @@ class EmbeddedFont implements DocumentFont {
   }
 
   get ref(): PdfRef {
-    return this.parts[0].ref;
+    return this.usual.ref;
   }
 
   encode(glyph: number, text: string): GlyphCode {
-    for (let i = 0; ; i++) {
-      // The first one can have all glyphs already, and then only what is missing there is in the next ones
-      const part = (this.parts[i] ??= new EmbeddedFontPart(this.objects, this.font, true));
-      const code = part.codeOf(glyph, text);
+    const { usual } = this;
+    const known = usual.codeOf(glyph, text);
+    const part = known === undefined ? this.open : usual;
 
-      if (code !== undefined) {
-        return { ref: part.ref, code };
-      }
+    return { ref: part.ref, code: known ?? part.codeOf(glyph, text) ?? 0 };
+  }
+
+  /** The one for whole texts, because forms and text boxes only name a single font. */
+  private get usual(): EmbeddedFontPart {
+    return this.font.subset ? this.open : this.parts[0];
+  }
+
+  /** The one that can get glyphs */
+  private get open(): EmbeddedFontPart {
+    const last = this.parts[this.parts.length - 1];
+
+    if (!last.isSealed) {
+      return last;
     }
+
+    const next = new EmbeddedFontPart(this.objects, this.font, true);
+
+    this.parts.push(next);
+
+    return next;
   }
 
   write(): void {

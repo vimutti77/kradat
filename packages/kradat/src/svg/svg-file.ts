@@ -78,17 +78,8 @@ export class Svg {
 
   /** @internal In pixels. Without a height, it follows from the width, and the other way round. */
   get size(): { width: number; height: number } {
-    const { attributes } = this.root;
     const box = viewBoxOf(this.root);
-    const style = this.styles.of(this.root);
-    const [width, height] = (["width", "height"] as const).map(side => {
-      const text = style.get(side) ?? attributes.get(side);
-      const length = text?.includes("%")
-        ? undefined
-        : lengthOf(text, style.context({ width: 0, height: 0 }));
-
-      return length !== undefined && length > 0 ? length : undefined;
-    });
+    const [width, height] = this.lengths();
 
     return box
       ? {
@@ -96,6 +87,26 @@ export class Svg {
           height: height ?? (width === undefined ? box.height : (width * box.height) / box.width),
         }
       : { width: width ?? DEFAULT_SIZE.width, height: height ?? DEFAULT_SIZE.height };
+  }
+
+  /** @internal Whether the file says how large it is. Otherwise, `size` is what browsers take for a page. */
+  get hasSize(): boolean {
+    return !!viewBoxOf(this.root) || this.lengths().some(length => length !== undefined);
+  }
+
+  /** The width and the height of the first element. Undefined if they depend on something else */
+  private lengths(): Array<number | undefined> {
+    const { attributes } = this.root;
+    const style = this.styles.of(this.root);
+
+    return (["width", "height"] as const).map(side => {
+      const text = style.get(side) ?? attributes.get(side);
+      const length = text?.includes("%")
+        ? undefined
+        : lengthOf(text, style.context({ width: 0, height: 0 }));
+
+      return length !== undefined && length > 0 ? length : undefined;
+    });
   }
 }
 

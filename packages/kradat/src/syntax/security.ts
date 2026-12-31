@@ -319,7 +319,8 @@ function newPassword(password: unknown, algorithm: EncryptionAlgorithm, name: st
     );
   }
 
-  // The standard has no bytes for the others, so viewers such as PDF.js could not open the document (7.6.3.3)
+  // The standard has no bytes for the others (7.6.3.3), so other programs could not open the document. PDF.js does not
+  // know some that it does have either, such as "€"
   if (algorithm !== "aes-256" && !encodePdfDoc(text.normalize("NFC"))) {
     const letter = Array.from(text.normalize("NFC")).find(char => !encodePdfDoc(char));
 

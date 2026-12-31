@@ -636,6 +636,7 @@ export interface TagContext {
   /** Whether what is drawn gets a tag also if nobody says which */
   readonly autoTag: boolean;
   changed(item: Pending): void;
+  settle(): void;
   report(error: PdfError, about: readonly string[], outcome?: string): void;
 }
 
@@ -692,6 +693,12 @@ export class TagTree implements Pending {
     }
 
     return this.lazyRoot;
+  }
+
+  /** Change what is in an element. The document has to hear of it, because it remembers where everything is. */
+  setKids(element: PdfDict, kids: PdfArray): void {
+    element.set("K", kids);
+    this.context.changed(this);
   }
 
   /** The language of all that is in it. Undefined if only the document itself says one, or nothing. */
@@ -1092,6 +1099,14 @@ export class TagTree implements Pending {
       if (name !== undefined) {
         dict.set("ID", PdfString.ofText(this.addName(name, ref)));
       }
+    }
+  }
+
+  /** Let elements go that lost all that they had, before somebody asks what is on a page. */
+  settle(): void {
+    // Not otherwise: all numbers are written each time, and apps copy or move hundreds of pages one by one
+    if (this.isOutdated) {
+      this.context.settle();
     }
   }
 

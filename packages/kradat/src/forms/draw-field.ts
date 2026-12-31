@@ -248,7 +248,7 @@ export function isOnlyInFile(field: PdfField, text: string): boolean {
     !widgets.some(isWithoutLook) &&
     (field.entry("RV") !== undefined ||
       widgets.some(widget => {
-        const own = field.fonts ?? listOf(namedFont(field, widget));
+        const own = field.fonts ?? listOf(namedFont(field, widget, text));
 
         return !canWrite(chooseFonts(text, own, field.form.fonts), text);
       }))
@@ -257,11 +257,11 @@ export function isOnlyInFile(field: PdfField, text: string): boolean {
 
 const listOf = (font: Font | undefined): readonly Font[] => (font ? [font] : []);
 
-/** The font that the file names for one of the places */
-function namedFont(field: PdfField, widget: PdfDict): Font | undefined {
+/** The font that the file has for a text in one of the places */
+function namedFont(field: PdfField, widget: PdfDict, text: string): Font | undefined {
   const { objects } = field.form;
 
-  return fontIn(objects, objects.textStyleOf(chainAt(field, widget)).font, widget);
+  return fontIn(objects, objects.textStyleOf(chainAt(field, widget)).font, widget, text);
 }
 
 /** How to write a text in one of the places. Tells if that is another font than before, which nobody asked for. */
@@ -277,7 +277,7 @@ function lookFor(
   const { size, color } = objects.textStyleOf(chain);
   const align = valueIn(chain, "Q") ?? objects.dict?.number("Q");
   const given = look.fonts ?? field.fonts;
-  const named = given ? undefined : namedFont(field, widget);
+  const named = given ? undefined : namedFont(field, widget, text);
   const fonts = chooseFonts(text, given ?? listOf(named), form.fonts);
 
   // Files often have only the letters of a font that they use. Others of it would stand out in the middle of a word

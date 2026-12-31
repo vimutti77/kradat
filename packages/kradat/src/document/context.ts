@@ -3,7 +3,7 @@ import type { Form } from "../forms/form";
 import { chainOf, nameOf } from "../forms/form-objects";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
-import { PdfDict, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { AttachedFiles } from "./attachments";
 import type { forgetObjects } from "./forget-objects";
@@ -138,17 +138,25 @@ export class DocumentContext extends DrawingContext {
   }
 
   /**
-   * What copies objects of another document to this one.
+   * What copies objects of another document to this one. For pages, use `copierFor()`, which knows their layers.
    *
-   * @param keepPieceInfo See the option of `addPagesFrom()`
+   * @param options.keepPieceInfo See the option of `addPagesFrom()`
+   * @param options.isNew Whether something else than the content has changed since the last time
    */
-  copierFrom(source: DocumentContext, keepPieceInfo = false): ObjectCopier {
+  copierFrom(
+    source: DocumentContext,
+    { keepPieceInfo = false, isNew = false }: { keepPieceInfo?: boolean; isNew?: boolean } = {},
+  ): ObjectCopier {
     source.finish();
 
     const known = this.copiers.get(source);
 
     // What was copied before can have changed, such as a font that has more letters now
-    if (known?.revision === source.revision && known.copier.keepPieceInfo === keepPieceInfo) {
+    if (
+      !isNew &&
+      known?.revision === source.revision &&
+      known.copier.keepPieceInfo === keepPieceInfo
+    ) {
       return known.copier;
     }
 
@@ -160,6 +168,16 @@ export class DocumentContext extends DrawingContext {
     );
 
     copier.keepPieceInfo = keepPieceInfo;
+
+    // Links to pages that came along before still lead to them
+    for (const { ref } of known ? source.list.pages : []) {
+      const copy = known!.copier.copyOf(ref);
+
+      if (copy instanceof PdfRef && copy.value) {
+        copier.assign(ref, copy);
+      }
+    }
+
     this.copiers.set(source, { copier, revision: source.revision });
 
     return copier;

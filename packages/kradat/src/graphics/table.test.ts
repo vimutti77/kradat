@@ -1316,6 +1316,27 @@ describe("a table over several pages", () => {
     expect(pagesOf(({ rows }) => rows)).toEqual(heights);
   });
 
+  // With them, the options of the first table were used again, whatever the next one said
+  it("lays out the rows of the rest by the options of the next table", () => {
+    const rows = Array.from({ length: 30 }, (_, i) => [`Item ${i}`, String(i)]);
+    const pdf = createPdf();
+    const { rest } = drawTable(
+      addPage(pdf, { size: SIZE }),
+      { rows, ...AT },
+      { ...PLAIN, height: 100 },
+    );
+    const options = { ...PLAIN, columns: [{ width: 60 }, { width: 30 }], head: [["Next", "page"]] };
+    const next = () => addPage(pdf, { size: SIZE });
+
+    for (const target of [next(), addPage(createPdf(), { size: SIZE })]) {
+      const table = drawTable(target, { rows: rest!.rows, ...AT }, options);
+
+      expect(widthsOf(table)).toEqual([60, 30]);
+      expect(linesOf(target)[0]).toBe("Next page");
+      expect(linesOf(target)[1]).toBe(rest!.rows[0].map(String).join(" "));
+    }
+  });
+
   it("goes on with the text of a cell that takes several rows", () => {
     const rows = [
       [{ text: count(24).join("\n"), rowSpan: 15 }, "r0"],

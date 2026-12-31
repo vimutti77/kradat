@@ -116,6 +116,10 @@ describe("Style sheets", () => {
     for (const media of [
       ...["print", "all", "only print", "PRINT", "screen, print", "not screen"],
       ...["(prefers-color-scheme: light)", "not (prefers-color-scheme:dark)"],
+      // Those were not known, or did not count
+      ...["(prefers-reduced-motion: no-preference)", "print and (not (prefers-contrast: more))"],
+      ...["(prefers-color-scheme: dark) or (prefers-color-scheme: light)", "not speech"],
+      ...["((prefers-color-scheme: light) and (not (prefers-reduced-motion)))", "print, tv"],
     ]) {
       expect([media, isUsed(media)]).toEqual([media, true]);
     }
@@ -124,9 +128,18 @@ describe("Style sheets", () => {
       ...["screen", "only screen", "not print", "not all", "screen and (min-width: 9px)"],
       ...["(prefers-color-scheme: dark)", "print and (prefers-color-scheme: dark)", "tv"],
       ...["(prefers-reduced-motion: reduce)", "print and (min-width: 9px)"],
+      ...["print or screen", "print and", "not", "((prefers-color-scheme: light)", "print print"],
+      ...["(prefers-color-scheme: light) and print or print", "(prefers-contrast: more)"],
     ]) {
       expect([media, isUsed(media)]).toEqual([media, false]);
     }
+  });
+
+  // The words between them were looked for from each space on
+  it("can have many spaces in their conditions", () => {
+    const media = `print${" ".repeat(300_000)}x`;
+
+    expect(valueOf(`@media ${media} { path { fill: a } } path { fill: b }`)).toBe("b");
   });
 
   it("are read without what is damaged", () => {

@@ -243,6 +243,53 @@ describe("damaged files", () => {
     expect(store.get(12)).toBeNull();
   });
 
+  // Each was read to find the end of the one before it, until the stack was full
+  it("can have streams that give another stream as their length, again and again", () => {
+    const pages = Array.from({ length: 4000 }, (_, i) => 10 + i);
+    const file = makePdfText({
+      objects: {
+        ...ONE_PAGE,
+        ...Object.fromEntries(
+          pages.map(num => [num, `<</Length ${num + 1} 0 R>>\nstream\ntext ${num}\nendstream`]),
+        ),
+      },
+    });
+
+    // All of them behind the first one are read for it
+    for (const order of [pages, pages.toReversed()]) {
+      const store = open(file);
+      const read = new Map(order.map(num => [num, streamText(store.get(num))]));
+
+      expect(pages.map(num => read.get(num))).toEqual(pages.map(num => `text ${num}`));
+    }
+  });
+
+  // A text that is not closed made all others end at the next number that looks like an object
+  it("can have no endobj at all", () => {
+    const store = open(
+      `%PDF-1.7\n1 0 obj\n${ONE_PAGE[1]}\n2 0 obj\n${ONE_PAGE[2]}\n3 0 obj\n${ONE_PAGE[3]}\n` +
+        "4 0 obj\n<</Title(smile :( now)>>\n5 0 obj\n<</Title(It says 3 0 obj here)>>\n6 0 obj\n(six)\n" +
+        "trailer\n<</Root 1 0 R>>",
+    );
+
+    expect(hasPage(store)).toBe(true);
+    expect((store.get(5) as PdfDict).text("Title")).toBe("It says 3 0 obj here");
+    expect(String(store.get(6))).toBe("six");
+  });
+
+  // Each of them moved all others, so a file with 300,000 trailers took minutes on Node.js
+  it("can have many trailers", () => {
+    const count = countCalls(Array.prototype, "unshift", () => {
+      const opened = open(
+        `${text.slice(0, text.indexOf("xref\n0 1"))}${"trailer\n<</Info 4 0 R>>\n".repeat(1000)}`,
+      );
+
+      expect(hasPage(opened)).toBe(true);
+    });
+
+    expect(count).toBeLessThan(100);
+  });
+
   it("do not take objects from inside of a stream", () => {
     const inner = "4 0 obj (inner) endobj";
     const store = open(

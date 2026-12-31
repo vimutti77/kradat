@@ -52,7 +52,7 @@ export function placeTags(
     kids = kidsOf(element);
   }
 
-  parent.set("K", [...kids.slice(0, index), ...added, ...kids.slice(index)]);
+  tree.setKids(parent, [...kids.slice(0, index), ...added, ...kids.slice(index)]);
 
   for (const element of added.map(toDict)) {
     if (element?.has("S")) {
@@ -114,7 +114,7 @@ export function moveTags(tree: TagTree, pages: Pages, to: number): void {
     });
 
     if (left.length < kids.length) {
-      from.set("K", left);
+      tree.setKids(from, left);
     }
   };
 

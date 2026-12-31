@@ -25,7 +25,7 @@ const MAX_SPACE = 1000;
 type Header = Pick<FileObject, "num" | "gen" | "end">;
 
 /** What is in front of the object at this position, such as `12 0 obj`, and where that ends. */
-function readHeader(bytes: Uint8Array, pos: number): Header | undefined {
+export function readHeader(bytes: Uint8Array, pos: number): Header | undefined {
   const reader = new Reader(bytes.subarray(0, pos + MAX_SPACE), pos);
 
   if (isDigit(bytes[pos]) && isDigit(bytes[pos - 1])) {

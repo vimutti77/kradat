@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { addTextBoxAnnotation } from "../annotations/add-comments";
+import { getAnnotations } from "../annotations/annotation";
+import { updateAnnotation } from "../annotations/update-annotation";
 import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
 import { loadPdf } from "../document/load";
 import type { PdfPage } from "../document/page";
 import { protectPdf } from "../document/protect";
@@ -13,7 +17,8 @@ import { loadFont } from "../fonts/font";
 import { addSignatureField, addTextField } from "../forms/add-field";
 import { fillForm } from "../forms/fill-form";
 import { flattenForm } from "../forms/flatten-form";
-import { getSignatureField } from "../forms/get-fields";
+import { getSignatureField, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { plainBytes } from "../syntax/bytes";
 import type { PdfError } from "../syntax/errors";
 import { extractText } from "../text/extract-text";
@@ -190,6 +195,62 @@ describe("sign", () => {
 
     expect((await checkSignatures(file)).map(({ isIntact }) => isIntact)).toEqual([true, true]);
     expect(extractText(flattened(file)).text).toBe("A\nBC");
+  });
+
+  // The document continued with another font, because the first one is signed. Whoever opened the file later looked for
+  // the letters in only one of the two, so names lost letters
+  it("finds all letters of a font that got new ones after a signature", async () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const signer = await signerFrom("rsa");
+    const font = loadFont(
+      makeTrueType([
+        { width: 500 },
+        { chars: "A", width: 600, box: [50, 0, 550, 500] },
+        { chars: "B", width: 600, box: [50, 0, 450, 500] },
+        { chars: "C", width: 600, box: [50, 0, 350, 500] },
+      ]),
+    );
+    const at = { page, x: 10, width: 80, height: 20 };
+
+    for (const [i, name] of ["seller", "buyer"].entries()) {
+      addTextField(pdf, { name, y: 10 + i * 30, ...at }, { font });
+    }
+
+    const box = addTextBoxAnnotation(page, { text: "A", x: 100, y: 10 }, { font, width: 90 });
+
+    fillForm(pdf, { seller: "A" });
+    await sign(pdf, signer, { allowedChanges: "comments" });
+    fillForm(pdf, { buyer: "BC" });
+    updateAnnotation(box, { contents: "CB" });
+
+    const file = await sign(pdf, signer);
+
+    for (const values of [{ buyer: "BC" }, { buyer: "B" }, { seller: "" }]) {
+      const warnings: string[] = [];
+      const again = loadPdf(file, { onWarning: ({ message }) => warnings.push(message) });
+
+      fillForm(again, values);
+      updateField(getTextField(again, "buyer"), { align: "right" });
+      updateAnnotation(
+        getAnnotations(again.pages[0]).find(({ type }) => type === "FreeText")!,
+        {
+          contents: "BC",
+        },
+      );
+
+      const { seller, buyer } = { seller: "A", buyer: "BC", ...values };
+      const whole = loadPdf(savePdf(again, { incremental: false }));
+
+      flattenPdf(whole);
+
+      const { text } = extractText(whole.pages[0]);
+
+      expect(text.split(/\s+/).toSorted()).toEqual(
+        [seller, buyer, "BC"].filter(Boolean).toSorted(),
+      );
+      expect(warnings.filter(message => !message.includes("signature"))).toEqual([]);
+    }
   });
 
   it("signs protected documents", async () => {
