@@ -1460,13 +1460,14 @@ describe("Tags of pages", () => {
     const { pdf, page } = newDocument();
     const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
 
+    addPage(pdf);
     drawText(page, { text: "One", ...AT }, { tag: cell });
     removePage(pdf, page);
-    expect(tagsOf(pdf)).toEqual([]);
+    expect(tagsOf(pdf, [])).toEqual([]);
 
     drawText(addPage(pdf, { size: SIZE }), { text: "Two", ...AT }, { tag: cell });
 
-    expect(tagsOf(pdf)).toEqual(["Table", "  TR", "    TD Two"]);
+    expect(tagsOf(pdf, [1])).toEqual(["Table", "  TR", "    TD Two"]);
   });
 });
 

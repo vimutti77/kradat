@@ -8,7 +8,7 @@ import {
 } from "../annotations/attached-file";
 import { PdfError, reportValue } from "../syntax/errors";
 import { nameTreeEntries, writeNameTree } from "../syntax/name-tree";
-import { needKind, optionsOf, textFrom } from "../syntax/options";
+import { nameFrom, needKind, optionsOf } from "../syntax/options";
 import { deref, PdfDict, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -257,7 +257,7 @@ export function addAttachment(
 
   const { context } = pdf;
   const files = filesOf(pdf);
-  const name = freeName(textFrom(file.name, "name of a file", context), other => files.has(other));
+  const name = freeName(nameFrom(file.name, "name of a file", context), other => files.has(other));
 
   if (name !== file.name) {
     reportValue(

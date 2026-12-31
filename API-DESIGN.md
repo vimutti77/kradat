@@ -166,6 +166,8 @@ What is no property is not a part of this. `set…` replaces all of what it name
 - What was redacted is nowhere in the file anymore, also not on another page that shows the same comment.
 - Kradat only asks for a password if something is encrypted that the caller wants to read or write. So `loadPdf()` opens a file
   without one if only its attachments are encrypted.
+- What viewers change on their own and nobody sees is no reason to say something, such as `/NeedAppearances` in a signed file.
+  `checkSignatures()` only tells about changes that can matter to people.
 - What makes `checkSignatures()` find a problem is a mistake, for all signatures. If the caller has chosen a file without
   valid signatures, with `incremental: false`, it is only a warning.
 - If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
@@ -173,6 +175,11 @@ What is no property is not a part of this. `set…` replaces all of what it name
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
   as `link: ""`. Where the type has `null`, as for cells of tables, it is what the type says: in `fillForm()` and in
   [all functions with `update`](#changing-something), `null` takes something away, and `undefined` leaves it as it is.
+- A name that people look for cannot be empty, such as that of a layer or an attachment, or the title of a bookmark:
+  `nameFrom()` for new ones, and the kind `name` for changes. Copies of what a file has keep it, because that is no mistake of the
+  caller.
+- A file that viewers cannot open is a mistake, such as one without pages. If only Kradat could open it, it is always an error, such
+  as with a password that the algorithm cannot write.
 - A text is a wrong value where a number, `true` or `false`, a list or an object belongs: in JavaScript, `"false"` is true, and
   `"20" + 5` is `"205"`. `optionsOf()` tells it for the names in `NO_TEXTS`, and `missing.test.ts` finds those that are not there.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
@@ -180,6 +187,8 @@ What is no property is not a part of this. `set…` replaces all of what it name
 - If two values exclude each other, such as the `url` and the `page` of a `target`, none of them counts, and that is told.
 - A function that changes several things looks at all values before it changes the first one. So `fillForm()` and `redact()` do
   all of it, or nothing.
+- `drawSvg()` draws what browsers show, if PDF can say it. What it leaves out gets a `warn()` with its name, such as `calc()`. A
+  page is paper: rules for `print` and for light colors count, and those for `screen` and dark colors do not.
 - If a file can mean two things, a search finds both. The hyphen at the end of a line can belong to the word or not, so
   `findText()` finds "well-known" and "wellknown". Nobody would know what was not found, and `redact()` would leave it there.
 - If a function needs the value, there is nothing to go on without. A place that is no number is left out, a

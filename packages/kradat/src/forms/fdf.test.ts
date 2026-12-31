@@ -92,7 +92,11 @@ describe("reading FDF", () => {
       expect(() => valuesIn(text)).toThrow("This is not FDF");
     }
 
-    const { buffer } = savePdf(createPdf());
+    const pdf = createPdf();
+
+    addPage(pdf);
+
+    const { buffer } = savePdf(pdf);
 
     expect(() => parseFdf(buffer)).toThrow("This is not FDF");
   });

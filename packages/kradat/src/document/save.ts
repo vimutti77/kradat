@@ -1,4 +1,4 @@
-import { PdfError } from "../syntax/errors";
+import { PdfError, reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
 import type { DocumentContext } from "./context";
@@ -20,13 +20,21 @@ export interface SavePdfOptions {
   objectStreams?: boolean;
 }
 
-/** Get the document as the bytes of a file */
+/** Get the document as the bytes of a file. The document needs at least one page */
 export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Array<ArrayBuffer> {
   options = optionsOf(options, pdf.context);
 
   const { incremental = isUpdated(pdf), objectStreams } = options;
 
   checkSigning(pdf);
+
+  if (pdf.list.pages.length === 0) {
+    reportValue(
+      pdf.context,
+      "The document has no pages. Add one with addPage()",
+      ". Kradat writes the file, but most viewers cannot open it",
+    );
+  }
 
   // There can be no other way, such as after `redact()`, and viewers show it to everybody. So it is no error
   if (!incremental && pdf.isSigned) {

@@ -1,6 +1,6 @@
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
-import { type ChangeKind, changesOf, needKind, optionsOf, textFrom } from "../syntax/options";
+import { type ChangeKind, changesOf, nameFrom, needKind, optionsOf } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { copyLists } from "./layer-lists";
@@ -86,7 +86,7 @@ export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOption
   const { context } = pdf;
   const dict = new PdfDict({
     Type: PdfName.of("OCG"),
-    Name: PdfString.ofText(textFrom(name, "name of a layer", context)),
+    Name: PdfString.ofText(nameFrom(name, "name of a layer", context)),
   });
 
   const layer = register(context, context.objects.add(dict), dict);
@@ -110,7 +110,7 @@ export interface LayerChanges {
 }
 
 const KINDS: { readonly [name in keyof LayerChanges]-?: ChangeKind } = {
-  ...{ name: "text", visible: "no text", print: "no text or nothing", locked: "no text" },
+  ...{ name: "name", visible: "no text", print: "no text or nothing", locked: "no text" },
 };
 
 /**

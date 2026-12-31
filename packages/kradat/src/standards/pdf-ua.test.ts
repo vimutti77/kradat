@@ -236,7 +236,10 @@ describe("PDF/UA", () => {
   });
 
   it("needs tags, a title and a language", () => {
-    expect(problemsOf(createPdf())).toEqual([
+    const empty = createPdf();
+
+    addPage(empty);
+    expect(problemsOf(empty)).toEqual([
       "The document: it has no title. Set it with updateInfo()",
       'The document: it does not say which language it is in. Set it with updatePdf(), such as to "en"',
       "The document: it has no tags. Create it with createPdf({ tagged: true })",
@@ -831,7 +834,11 @@ describe('PDF/A with the level "a"', () => {
     drawText(page, { text: "\ue001", ...AT }, { font });
     expect(problemsOf(pdf, "PDF/A-3u")).toEqual([]);
     expect(problemsOf(pdf, "PDF/A-3a")).toHaveLength(1);
-    expect(problemsOf(createPdf(), "PDF/A-3a")[0]).toContain("it has no tags");
+
+    const other = createPdf();
+
+    addPage(other);
+    expect(problemsOf(other, "PDF/A-3a")[0]).toContain("it has no tags");
   });
 
   it("finds the text for such signs in the tags", () => {

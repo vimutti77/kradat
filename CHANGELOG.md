@@ -21,9 +21,22 @@ file. `parseFdf()` had the same problem.
 
 ### Changed
 
-- **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as colors with `oklch()`, lengths
-  with `calc()`, `clip-path: circle()`, `vector-effect`, and style rules with selectors that Kradat does not support. Kradat left them
+- **SVG files look more like in browsers:** `drawSvg()` now draws the background color of the file, colors with `oklch()`, `lab()`, `color()`
+  and `light-dark()`, and lines that keep their width in a scaled drawing (`vector-effect`). Before, the background was missing, the
+  colors were black, and the lines were as wide as the drawing was scaled. If you do not want the background, remove it from the file.
+- **Style rules for `@media print`** now apply to SVG files, and rules for `@media screen` no longer do. This is what browsers do when they
+  print the file.
+- **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as lengths with `calc()`,
+  `clip-path: circle()`, colors with `color-mix()`, and style rules with selectors that Kradat does not support. Kradat left them
   out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
+
+- **Passwords with `aes-128` or `rc4-128`:** these algorithms only support the letters of Western European languages. If a password has others, such as Thai or Chinese ones,
+  `protectPdf()` now throws an error, also in production. Other programs could not open such a file. With `aes-256`, which is the default,
+  all letters work. Kradat can still open the files that it made before.
+
+- **Documents without pages and empty names** are now errors during development: `savePdf()` for a document without pages, which most
+  viewers cannot open, and `""` as the name of a layer or an attachment, or as the title of a bookmark. In production, there is a
+  warning.
 
 - **Files that end too early**, such as after an interrupted upload: a PNG or SVG file without its end is now an error during development. In
   production, there is a warning, and Kradat draws the part that is there. For a JPEG file, it is always a warning, because some programs

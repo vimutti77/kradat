@@ -18,7 +18,7 @@ import {
   type PdfValue,
 } from "../syntax/values";
 import { filesOf, getAttachments } from "./attachments";
-import { addBookmark, bookmarksTo, getBookmarks, type PdfBookmark } from "./bookmarks";
+import { bookmarksTo, getBookmarks, insertBookmark, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
 import { copyTags } from "./copy-tags";
 import type { PdfDocument } from "./document";
@@ -453,7 +453,7 @@ function copyBookmarks(
 
     const { title, target, bold, italic, color, open, children } = bookmark;
     const page = target?.page && pages.get(target.page);
-    const copy = addBookmark(parent, title, {
+    const copy = insertBookmark(parent, title, {
       target: target?.url === undefined ? page && { ...target, page } : target,
       ...{ bold, italic, color, open },
     });

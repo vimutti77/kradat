@@ -157,6 +157,15 @@ export function textFrom(given: string, name: string, reporter: Reporter): strin
   return written ?? "";
 }
 
+/** The same for a text that people find something by, such as the name of a layer. Without one, it is a mistake. */
+export function nameFrom(given: string, name: string, reporter: Reporter): string {
+  if (given === "") {
+    reportValue(reporter, `The ${name} cannot be empty`, ". Kradat leaves it empty");
+  }
+
+  return textFrom(given, name, reporter);
+}
+
 /**
  * What to write for a value that is no text, such as a number or a date. Undefined if people could not read it: nobody
  * should get a bill with "NaN" or "[object Object]" on it.
@@ -174,13 +183,17 @@ const isWritable = (value: unknown): value is { toString(): string } =>
   (typeof value !== "object" || "toString" in value) &&
   (typeof value !== "number" || Number.isFinite(value));
 
-/** What a value can be, or `any` for everything that is something. `no text` is for true and false: `"false"` is true */
-type ValueKind = "text" | "no text" | "any";
+/**
+ * What a value can be, or `any` for everything that is something. A `name` is a text that is not empty, and `no text` is
+ * for true and false: `"false"` is true
+ */
+type ValueKind = "name" | "text" | "no text" | "any";
 
 /** The same for one that somebody changes. With `or nothing`, `null` takes it away */
 export type ChangeKind = keyof typeof KINDS;
 
 const KINDS = {
+  name: { kind: "name", canBeNothing: false },
   text: { kind: "text", canBeNothing: false },
   "no text": { kind: "no text", canBeNothing: false },
   any: { kind: "any", canBeNothing: false },
@@ -248,7 +261,9 @@ export function canSet(given: unknown, kind: ValueKind, name: string, reporter: 
   const isRight =
     kind === "text"
       ? typeof given === "string"
-      : given !== null && given !== "" && (kind === "any" || typeof given !== "string");
+      : given !== null &&
+        given !== "" &&
+        (kind === "any" || (typeof given === "string") === (kind === "name"));
 
   if (!isRight) {
     reportValue(reporter, `The ${name} cannot be ${whatIs(given)}`, ". Kradat keeps the old value");

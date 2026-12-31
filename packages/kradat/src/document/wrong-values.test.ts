@@ -52,8 +52,9 @@ import { addAttachment } from "./attachments";
 import { addBookmark, getBookmarks, removeBookmark, updateBookmark } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
-import { updateLayer } from "./layers";
+import { addLayer, updateLayer } from "./layers";
 import { loadPdf } from "./load";
+import { mergePdfs } from "./merge";
 import type { PdfPage, Rotation } from "./page";
 import { pageContent } from "./page-content";
 import { addPage } from "./pages";
@@ -1412,5 +1413,45 @@ describe("wrong values elsewhere", () => {
     expect(extractTextIn(text, undefined as never)).toBe("");
     expect(heard).toEqual(["This is not an area of a page"]);
     expect(warnings).toEqual([]);
+  });
+
+  it("are told if a name is empty, which nobody could find", () => {
+    const { pdf, page } = newPage();
+    const layer = addLayer(pdf, "Notes");
+    const bookmark = addBookmark(pdf, "One");
+    const told = (what: string, outcome: string) => `kradat: The ${what} cannot be ${outcome}`;
+
+    addLayer(pdf, "");
+    addBookmark(pdf, "");
+    addAttachment(pdf, { name: "", data: new Uint8Array(1) });
+    addFileAnnotation(page, { name: "", data: new Uint8Array(1), ...AT });
+    updateLayer(layer, { name: "" });
+    updateBookmark(bookmark, { title: "" });
+
+    expect(warnings).toEqual([
+      told("name of a layer", "empty. Kradat leaves it empty"),
+      told("title of a bookmark", "empty. Kradat leaves it empty"),
+      told("name of a file", "empty. Kradat leaves it empty"),
+      told("name of a layer", '"". Kradat keeps the old value'),
+      told("title of a bookmark", '"". Kradat keeps the old value'),
+    ]);
+    expect([layer.name, bookmark.title]).toEqual(["Notes", "One"]);
+
+    // Files of other programs can have them, and that is not a mistake of whoever copies the pages
+    warnings.length = 0;
+    addPagesFrom(createPdf(), pdf, { pages: [0, 0] });
+    expect(getBookmarks(mergePdfs([pdf])).map(({ title }) => title)).toEqual(["One", ""]);
+    expect(warnings.filter(warning => warning.includes("empty"))).toEqual([]);
+  });
+
+  it("are told if there are no pages, because viewers cannot open the file", () => {
+    process.env.NODE_ENV = "development";
+    expect(() => savePdf(createPdf())).toThrow("The document has no pages. Add one with addPage()");
+
+    process.env.NODE_ENV = "production";
+    expect(loadPdf(savePdf(createPdf())).pages).toHaveLength(0);
+    expect(warnings).toEqual([
+      "kradat: The document has no pages. Add one with addPage(). Kradat writes the file, but most viewers cannot open it",
+    ]);
   });
 });

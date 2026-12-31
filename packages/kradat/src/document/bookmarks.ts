@@ -11,9 +11,9 @@ import {
   type ChangeKind,
   changesOf,
   madeOf,
+  nameFrom,
   needKind,
   optionsOf,
-  textFrom,
 } from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
@@ -79,6 +79,15 @@ export function addBookmark(
   title: string,
   options: AddBookmarkOptions = {},
 ): PdfBookmark {
+  return insertBookmark(parent, nameFrom(title, "title of a bookmark", parent.context), options);
+}
+
+/** The same for a title that comes from a file, where it can be empty. */
+export function insertBookmark(
+  parent: PdfDocument | PdfBookmark,
+  title: string,
+  options: AddBookmarkOptions,
+): PdfBookmark {
   if (parent instanceof PdfBookmark && !isThere(parent)) {
     reportValue(
       parent.context,
@@ -96,8 +105,7 @@ export function addBookmark(
     throw new PdfError("foreign-object", "The bookmark in `before` belongs to another document");
   }
 
-  const words = textFrom(title, "title of a bookmark", context);
-  const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
+  const item = new PdfDict({ Title: PdfString.ofText(title), Parent: objects.refOf(dict) });
   const bookmark = bookmarkOf(level, item, open);
 
   tellOldTarget(options, context);
@@ -153,7 +161,7 @@ export interface BookmarkChanges {
 }
 
 const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
-  ...{ title: "text", target: "any or nothing", bold: "no text" },
+  ...{ title: "name", target: "any or nothing", bold: "no text" },
   ...{ italic: "no text", color: "any or nothing", open: "no text" },
 };
 

@@ -234,6 +234,9 @@ production:
   not set.
 - Neither a password nor the `permissions` restrict anything.
 
+A password can have all letters, also Thai or Chinese ones. The older algorithms `aes-128` and `rc4-128` only support the
+letters of Western European languages. With other letters, there is always an error, because other programs could not open the file.
+
 To let everyone open the document, leave out the `userPassword`. If you leave out the `ownerPassword`, nobody can open
 the document as its owner.
 
@@ -483,6 +486,7 @@ After some mistakes, Kradat can still finish the document:
 - [Links](annotations.md#add-links) in comments
 - Changes that a [signature](signatures.md#when-signatures-would-break) does not allow
 - Wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments
+- A document without pages, which most viewers cannot open
 
 You want to notice such a mistake while you develop, but it should not stop your app later. So `NODE_ENV` decides what
 happens:
@@ -552,6 +556,7 @@ Kradat does with a wrong value when it continues:
 | A link or a bookmark that leads to a page that was removed                  | Leaves out the page                       |
 | A bookmark below one that was removed                                       | Leaves it out as well                     |
 | The name of a new field or attachment that is already taken                 | Adds a number, such as `a (2).txt`        |
+| An empty name of a layer or an attachment, or an empty title of a bookmark  | Leaves it empty                           |
 | `null`, or an empty text where a text is needed, such as `link: ""`         | Ignores the option                        |
 | Something else in place of a text, such as a number, `null` or `NaN`        | Writes the number as a text, or nothing   |
 | A property such as `pdf.info.title`, or one of the XMP metadata             | Keeps the old one                         |

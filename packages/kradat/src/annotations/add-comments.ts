@@ -24,7 +24,7 @@ import {
 } from "../graphics/text-layout";
 import { checkPlace, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
-import { needKind, optionsOf, textFrom } from "../syntax/options";
+import { nameFrom, needKind, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
 import { type Area, checkArea, quadsOf } from "../text/page-text";
 import {
@@ -334,7 +334,7 @@ export function addFileAnnotation(
   const { color = "#333" } = options;
   const { context } = page;
   const { x, y } = toPoint(file);
-  const name = textFrom(file.name, "name of a file", context);
+  const name = nameFrom(file.name, "name of a file", context);
   const { contents = options.description ?? name } = options;
 
   return addComment(
