@@ -1,6 +1,6 @@
 import { hasLayer, type LayerContext } from "../graphics/layer-rules";
 import type { ObjectCopier } from "../syntax/copy";
-import { type ChangeKind, changesOf, optionsOf, textFrom } from "../syntax/options";
+import { type ChangeKind, changesOf, needKind, optionsOf, textFrom } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 import { copyLists } from "./layer-lists";
@@ -121,6 +121,8 @@ const KINDS: { readonly [name in keyof LayerChanges]-?: ChangeKind } = {
  * k.updateLayer(layer, { visible: false, print: true });
  */
 export function updateLayer(layer: PdfLayer, changes: LayerChanges): void {
+  needKind(layer, "object", "layer");
+
   const { context } = layer;
   const given = changesOf(changes, KINDS, "a layer", context);
 

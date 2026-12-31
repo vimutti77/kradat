@@ -7,7 +7,14 @@ import {
 } from "../annotations/target";
 import { type Color, colorFrom, colorOf, componentsOf, toRgb } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf, madeOf, optionsOf, textFrom } from "../syntax/options";
+import {
+  type ChangeKind,
+  changesOf,
+  madeOf,
+  needKind,
+  optionsOf,
+  textFrom,
+} from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -158,6 +165,8 @@ const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
  * k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[2] } });
  */
 export function updateBookmark(bookmark: PdfBookmark, changes: BookmarkChanges): void {
+  needKind(bookmark, "object", "bookmark");
+
   const { context, dict } = bookmark;
   const { title, target, bold, italic, color, open } = changesOf(
     changes,
@@ -226,6 +235,8 @@ function tellOldTarget(
  * @param bookmark A bookmark of this document, such as from `getBookmarks()`
  */
 export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
+  needKind(bookmark, "object", "bookmark");
+
   const { dict, parent } = bookmark;
   const { objects } = bookmark.context;
 

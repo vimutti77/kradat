@@ -1,5 +1,6 @@
 import type { PdfDocument } from "../document/document";
 import { PdfError } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import type { PdfDict } from "../syntax/values";
 import { changeForm } from "./draw-field";
 import type { PdfField } from "./field";
@@ -20,6 +21,8 @@ export function removeField(pdf: PdfDocument, field: PdfField): void {
 
 /** A field changes its own document, and that has to be the one that the caller names. */
 export function checkOwner(pdf: PdfDocument, field: PdfField): void {
+  needKind(field, "object", "field");
+
   if (field.form.objects.context !== pdf.context) {
     throw new PdfError("foreign-object", "The field belongs to another document");
   }

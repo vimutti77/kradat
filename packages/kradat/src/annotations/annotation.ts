@@ -3,6 +3,7 @@ import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
 import { parseDate } from "../syntax/date";
 import { PdfError, reportValue } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
@@ -335,6 +336,8 @@ export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void
 
 /** Whether an annotation is still on its page. An error if that is not the page that the caller names. */
 export function isOnPage(page: PdfPage, annotation: PdfAnnotation): boolean {
+  needKind(annotation, "object", "annotation");
+
   if (annotation.page !== page) {
     throw new PdfError("foreign-object", "The annotation is on another page");
   }

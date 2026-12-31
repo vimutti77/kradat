@@ -26,7 +26,8 @@ export interface PlacedPage extends Place {
 /**
  * Draw a page of this document or of another one, as it looks now. Links, form fields and comments
  * lie on top of a page, and are left out. To include what people see of them, call `flattenPdf()`
- * first. Without a size, the page keeps its own size. Returns the box that it takes.
+ * first. Without a size, the page keeps its own size. Returns the box that it takes, before any
+ * `rotate`.
  *
  * @example
  * k.drawPage(cover, { page: other.pages[0], x: 40, y: 40 }, { width: 200 });

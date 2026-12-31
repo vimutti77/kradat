@@ -1,4 +1,5 @@
 import { randomBytes } from "../syntax/bytes";
+import { PdfError } from "../syntax/errors";
 import { strictOptionsOf } from "../syntax/options";
 import { type ProtectPdfOptions, Security } from "../syntax/security";
 import { deref, passwordNeeded, PdfString } from "../syntax/values";
@@ -24,6 +25,19 @@ export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): v
 
   if (id !== known) {
     trailer.set("ID", [id, id]);
+  }
+
+  if (options.plainMetadata && options.algorithm === "rc4-128") {
+    const message = "The metadata cannot be readable with the algorithm rc4-128";
+
+    pdf.context.report(
+      new PdfError("invalid-use", message),
+      [message],
+      ". Kradat encrypts the metadata as well",
+    );
+  } else if (options.plainMetadata) {
+    // Only this can be left readable, and not the other place that has the title
+    pdf.info.createXmp();
   }
 }
 

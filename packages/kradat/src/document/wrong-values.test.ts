@@ -2,6 +2,7 @@
 
 import { makeJpeg, makePng, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { deflateSync } from "node:zlib";
 
 import {
   addFileAnnotation,
@@ -21,10 +22,14 @@ import {
 } from "../annotations/add-shapes";
 import { getAnnotations, type PdfLink, removeAnnotation } from "../annotations/annotation";
 import type { Destination } from "../annotations/destination";
+import { flattenAnnotation } from "../annotations/flatten-annotations";
+import { updateAnnotation } from "../annotations/update-annotation";
 import type { TextDirection } from "../fonts/bidi";
 import { addButton, addTextField } from "../forms/add-field";
 import type { ButtonAction } from "../forms/button-action";
+import { flattenField } from "../forms/flatten-form";
 import { getButton, getTextField } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import { updateField } from "../forms/update-field";
 import type { Canvas, Place } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
@@ -32,18 +37,22 @@ import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
+import { loadImage } from "../graphics/image";
 import type { Matrix, Point } from "../graphics/matrix";
 import { createStamp } from "../graphics/stamp";
 import { drawTable, type DrawTableOptions, type TableRow } from "../graphics/table";
 import type { PdfTag } from "../graphics/tags";
+import { drawSvg } from "../svg/draw-svg";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { extractText } from "../text/extract-text";
+import { extractTextIn } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
 import { addAttachment } from "./attachments";
-import { addBookmark, getBookmarks } from "./bookmarks";
+import { addBookmark, getBookmarks, removeBookmark, updateBookmark } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
+import { updateLayer } from "./layers";
 import { loadPdf } from "./load";
 import type { PdfPage, Rotation } from "./page";
 import { pageContent } from "./page-content";
@@ -1228,6 +1237,44 @@ describe("wrong values elsewhere", () => {
     expect(draw({})).toEqual({ x: 1, y: 2, width: 0, height: 0 });
   });
 
+  // Half of a picture after an upload that was interrupted looked as if it had to be so
+  it("say that the file of an image ends too early", () => {
+    const row = (value: number) => [0, value, value, value];
+    const png = makePng({
+      ...{ width: 1, height: 2, bits: 8, type: 2 },
+      data: deflateSync(Uint8Array.from(row(9))),
+    });
+    const [cutPng, jpeg] = [png.subarray(0, -12), makeJpeg({ width: 1, height: 1, components: 3 })];
+    const cutJpeg = Uint8Array.from([
+      ...jpeg.subarray(0, -2),
+      ...[0xff, 0xda, 0, 4, 1, 1, 7, 7, 7],
+    ]);
+    const cutSvg = '<svg width="9" height="9"><g><rect width="5" height="5"/>';
+
+    process.env.NODE_ENV = "production";
+
+    const { page } = newPage();
+
+    drawImage(page, { image: cutPng, x: 0, y: 0 });
+    drawImage(page, { image: loadImage(cutJpeg), x: 0, y: 0 });
+    drawSvg(page, { svg: cutSvg, x: 0, y: 0 });
+
+    expect(warnings).toEqual([
+      "kradat: The PNG file ends too early. Kradat draws the part that is there",
+      "kradat: The JPEG file has no end, so a part of the image can be missing. Kradat draws the part that is there",
+      "kradat: The SVG file ends too early. Kradat draws the part that is there",
+    ]);
+
+    process.env.NODE_ENV = "test";
+    warnings.length = 0;
+
+    expect(() => drawImage(page, { image: cutPng, x: 0, y: 0 })).toThrow("ends too early");
+    expect(() => drawSvg(page, { svg: cutSvg, x: 0, y: 0 })).toThrow("ends too early");
+    // Some programs only forget the end, so this is no mistake
+    drawImage(newPage().page, { image: cutJpeg, x: 0, y: 0 });
+    expect(warnings).toHaveLength(1);
+  });
+
   it("are the same for images that a plugin cannot read", () => {
     process.env.NODE_ENV = "production";
 
@@ -1321,5 +1368,49 @@ describe("wrong values elsewhere", () => {
     ).toThrow("mine");
     drawRectangle(page, BOX);
     expect(contentOf(saved(pdf))).toContain("10 20 30 40 re");
+  });
+
+  // It was a TypeError about the code of Kradat, such as for a field that `getField()` did not find
+  it("are told with the name of what is missing, if there is nothing to change or to remove", () => {
+    const { pdf, page } = newPage();
+    const calls: Record<string, (given: never) => void> = {
+      field: given => removeField(pdf, given),
+      "field ": given => flattenField(pdf, given),
+      " field": given => updateField(given, { readOnly: true }),
+      annotation: given => removeAnnotation(page, given),
+      "annotation ": given => flattenAnnotation(page, given),
+      " annotation": given => updateAnnotation(given, { contents: "a" }),
+      bookmark: given => removeBookmark(pdf, given),
+      " bookmark": given => updateBookmark(given, { title: "a" }),
+      layer: given => updateLayer(given, { visible: false }),
+      page: given => updatePage(given, { rotation: 90 }),
+    };
+
+    for (const [name, call] of Object.entries(calls)) {
+      for (const [given, words] of [
+        [undefined, "undefined"],
+        ["a name", '"a name"'],
+      ]) {
+        expect(() => call(given as never)).toThrow(
+          `The ${name.trim()} has to be an object, and cannot be ${words}`,
+        );
+      }
+    }
+  });
+
+  // It went to the console, because a text does not know its document
+  it("go to the caller if the area of a text is none", () => {
+    const { pdf, page } = newPage();
+    const heard: string[] = [];
+
+    drawText(page, { text: "one", ...AT });
+
+    const text = extractText(
+      loadPdf(savePdf(pdf), { onWarning: ({ message }) => heard.push(message) }).pages[0],
+    );
+
+    expect(extractTextIn(text, undefined as never)).toBe("");
+    expect(heard).toEqual(["This is not an area of a page"]);
+    expect(warnings).toEqual([]);
   });
 });

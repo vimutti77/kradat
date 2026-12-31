@@ -1,5 +1,5 @@
 import { reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf, type OnlyFor } from "../syntax/options";
+import { type ChangeKind, changesOf, needKind, type OnlyFor } from "../syntax/options";
 import { PdfString } from "../syntax/values";
 import { annotationOf, type AnnotationType, type PdfAnnotation } from "./annotation";
 import { HIDDEN, NO_VIEW } from "./appearance";
@@ -44,6 +44,8 @@ export function updateAnnotation<T extends AnnotationType>(
   annotation: PdfAnnotation<T>,
   changes: AnnotationChanges<T>,
 ): void {
+  needKind(annotation, "object", "annotation");
+
   const { dict, page, type } = annotation;
   const { context } = page;
   const { contents, author, visible, target } = changesOf(

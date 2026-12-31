@@ -18,6 +18,7 @@ import { inch, mm } from "./page-size";
 import { addPage, movePage, removePage } from "./pages";
 import { protectPdf, unprotectPdf } from "./protect";
 import { savePdf } from "./save";
+import { updateInfo } from "./update-info";
 import { updatePage } from "./update-page";
 import { updatePdf } from "./update-pdf";
 
@@ -767,6 +768,24 @@ describe("protection", () => {
 
     unprotectPdf(opened);
     expect(loadPdf(savePdf(opened)).protection).toBeUndefined();
+  });
+
+  // Without XMP metadata, there was nothing to read, and nobody heard of it
+  it("can leave the metadata readable", () => {
+    const [messages, pdf] = [[] as string[], loadTree()];
+
+    updateInfo(pdf, { title: "Readable title" });
+    protectPdf(pdf, { userPassword: "open", plainMetadata: true });
+    expect(textOf(savePdf(pdf))).toContain("Readable title");
+
+    updateInfo(pdf, { title: "Other title" });
+    expect(textOf(savePdf(pdf))).toContain("Other title");
+
+    const old = createPdf({ onError: ({ message }) => messages.push(message) });
+    const options = { userPassword: "open", plainMetadata: true, algorithm: "rc4-128" } as const;
+
+    protectPdf(old, options);
+    expect(messages).toEqual(["The metadata cannot be readable with the algorithm rc4-128"]);
   });
 
   it("cannot change in an update", () => {

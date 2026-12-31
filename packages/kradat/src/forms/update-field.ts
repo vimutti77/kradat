@@ -8,7 +8,7 @@ import { PdfStamp } from "../graphics/stamp";
 import type { FontChoice } from "../graphics/text-layout";
 import { validSize } from "../graphics/values";
 import { reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf, madeOf, type OnlyFor } from "../syntax/options";
+import { type ChangeKind, changesOf, madeOf, needKind, type OnlyFor } from "../syntax/options";
 import { type PdfDict, PdfString } from "../syntax/values";
 import { type ButtonAction, writeAction } from "./button-action";
 import {
@@ -153,6 +153,8 @@ export function updateField<T extends FieldType>(
   field: Extract<AnyField, { type: T }>,
   changes: FieldChanges<T>,
 ): void {
+  needKind(field, "object", "field");
+
   const { form, name } = field;
   const { context } = form.objects;
   const given = changesOf<Changes>(changes, KINDS, `the field "${name}"`, context);
