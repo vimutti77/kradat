@@ -139,7 +139,9 @@ function change(
   config: PdfDict,
   { name, visible, print, locked }: LayerChanges,
 ): void {
-  const { dict, ref } = layer;
+  const { context, dict, ref } = layer;
+
+  knownStates.delete(context);
 
   if (name !== undefined) {
     dict.set("Name", PdfString.ofText(name));
@@ -254,44 +256,95 @@ export function copierFor(
   target: DocumentContext,
   keepPieceInfo = false,
 ): ObjectCopier {
-  const copies = copiesIn(source, target);
-  const states = new Map(layersOf(source).map(layer => [layer.ref, stateOf(layer)]));
-  const there = new Set(layersOf(target).map(({ ref }) => ref));
+  source.finish();
+
+  const known = copiesIn(source, target);
+  const { copies } = known;
+  const states = statesOf(source);
   let hasChanged = false;
 
-  for (const [ref, { copy, state }] of copies) {
-    if (states.get(ref) !== state || !there.has(copy)) {
-      copies.delete(ref);
-      hasChanged = true;
+  // Apps copy thousands of pages one by one, and a drawing of a building can have as many layers
+  if (known.states !== states || known.revision !== target.revision) {
+    for (const [ref, { copy, state }] of copies) {
+      if (states.of(ref) !== state || !copy.value) {
+        copies.delete(ref);
+        hasChanged = true;
+      }
     }
+
+    known.states = states;
+    known.revision = target.revision;
   }
 
   const copier = target.copierFrom(source, { keepPieceInfo, isNew: hasChanged });
 
-  for (const [ref, { copy }] of copies) {
-    copier.assign(ref, copy);
+  if (known.copier !== copier) {
+    copies.forEach(({ copy }, ref) => copier.assign(ref, copy));
+    known.copier = copier;
   }
 
   return copier;
 }
 
-/** What layers became in another document, and what they were like then */
-type LayerCopies = Map<PdfRef, { copy: PdfRef; state: string }>;
-
-const copiedTo = new WeakMap<LayerContext, WeakMap<LayerContext, LayerCopies>>();
-
-function copiesIn(source: LayerContext, target: LayerContext): LayerCopies {
-  const all = copiedTo.get(target) ?? new WeakMap<LayerContext, LayerCopies>();
-  const copies: LayerCopies = all.get(source) ?? new Map();
-
-  all.set(source, copies);
-  copiedTo.set(target, all);
-
-  return copies;
+interface LayerCopies {
+  /** What layers became in another document, and what they were like then */
+  copies: Map<PdfRef, { copy: PdfRef; state: string }>;
+  /** What was right when somebody looked at them for the last time */
+  states?: LayerStates;
+  revision?: number;
+  /** What knows them all */
+  copier?: ObjectCopier;
 }
 
-const stateOf = ({ name, visible, print, locked }: PdfLayer): string =>
-  JSON.stringify([name, visible, print, locked]);
+const copiedTo = new WeakMap<DocumentContext, WeakMap<DocumentContext, LayerCopies>>();
+
+function copiesIn(source: DocumentContext, target: DocumentContext): LayerCopies {
+  const all = copiedTo.get(target) ?? new WeakMap<DocumentContext, LayerCopies>();
+  const known = all.get(source) ?? { copies: new Map() };
+
+  all.set(source, known);
+  copiedTo.set(target, all);
+
+  return known;
+}
+
+/** What the layers of a document are like, until something changes in it. */
+class LayerStates {
+  private readonly known = new Map<PdfRef, string>();
+
+  constructor(
+    private readonly context: DocumentContext,
+    readonly revision: number,
+  ) {}
+
+  /** Undefined if the layer was removed */
+  of(ref: PdfRef): string | undefined {
+    const dict = ref.value;
+    let state = this.known.get(ref);
+
+    if (state === undefined && dict instanceof PdfDict) {
+      const { name, visible, print, locked } = layerOf(this.context, ref, dict);
+
+      state = JSON.stringify([name, visible, print, locked]);
+      this.known.set(ref, state);
+    }
+
+    return state;
+  }
+}
+
+const knownStates = new WeakMap<LayerContext, LayerStates>();
+
+function statesOf(context: DocumentContext): LayerStates {
+  let states = knownStates.get(context);
+
+  if (states?.revision !== context.revision) {
+    states = new LayerStates(context, context.revision);
+    knownStates.set(context, states);
+  }
+
+  return states;
+}
 
 /** Let copies of pages in their own document have the same layers as these pages. */
 export function keepLayers(context: LayerContext, copier: ObjectCopier): void {
@@ -301,16 +354,20 @@ export function keepLayers(context: LayerContext, copier: ObjectCopier): void {
 }
 
 /** List the layers that came with the content of another document. They are as visible as they were there. */
-export function copyLayers(source: LayerContext, target: LayerContext, copier: ObjectCopier): void {
+export function copyLayers(
+  source: DocumentContext,
+  target: DocumentContext,
+  copier: ObjectCopier,
+): void {
   const listed = new Set(layersOf(target).map(({ ref }) => ref));
   const from = configOf(source);
   const order = from?.array("Order");
   const copies = new Map<PdfRef, PdfRef>();
+  const states = statesOf(source);
   const known = copiesIn(source, target);
   let hasNew = false;
 
-  for (const layer of layersOf(source)) {
-    const { ref } = layer;
+  for (const { ref } of layersOf(source)) {
     const copy = copier.copyOf(ref);
     const dict = deref(copy);
 
@@ -328,7 +385,7 @@ export function copyLayers(source: LayerContext, target: LayerContext, copier: O
 
       switchLayer(to, copy, isOn(from, ref));
       toggle(to, "Locked", copy, contains(from, "Locked", ref));
-      known.set(ref, { copy, state: stateOf(layer) });
+      known.copies.set(ref, { copy, state: states.of(ref)! });
     }
   }
 

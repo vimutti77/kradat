@@ -636,8 +636,14 @@ export interface TagContext {
   /** Whether what is drawn gets a tag also if nobody says which */
   readonly autoTag: boolean;
   changed(item: Pending): void;
-  settle(): void;
   report(error: PdfError, about: readonly string[], outcome?: string): void;
+}
+
+interface GoneElement {
+  ref?: PdfRef;
+  parent?: PdfDict;
+  /** What was in its parent, to find its place there again */
+  siblings: PdfArray;
 }
 
 /** The structure of a document. */
@@ -663,7 +669,7 @@ export class TagTree implements Pending {
    * a bookmark or another element can still lead to them (12.3.3), and they say what was there. But a caller can add
    * something to them again
    */
-  private readonly gone = new Map<PdfDict, { ref?: PdfRef; parent?: PdfDict }>();
+  private readonly gone = new Map<PdfDict, GoneElement>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
   /** Objects that are not on some pages anymore */
@@ -1087,14 +1093,28 @@ export class TagTree implements Pending {
 
   /** Put a tag back that lost all that it had, and now has something again. */
   restore({ dict, ref }: PdfTag): void {
-    const parent = this.gone.get(dict)?.parent;
+    const { parent, siblings = [] } = this.gone.get(dict) ?? {};
 
     if (this.gone.delete(dict) && parent) {
       const name = dict.text("ID");
 
       this.objects.set(ref, dict);
 
+      // Its parent can be gone as well
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
+
+      const others = kidsOf(parent).slice(0, -1);
+      const index = siblings.indexOf(ref);
+      const before = siblings.slice(0, index).findLast(kid => others.includes(kid));
+      const after = siblings.slice(index).find(kid => others.includes(kid));
+
+      if (before !== undefined) {
+        others.splice(others.indexOf(before) + 1, 0, ref);
+      } else {
+        others.splice(after === undefined ? others.length : others.indexOf(after), 0, ref);
+      }
+
+      parent.set("K", others);
 
       if (name !== undefined) {
         dict.set("ID", PdfString.ofText(this.addName(name, ref)));
@@ -1102,12 +1122,42 @@ export class TagTree implements Pending {
     }
   }
 
-  /** Let elements go that lost all that they had, before somebody asks what is on a page. */
-  settle(): void {
-    // Not otherwise: all numbers are written each time, and apps copy or move hundreds of pages one by one
-    if (this.isOutdated) {
-      this.context.settle();
-    }
+  /**
+   * What says whether a part of an element was removed. Elements keep it until the document is saved, or somebody reads
+   * its tags. To look at all of them each time would take too long, because apps remove hundreds of pages one by one.
+   */
+  removedParts(): (part: PdfValue, element: PdfDict) => boolean {
+    const annotationsOn = new Map<PdfDict, Set<PdfDict | undefined>>();
+
+    return (part, element) => {
+      if (!this.isOutdated) {
+        return false;
+      }
+
+      const dict = toDict(part);
+      const place = dict?.raw("Pg") ?? element.raw("Pg");
+      const page = toDict(place);
+
+      if (!page || this.isLost(part, page)) {
+        return place !== undefined;
+      }
+
+      const object = dict?.get("Obj");
+
+      // Pictures are streams, and lose their parts by their numbers
+      if (!(object instanceof PdfDict)) {
+        return isWithoutObject(dict);
+      }
+
+      let annotations = annotationsOn.get(page);
+
+      if (!annotations) {
+        annotations = new Set((page.array("Annots") ?? []).map(toDict));
+        annotationsOn.set(page, annotations);
+      }
+
+      return !annotations.has(object);
+    };
   }
 
   /** Bring the objects of the document up to date. */
@@ -1218,7 +1268,10 @@ export class TagTree implements Pending {
 
           const ref = this.objects.refOf(part);
 
-          this.gone.set(part, { ref, parent: part.dict("P") });
+          const parent = part.dict("P");
+
+          // Those of the parent come later, so it still has all that was in it
+          this.gone.set(part, { ref, parent, siblings: parent ? kidsOf(parent) : [] });
           refs.push(...(ref ? [ref] : []));
         }
       }
@@ -1278,7 +1331,7 @@ export class TagTree implements Pending {
         return false;
       }
 
-      return dict?.name("Type") !== "OBJR" || dict.get("Obj") !== undefined;
+      return !isWithoutObject(dict);
     });
 
     if (left.length < kids.length) {
@@ -1397,6 +1450,10 @@ export class TagTree implements Pending {
     }
   }
 }
+
+/** Whether something in an element stands for an object that is gone. */
+const isWithoutObject = (part: PdfDict | undefined): boolean =>
+  part?.name("Type") === "OBJR" && part.get("Obj") === undefined;
 
 /** Whether something in an element is one of the parts of a page or of an object. */
 function isPartOf(

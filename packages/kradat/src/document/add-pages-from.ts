@@ -144,9 +144,6 @@ export function copyPages(
     checkFiles(source, new Set(places));
   }
 
-  // From before, because a document can also get its own pages once more
-  target.context.tags?.settle();
-
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
   const { uncalculated, targets, hasFiles, ...added } = copyAll(
     source,

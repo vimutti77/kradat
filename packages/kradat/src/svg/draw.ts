@@ -13,7 +13,16 @@ import { splitAt } from "./css";
 import { Gradient, hrefOf, Template } from "./gradient";
 import { cornersOf, type Outline, outlineOf } from "./outline";
 import { isColor, isUnknownColor, PICTURE, type Style } from "./style";
-import { areaOf, fitInto, loadSvg, Svg, viewBoxOf } from "./svg-file";
+import {
+  areaOf,
+  DEFAULT_SIZE,
+  fitInto,
+  loadSvg,
+  type Sides,
+  Svg,
+  type View,
+  viewBoxOf,
+} from "./svg-file";
 import { boxOfText, drawTextElement, type FontMap } from "./text";
 import {
   angleOf,
@@ -137,15 +146,12 @@ export class Painter {
     readonly settings: Settings,
     /** What cannot be drawn: names of elements and properties, with the value of the first one */
     private readonly leftOut: Map<string, string>,
+    /** How the file lies in its place, if that is not what its first element says */
+    private readonly view?: View,
   ) {}
 
-  /**
-   * Draw the whole file.
-   *
-   * @param area Where its viewport is
-   * @param paper Where its background is
-   */
-  drawRoot(area: Box, paper = area): void {
+  /** Draw the whole file. */
+  drawRoot(area: Box): void {
     const { root } = this.svg;
     const style = this.svg.styles.of(root);
 
@@ -158,7 +164,7 @@ export class Painter {
     const matrix = this.matrixOf(root, style, area);
 
     // It belongs to the paper, so that colors blend with it. In the group, there would be nothing below them
-    this.drawBackground(style, paper);
+    this.drawBackground(style, area);
     this.viewports.set(root, area);
 
     this.group({ isolate: this.svg.hasBlending }, () => {
@@ -191,7 +197,7 @@ export class Painter {
 
   /** Draw what is in an element that has a coordinate system of its own. */
   private drawViewport(element: XmlElement, style: Style, area: Box): void {
-    const { matrix, viewBox } = insideOf(element, area);
+    const { matrix, viewBox } = this.insideOf(element, area);
     const isCut = !style.choice("overflow", "visible", "auto");
     const clip = isCut ? matrix.inverse?.applyToBox(area) : undefined;
 
@@ -200,6 +206,18 @@ export class Painter {
         this.drawChildren(element, style, viewBox);
       });
     }
+  }
+
+  /** From the units in an element with a coordinate system of its own to those around it. */
+  private insideOf(element: XmlElement, area: Box): { matrix: Matrix; viewBox: Viewport } {
+    const { viewBox, align } = (element === this.svg.root ? this.view : undefined) ?? {
+      viewBox: viewBoxOf(element),
+      align: element.attributes.get("preserveAspectRatio"),
+    };
+
+    return viewBox
+      ? { matrix: fitInto(viewBox, area, align), viewBox }
+      : { matrix: Matrix.translate(area.x, area.y), viewBox: area };
   }
 
   private drawChildren(element: XmlElement, style: Style, viewport: Viewport): void {
@@ -1070,7 +1088,7 @@ export class Painter {
         this.viewports.get(parent) ?? areaOf(parent, style.context(viewport), sizeOf(viewport));
 
       if (parent.name === "svg") {
-        matrix = matrix.andThen(insideOf(parent, area).matrix);
+        matrix = matrix.andThen(this.insideOf(parent, area).matrix);
       }
 
       matrix = matrix.andThen(this.matrixOf(parent, style, viewport) ?? Matrix.identity);
@@ -1251,44 +1269,59 @@ export class Painter {
       return;
     }
 
-    const isSvg = image instanceof Svg;
-    // A file that says nothing about its size is as large as its place. If it has only a size, browsers stretch it
-    const whole = { x: 0, y: 0, ...sizeOf(!isSvg ? image : image.hasSize ? image.size : area) };
-    const align = isSvg && !viewBoxOf(image.root) ? "none" : undefined;
-    const matrix = fitInto(whole, area, align ?? element.attributes.get("preserveAspectRatio"));
-    const clip = matrix.inverse?.applyToBox(area);
+    const align = element.attributes.get("preserveAspectRatio");
 
     this.count(1);
-    this.group({ transform: matrix, clip }, () => {
-      if (image instanceof Svg) {
-        tellCut(this.canvas, image);
-        // Its lines keep their width in the area that it has here
-        const settings = { ...this.settings, scale: matrix };
 
-        // Its background is also where nothing else of it is
-        new Painter(this.canvas, image, settings, this.leftOut).drawRoot(whole, clip);
-      } else {
+    if (image instanceof Svg) {
+      tellCut(this.canvas, image);
+      this.group({ clip: area }, () => {
+        // Its lines keep their width in the area that it has here
+        const settings = { ...this.settings, scale: Matrix.identity };
+        const view = image.viewAsImage(area, align);
+
+        new Painter(this.canvas, image, settings, this.leftOut, view).drawRoot(area);
+      });
+    } else {
+      const matrix = fitInto({ x: 0, y: 0, ...sizeOf(image) }, area, align);
+
+      this.group({ transform: matrix, clip: matrix.inverse?.applyToBox(area) }, () => {
         drawImage(this.canvas, { image, x: 0, y: 0 });
-      }
-    });
+      });
+    }
   }
 
-  /** Without a size, it is as large as the picture. */
+  /** Without a size, it is as large as the picture (https://www.w3.org/TR/css-images-3/#default-sizing). */
   private areaOfImage(
     element: XmlElement,
     image: PdfImage | Svg | undefined,
     style: Style,
     viewport: Viewport,
   ): Box {
-    const usual = { width: -1, height: -1 };
-    const { x, y, width, height } = areaOf(element, style.context(viewport), usual);
-    const size = (image instanceof Svg ? image.size : image) ?? { width: 1, height: 1 };
-    const ratio = size.width / size.height;
+    const none = { width: -1, height: -1 };
+    const { x, y, width, height } = areaOf(element, style.context(viewport), none);
+    const own: Sides =
+      image instanceof Svg ? image.sizeAsImage : sizeOf(image ?? { width: 1, height: 1 });
+    const ratio = own.ratio ?? (own.width && own.height && own.width / own.height);
+
+    if (width >= 0 || height >= 0) {
+      return {
+        ...{ x, y },
+        width: width >= 0 ? width : ratio ? height * ratio : (own.width ?? DEFAULT_SIZE.width),
+        height: height >= 0 ? height : ratio ? width / ratio : (own.height ?? DEFAULT_SIZE.height),
+      };
+    }
+
+    // One with only a shape is as large as it can be
+    const largest = ratio
+      ? Math.min(DEFAULT_SIZE.width, DEFAULT_SIZE.height * ratio)
+      : DEFAULT_SIZE.width;
+    const usual = own.width ?? (own.height && ratio ? own.height * ratio : largest);
 
     return {
       ...{ x, y },
-      width: width >= 0 ? width : height >= 0 ? height * ratio : size.width,
-      height: height >= 0 ? height : width >= 0 ? width / ratio : size.height,
+      width: usual,
+      height: own.height ?? (ratio ? usual / ratio : DEFAULT_SIZE.height),
     };
   }
 
@@ -1385,7 +1418,7 @@ export class Painter {
 
   /** The box around what is in an element that has a coordinate system of its own. What it cuts off counts as well. */
   private boxInside(element: XmlElement, style: Style, area: Box): Box | undefined {
-    const { matrix, viewBox } = insideOf(element, area);
+    const { matrix, viewBox } = this.insideOf(element, area);
     const box =
       area.width > 0 && area.height > 0 && !hasNoArea(element)
         ? this.boxIn(elementsIn(element), style, viewBox)
@@ -1436,16 +1469,6 @@ function areaOfCopy(
   const area = areaOf(target, own.context(viewport), sizeOf(viewport));
 
   return { ...area, width: width || area.width, height: height || area.height };
-}
-
-/** From the units in an element with a coordinate system of its own to those around it. */
-function insideOf(element: XmlElement, area: Box): { matrix: Matrix; viewBox: Viewport } {
-  const viewBox = viewBoxOf(element);
-  const align = element.attributes.get("preserveAspectRatio");
-
-  return viewBox
-    ? { matrix: fitInto(viewBox, area, align), viewBox }
-    : { matrix: Matrix.translate(area.x, area.y), viewBox: area };
 }
 
 const isDrawn = ({ name }: XmlElement): boolean =>

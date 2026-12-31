@@ -259,9 +259,9 @@ const listOf = (font: Font | undefined): readonly Font[] => (font ? [font] : [])
 
 /** The font that the file has for a text in one of the places */
 function namedFont(field: PdfField, widget: PdfDict, text: string): Font | undefined {
-  const { objects } = field.form;
+  const { fonts, objects } = field.form;
 
-  return fontIn(objects, objects.textStyleOf(chainAt(field, widget)).font, widget, text);
+  return fontIn(objects, objects.textStyleOf(chainAt(field, widget)).font, widget, text, fonts);
 }
 
 /** How to write a text in one of the places. Tells if that is another font than before, which nobody asked for. */

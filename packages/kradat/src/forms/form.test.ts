@@ -843,6 +843,26 @@ describe("the font of a field", () => {
     expect(fontsOf(pdf, "a")).toHaveLength(2);
   });
 
+  // The field already had a font with all letters, because it was filled in before. This font only had what the file knows
+  // of it, so that signs above Thai letters were at the wrong place, and what somebody chose for the form was not used
+  it("is one that was chosen for the form, also if what the field shows now has all letters", () => {
+    const pdf = withOwn(own());
+
+    setFormFonts(pdf, [getStandardFont("Courier")]);
+    fillForm(pdf, { a: "CABLE" });
+
+    for (const [fonts, name] of [
+      [[], "Courier"],
+      [[getStandardFont("Times-Roman")], "Times-Roman"],
+    ] as const) {
+      const loaded = loadPdf(savePdf(pdf));
+
+      setFormFonts(loaded, fonts);
+      fillForm(loaded, { a: "CABEL" });
+      expect(fontsOf(loaded, "a")).toEqual([name]);
+    }
+  });
+
   it("does not have to have all letters, if the document goes on without them", () => {
     const seen: string[] = [];
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`], {

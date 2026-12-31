@@ -1,5 +1,6 @@
 import {
   bytesOf,
+  countCalls,
   makeJpeg,
   makePdf,
   makeTrueType,
@@ -31,7 +32,7 @@ import type { Pattern } from "../graphics/pattern";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
-import { addTag } from "../graphics/tags";
+import { addTag, TagTree } from "../graphics/tags";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import {
@@ -1571,6 +1572,56 @@ describe("Tags of pages that are copied", () => {
         expect([name, isCopied, tagsOf(pdf)]).toEqual([name, isCopied, ["P New", "P Second"]]);
       }
     }
+  });
+
+  // It came last, because its place was forgotten together with its text
+  it("get their place again if there is new text for them", () => {
+    const ways: Record<string, (pdf: PdfDocument) => void> = {
+      nothing: () => undefined,
+      "savePdf()": pdf => savePdf(pdf),
+      "movePage()": pdf => movePage(pdf, { page: pdf.pages[1], to: 0 }),
+      "extractPages()": pdf => extractPages(pdf, [0]),
+      "addPagesFrom()": pdf => addPagesFrom(pdf, newDocument().pdf),
+    };
+
+    for (const [name, change] of Object.entries(ways)) {
+      const { pdf, page } = newDocument();
+      const tags = ["Title", "First", "Second"].map(text => {
+        const tag = addTag(pdf.tags, { name: text === "Title" ? "H1" : "P" });
+
+        drawText(text === "Second" ? addPage(pdf, { size: SIZE }) : page, { text, ...AT }, { tag });
+
+        return tag;
+      });
+
+      addPage(pdf, { size: SIZE });
+      redact(pdf, findText(pdf, "Title"));
+      redact(pdf, findText(pdf, "First"));
+      change(pdf);
+
+      for (const [i, text] of ["New title", "New text"].entries()) {
+        drawText(pdf.pages[0], { text, ...AT }, { tag: tags[1 - i] });
+      }
+
+      expect([name, tagsOf(pdf)]).toEqual([name, ["H1 New text", "P New title", "P Second"]]);
+    }
+  });
+
+  // All tags of the document were looked at for each page. 250 pages of a document with 1000 took 17 seconds
+  it("are not all looked at for each page that is removed, moved or replaced", () => {
+    const [pdf, other] = [chapters("A", 20), chapters("B", 20)];
+    const calls = countCalls(TagTree.prototype, "write", () => {
+      for (let i = 0; i < 5; i++) {
+        removePage(pdf, pdf.pages[3]);
+        movePage(pdf, { page: pdf.pages[5], to: 0 });
+        addPagesFrom(pdf, other, { pages: [i], at: 3 });
+      }
+    });
+
+    expect(calls).toBeLessThan(2);
+    expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual(
+      pdf.pages.map(page => `H1 ${extractText(page).text.slice(0, -4)}`),
+    );
   });
 
   // The places of all tags were only read once. So after a page was moved, copies got the elements of others, without content

@@ -90,8 +90,8 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 - **Clips, masks and gradients** that depend on the size of a group no longer count a `<symbol>` in this group that is not drawn there.
 - **`<use>` with `x` and `y`** moves its clip and its mask too.
 - **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
-- **SVG files inside of SVG files** (`<image>`): a file without a size is now as large as its place, and a file without a `viewBox` is
-  stretched. Before, both could be too small.
+- **SVG files inside of SVG files** (`<image>`) now have the size that they have in most browsers. Before, a file without a `viewBox`
+  was often too small.
 
 **Signatures, tags and copied pages**
 
@@ -107,6 +107,8 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
   group with an `opacity`.
 - **Documents that lose their last tagged content:** if you remove the last page with tags or redact its text, a document that you loaded
   still has its tags. Before, `pdf.tags` was `undefined` afterwards, and new content had no tags.
+- **Tags that get new text:** if you remove the text of a tag with `redact()` or `removePage()` and then draw new text into this tag, the
+  tag keeps its place. If you saved the document in between, screen readers read the new text last.
 - **New text on a page that lost all of its content** keeps its tag. It could lose the tag if you saved the document in between, and
   then removed another page or comment.
 - **Pages that are copied in their own document:** if you call `addPagesFrom(pdf, pdf)`, the copies use the images, fonts and layers of

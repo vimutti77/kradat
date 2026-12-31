@@ -21,7 +21,8 @@ export function placeTags(
   from: number,
   to: number,
 ): void {
-  const next = firstWithTags(tree, pages.slice(to));
+  const isRemoved = tree.removedParts();
+  const next = firstWithTags(tree, pages.slice(to), isRemoved);
   const before = new Set<PdfDict | undefined>(pages.slice(0, from).map(({ dict }) => dict));
   let parent = tree.root.dict;
   let kids = kidsOf(parent);
@@ -32,13 +33,15 @@ export function placeTags(
     const found = kids.findIndex(kid => {
       const dict = toDict(kid);
 
-      return dict?.has("S") ? next.elements.has(dict) : pageOf(kid, above) === next.page;
+      return dict?.has("S")
+        ? next.elements.has(dict)
+        : pageOf(kid, above) === next.page && !isRemoved(kid, above);
     });
     const element = toDict(kids[found]);
 
     index = found < 0 ? kids.length : found;
 
-    if (!element?.has("S") || !before.has(firstPage(element))) {
+    if (!element?.has("S") || !before.has(firstPage(element, isRemoved))) {
       break;
     }
 
@@ -69,7 +72,8 @@ export function placeTags(
  */
 export function moveTags(tree: TagTree, pages: Pages, to: number): void {
   const page = pages[to].dict;
-  const onPage = firstWithTags(tree, [pages[to]])?.elements;
+  const isRemoved = tree.removedParts();
+  const onPage = firstWithTags(tree, [pages[to]], isRemoved)?.elements;
   const known = new Map<PdfDict, boolean>();
   const moved: PdfArray = [];
 
@@ -83,7 +87,9 @@ export function moveTags(tree: TagTree, pages: Pages, to: number): void {
         kidsOf(element).every(kid => {
           const dict = toDict(kid);
 
-          return dict?.has("S") ? isOnlyHere(dict, depth + 1) : pageOf(kid, element) === page;
+          return dict?.has("S")
+            ? isOnlyHere(dict, depth + 1)
+            : pageOf(kid, element) === page || isRemoved(kid, element);
         });
       known.set(element, result);
     }
@@ -131,15 +137,24 @@ const isGroup = (tree: TagTree, element: PdfDict): boolean => GROUPS.has(tree.ty
 const pageOf = (part: PdfValue, element: PdfDict): PdfDict | undefined =>
   toDict(part)?.dict("Pg") ?? element.dict("Pg");
 
+type IsRemoved = ReturnType<TagTree["removedParts"]>;
+
 /** The first page that has elements, and these with all that they are in. */
 function firstWithTags(
   tree: TagTree,
   pages: Pages,
+  isRemoved: IsRemoved,
 ): { page: PdfDict; elements: Set<PdfDict> } | undefined {
   for (const { dict: page } of pages) {
     const found = new Set<PdfDict>();
 
-    for (const element of tree.elementsOn(page)) {
+    for (const element of new Set(tree.elementsOn(page))) {
+      const parts = kidsOf(element).filter(kid => pageOf(kid, element) === page);
+
+      if (parts.length > 0 && parts.every(part => isRemoved(part, element))) {
+        continue;
+      }
+
       let dict: PdfDict | undefined = element;
 
       while (dict && !found.has(dict)) {
@@ -157,10 +172,14 @@ function firstWithTags(
 }
 
 /** The page that an element begins on. */
-function firstPage(element: PdfDict, depth = 0): PdfDict | undefined {
+function firstPage(element: PdfDict, isRemoved: IsRemoved, depth = 0): PdfDict | undefined {
   for (const kid of depth < MAX_DEPTH ? kidsOf(element) : []) {
     const dict = toDict(kid);
-    const page = dict?.has("S") ? firstPage(dict, depth + 1) : pageOf(kid, element);
+    const page = dict?.has("S")
+      ? firstPage(dict, isRemoved, depth + 1)
+      : isRemoved(kid, element)
+        ? undefined
+        : pageOf(kid, element);
 
     if (page) {
       return page;

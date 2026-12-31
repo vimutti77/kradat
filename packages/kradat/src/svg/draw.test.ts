@@ -795,13 +795,47 @@ describe("Pictures", () => {
     // The background was only where the rest of the file is
     expect(
       placed("width='20' height='20' viewBox='0 0 20 20' style='background: red'").slice(0, 4),
-    ).toEqual(["0.5 0 0 0.5 15 0 cm", "[-30 0 50 20] W", "1 0 0 rg", "[-30 0 50 20] f"]);
+    ).toEqual(["[0 0 40 10] W", "1 0 0 rg", "[0 0 40 10] f", "0.5 0 0 0.5 15 0 cm"]);
     // Without a viewBox, it is stretched
     expect(placed("width='20' height='20'")).toEqual([
-      ...["2 0 0 0.5 0 0 cm", "[0 0 20 20] W", "[0 0 20 20] W", ...shape],
+      ...["[0 0 40 10] W", "2 0 0 0.5 0 0 cm", "[0 0 20 20] W", ...shape],
     ]);
     // Without a size, it was as large as one on a page, and so much too small here
     expect(placed("")).toEqual(["[0 0 40 10] W", "[0 0 40 10] W", ...shape]);
+    // Only the side that the file has is stretched. The other one was that of a file on a page
+    expect(placed("width='20'")[1]).toBe("2 0 0 1 0 0 cm");
+    expect(placed("height='20'")[1]).toBe("1 0 0 0.5 0 0 cm");
+    expect(placed("width='50%'")[1]).toBe("2 0 0 1 0 0 cm");
+    // Styles do not count for an image
+    expect(placed("style='width: 20px; height: 20px'")).toEqual(placed(""));
+    // The size of the file has no say if it has a viewBox
+    expect(placed("width='20' height='40' viewBox='0 0 20 20'")).toEqual(
+      placed("viewBox='0 0 20 20'"),
+    );
+  });
+
+  // Measured in Chrome, Firefox and WebKit
+  it("can be SVG files that do not say how large they are", () => {
+    const areaOf = (place: string, attributes: string): string =>
+      image(
+        place,
+        `data:image/svg+xml,${encodeURIComponent(`<svg ${attributes}><path d='M0 0h9v9z'/></svg>`)}`,
+      )[0];
+
+    for (const [attributes, ...areas] of [
+      ["", "300 150", "60 150", "300 60"],
+      ["width='100'", "100 150", "60 150", "100 60"],
+      ["height='50'", "300 50", "60 50", "300 60"],
+      ["width='100' height='50'", "100 50", "60 30", "120 60"],
+      ["viewBox='0 0 50 50'", "150 150", "60 60", "60 60"],
+      ["viewBox='0 0 200 50'", "300 75", "60 15", "240 60"],
+      ["viewBox='0 0 100 50' height='40'", "80 40", "60 30", "120 60"],
+    ]) {
+      expect([
+        attributes,
+        ...["", 'width="60"', 'height="60"'].map(place => areaOf(place, attributes)),
+      ]).toEqual([attributes, ...areas.map(area => `[0 0 ${area}] W`)]);
+    }
   });
 
   it("are left out if they are not in the file, or cannot be read", () => {

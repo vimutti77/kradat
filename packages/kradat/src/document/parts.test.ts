@@ -1,6 +1,6 @@
 /** Attachments, bookmarks and layers, and how they get from one document to another. */
 
-import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { bytesOf, countCalls, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addFileAnnotation } from "../annotations/add-comments";
@@ -1488,7 +1488,11 @@ describe("addPagesFrom", () => {
     const read = (value: PdfValue): unknown => {
       const item = deref(value);
 
-      return Array.isArray(item) ? item.map(read) : (item as PdfDict).text("Name");
+      return Array.isArray(item)
+        ? item.map(read)
+        : item instanceof PdfString
+          ? item.text
+          : (item as PdfDict).text("Name");
     };
 
     return read(reload(pdf).catalog.dict("OCProperties")!.dict("D")!.get("Order") ?? []);
@@ -1525,6 +1529,47 @@ describe("addPagesFrom", () => {
     expect(orderOf(target)).toEqual(["Notes", ["Prices"], "Notes", ["Prices"]]);
     addPagesFrom(target, source, { pages: [1] });
     expect(getLayers(target)).toHaveLength(4);
+  });
+
+  // The list was only the same below the same layer. But the first page did not have the one in front of it
+  it("brings the heading of a list only once if pages come one by one", () => {
+    const pdf = withNotes();
+    const [notes, prices] = getLayers(pdf);
+    const doors = addLayer(pdf, "Doors");
+
+    pdf.catalog
+      .dict("OCProperties")!
+      .dict("D")!
+      .set("Order", [notes.ref, [PdfString.ofText("Floor 1"), prices.ref, doors.ref]]);
+
+    const [first, second] = [addPage(pdf), addPage(pdf)];
+
+    drawGroup(first, { layer: prices }, group => drawText(group, { text: "a", x: 0, y: 0 }));
+
+    for (const layer of [notes, doors]) {
+      drawGroup(second, { layer }, group => drawText(group, { text: "b", x: 0, y: 0 }));
+    }
+
+    const copy = createPdf();
+
+    addPagesFrom(copy, pdf, { pages: [2] });
+    addPagesFrom(copy, pdf, { pages: [3] });
+    expect(orderOf(copy)).toEqual([["Floor 1", "Prices", "Doors"], "Notes"]);
+  });
+
+  // Each copy looked at all of them. With 2000 layers, a page that is drawn 1000 times took 2.4 seconds
+  it("looks at the layers only once if nothing has changed", () => {
+    const [source, target] = [withNotes(), createPdf()];
+    const page = addPage(target);
+    const calls = countCalls(JSON, "stringify", () => {
+      for (let i = 0; i < 20; i++) {
+        addPagesFrom(target, source, { pages: [i % 2] });
+        drawPage(page, { page: source.pages[0], x: i, y: 0 });
+      }
+    });
+
+    expect(calls).toBeLessThan(3);
+    expect(getLayers(target)).toHaveLength(2);
   });
 
   // They came without it, so that nothing happened when somebody clicked on them

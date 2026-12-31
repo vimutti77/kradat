@@ -29,6 +29,10 @@ interface Home {
   owner: PdfRef | undefined;
 }
 
+/** Whether two pages have the same owner of a list. One without the owner can need only what is in the list. */
+const isSame = (owner: PdfRef | undefined, other: PdfRef | undefined): boolean =>
+  owner === other || owner === undefined || other === undefined;
+
 const isLayer = (item: PdfValue): item is PdfRef =>
   item instanceof PdfRef && item.value instanceof PdfDict;
 
@@ -77,7 +81,8 @@ function copyOrder(order: PdfArray, config: PdfDict, copies: Copies): void {
         const heading = deref(inner[0] ?? null);
         const hasOwner = owner !== undefined && to.includes(owner);
 
-        if (known && known.owner === owner && to.includes(known.list)) {
+        if (known && isSame(known.owner, owner) && to.includes(known.list)) {
+          known.owner ??= owner;
           copy(inner, known.list, depth + 1);
         } else if (heading instanceof PdfString || hasOwner) {
           const home = heading instanceof PdfString ? [PdfString.ofText(heading.text)] : [];
