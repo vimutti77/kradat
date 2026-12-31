@@ -2,14 +2,17 @@
  * Compression with what the runtime has built in, or else with our own.
  *
  * Node.js and Bun have zlib, which is several times as fast as `flate.ts`. Browsers only have
- * `CompressionStream`. It gives its result later, but saving a file does not wait for anything.
+ * `CompressionStream`. It gives its result later, but saving a file does not wait for anything. So they get our own
+ * WebAssembly, and `flate.ts` where a page does not allow that.
  */
 
 import { plainBytes } from "./bytes";
 import * as flate from "./flate";
+import { WasmFlate } from "./flate-wasm";
 
 /** Not imported, because browsers do not have it */
 const zlib = globalThis.process?.getBuiltinModule?.("node:zlib");
+const wasm = /* @__PURE__ */ new WasmFlate();
 
 /**
  * The usual level of Bun makes images 7 % larger than ours, and its highest one is still fast. For
@@ -19,7 +22,9 @@ const level = "Bun" in globalThis ? 9 : 6;
 
 /** Compress to zlib data. How many bytes it takes is not the same in each runtime. */
 export function deflate(data: Uint8Array): Uint8Array {
-  return zlib ? withoutRest(zlib.deflateSync(data, { level })) : flate.deflate(data);
+  return zlib
+    ? withoutRest(zlib.deflateSync(data, { level }))
+    : (wasm.deflate(data) ?? flate.deflate(data));
 }
 
 /**
@@ -38,7 +43,8 @@ export function inflate(data: Uint8Array, limit = Infinity): Uint8Array {
     }
   }
 
-  return flate.inflate(data, limit);
+  // The same for WebAssembly. Only `flate.ts` gives what comes before the damage, and says that it is too large
+  return (zlib ? undefined : wasm.inflate(data, limit)) ?? flate.inflate(data, limit);
 }
 
 /**

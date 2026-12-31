@@ -22,6 +22,12 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 
 ### Changed
 
+- **Faster in browsers:** Kradat now compresses and decompresses data with WebAssembly. Before, it used JavaScript. In Chrome,
+  drawing a PNG image takes about 40 % less time, and saving, merging and filling in forms take 15 to 30 % less. In Node.js and Bun,
+  nothing changes, because Kradat uses their own compression. The code for browsers is 5 KB larger, compressed with gzip.
+- **Content Security Policy (CSP):** if your page has one, add `'wasm-unsafe-eval'` to `script-src` for the faster compression.
+  Without it, Kradat uses JavaScript as before, and the browser reports one violation. See
+  [Content Security Policy](docs/performance.md#content-security-policy-csp).
 - **SVG files look more like in browsers:** `drawSvg()` now draws the background color of the file, colors with `oklch()`, `lab()`, `color()`
   and `light-dark()`, and lines that keep their width in a scaled drawing (`vector-effect`). Before, the background was missing, the
   colors were black, and the lines were as wide as the drawing was scaled. If you do not want the background, remove it from the file.

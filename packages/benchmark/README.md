@@ -19,7 +19,7 @@ A run with everything takes about three minutes in each place. Leave the compute
 ## Results
 
 The times are from 29 December 2026, with an Intel Core i9-12900K, Windows 11, Bun 1.5.0, Node.js 24.15.0 and
-Chrome 159. The sizes of the code are from 30 December 2026. Less is better. "–" means that a library cannot do it, or only in pieces.
+Chrome 159. The sizes of the code are from 31 December 2026. Less is better. "–" means that a library cannot do it, or only in pieces.
 
 | Bun, in milliseconds           | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
@@ -75,9 +75,9 @@ Chrome 159. The sizes of the code are from 30 December 2026. Less is better. "�
 
 | Code for browsers, in KB | Kradat | LibPDF | pdf-lib | @cantoo/pdf-lib | PDFKit | jsPDF | PDF.js |
 | ------------------------ | -----: | -----: | ------: | --------------: | -----: | ----: | -----: |
-| All of it                |    324 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
-| Compressed with gzip     |    119 |    259 |     502 |             399 |    229 |   131 |    504 |
-| With all functions       |    355 |    266 |     505 |             403 |    229 |   131 |    505 |
+| All of it                |    347 |   1021 |    1176 |             975 |    597 |   412 |   1675 |
+| Compressed with gzip     |    130 |    259 |     502 |             399 |    229 |   131 |    504 |
+| With all functions       |    383 |    266 |     505 |             403 |    229 |   131 |    505 |
 
 The versions are in [package.json](package.json).
 

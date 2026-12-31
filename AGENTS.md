@@ -58,6 +58,8 @@ scripts/
                    also when the pages are made. page.ts is for all pages: the search, the contents, and copying
                    code. buttons.ts has the icons, and share.ts draws the pictures for links to the pages
   sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
+  wasm/            our own compression in AssemblyScript, which browsers run as WebAssembly. After a change there,
+                   `bun scripts/wasm/build.ts` compiles it into `syntax/flate-wasm.generated.ts`
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only
@@ -226,3 +228,6 @@ is not here, and add the answer to this list.
 - Everything public has a comment, which the web site shows: `bun run site` says what has none. `@param` is for
   what the comment does not explain. Options say what happens without them, as "Defaults to …" if they have a value.
 - Do not copy code from other libraries. Write from the specifications.
+- WebAssembly is for work that takes long in browsers. It belongs in `kradat` if we have written it, if it is small, and if
+  JavaScript does the same on pages that forbid WebAssembly. Everything else with WebAssembly is a plugin. The compiler is
+  no dependency: the script that needs it loads one exact version.

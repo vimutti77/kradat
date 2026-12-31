@@ -25,6 +25,9 @@ const root = join(import.meta.dir, "../..");
 /** For browsers that hang */
 const TIMEOUT = 60_000;
 const NO_ANSWER = "No answer";
+/** A page whose Content Security Policy forbids WebAssembly. The app needs it for HarfBuzz, so this one does less */
+const STRICT = "strict";
+const STRICT_RESULT = "Paid, without WebAssembly";
 
 // Nothing of the repository is there, which could hide that something is missing
 const project = await mkdtemp(join(tmpdir(), "kradat-"));
@@ -46,7 +49,11 @@ try {
   report("Types", types);
 
   for (const [name, result] of results) {
-    report(name, result === results.get("Bun") && result.startsWith("{") ? "" : result);
+    const isRight = name.endsWith(`, ${STRICT}`)
+      ? result === STRICT_RESULT
+      : result === results.get("Bun") && result.startsWith("{");
+
+    report(name, isRight ? "" : result);
   }
 } finally {
   await removeProject();
@@ -107,13 +114,35 @@ async function makeProject(): Promise<void> {
       import { readFileSync } from "node:fs";
       import { run } from "./app.js";
       console.log(JSON.stringify(await run(async name => readFileSync(name))));`,
+    // HarfBuzz starts in another way, so only the compression of Kradat makes a `Module`
     "page.js": `
       let result;
+      let modules = 0;
+      const { Module } = WebAssembly;
+      WebAssembly.Module = function (bytes) {
+        modules++;
+        return new Module(bytes);
+      };
       try {
         const { run } = await import("./app.js");
         result = JSON.stringify(await run(async name => (await fetch("/" + name)).arrayBuffer()));
+        if (modules !== 1) {
+          throw new Error("Kradat has compiled its WebAssembly " + modules + " times");
+        }
       } catch (error) {
         result = error + "\\n" + error.stack;
+      }
+      await fetch("/done" + location.search, { method: "POST", body: result });`,
+    "strict.js": `
+      import { addPage, createPdf, drawText, extractText, loadPdf, savePdf } from "kradat";
+      let result;
+      try {
+        const pdf = createPdf();
+        drawText(addPage(pdf), { text: "Paid", x: 40, y: 40 });
+        result = extractText(loadPdf(savePdf(pdf)).pages[0]).text;
+        new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
+      } catch (error) {
+        result += error instanceof WebAssembly.CompileError ? ", without WebAssembly" : "\\n" + error.stack;
       }
       await fetch("/done" + location.search, { method: "POST", body: result });`,
   };
@@ -151,12 +180,17 @@ async function run(command: string[]): Promise<string> {
 async function testBrowsers(): Promise<void> {
   const installed = await findBrowsers();
   const names = process.argv.length > 2 ? process.argv.slice(2) : [...installed.keys()];
-  const { outputs } = await Bun.build({
-    entrypoints: [join(project, "page.js")],
-    target: "browser",
-    minify: true,
-  });
-  const bundle = await outputs[0].text();
+  const [bundle, strictBundle] = await Promise.all(
+    ["page.js", "strict.js"].map(async file => {
+      const { outputs } = await Bun.build({
+        entrypoints: [join(project, file)],
+        target: "browser",
+        minify: true,
+      });
+
+      return (await outputs[0].text()).replaceAll("</script", "<\\/script");
+    }),
+  );
   const imports = {
     ...Object.fromEntries(
       packages.flatMap(({ name, exports }) =>
@@ -170,10 +204,11 @@ async function testBrowsers(): Promise<void> {
     "thai-break/": "/node_modules/thai-break/",
   };
   const pages: Record<string, string> = {
-    bundle: `<script type="module">${bundle.replaceAll("</script", "<\\/script")}</script>`,
+    bundle: `<script type="module">${bundle}</script>`,
     modules: `
       <script type="importmap">${JSON.stringify({ imports })}</script>
       <script type="module" src="/page.js"></script>`,
+    [STRICT]: `<script type="module">${strictBundle}</script>`,
   };
   const waiting = new Map<string, (result: string) => void>();
 
@@ -231,7 +266,12 @@ async function testBrowsers(): Promise<void> {
         );
 
         return new Response(`<!doctype html><meta charset="utf-8">${page ?? frames.join("")}`, {
-          headers: { "content-type": "text/html" },
+          headers: {
+            "content-type": "text/html",
+            ...(page === pages[STRICT] && {
+              "content-security-policy": "script-src 'unsafe-inline'",
+            }),
+          },
         });
       }
 

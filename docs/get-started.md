@@ -77,6 +77,8 @@ Browsers cannot find a package by its name, so use a bundler such as Vite or Bun
 To open a file that somebody has chosen, [pass its bytes](documents.md#open-and-save) to `loadPdf()`. You can also [show
 the document](documents.md#show-it-on-a-web-page) on the page.
 
+If your page has a Content Security Policy, see [how to allow the faster compression](performance.md#content-security-policy-csp).
+
 ## Next steps
 
 - [Draw more](drawing.md): fonts for other languages, images, shapes, and an invoice with a table
@@ -85,3 +87,4 @@ the document](documents.md#show-it-on-a-web-page) on the page.
 - [Find text](reading-text.md)
 - [Add links and comments](annotations.md)
 - [Sign a document](signatures.md)
+- [Make it faster](performance.md)
