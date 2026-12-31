@@ -12,7 +12,7 @@ still change, and this says what you have to change then.
   nothing changes, because Kradat uses their own compression. The code for browsers is 5 KB larger, compressed with gzip.
 - **Content Security Policy (CSP):** if your page has one, add `'wasm-unsafe-eval'` to `script-src` for the faster compression.
   Without it, Kradat uses JavaScript as before, and the browser reports one violation. See
-  [Content Security Policy](docs/get-started.md#content-security-policy-csp).
+  [Content Security Policy](docs/performance.md#content-security-policy-csp).
 
 ## 0.6.0
 

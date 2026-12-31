@@ -132,6 +132,13 @@ const pages: Page[] = [
     "How to make a PDF/A file for archives with code, attach the XML of an invoice such as Factur-X, ZUGFeRD or the e-Tax invoice of Thailand, and convert existing files.",
   ),
   doc(
+    "Guides",
+    "performance",
+    "Performance",
+    "Make PDF files faster and smaller in TypeScript",
+    "How to make Kradat faster and PDF files smaller: images, stamps, merging, saving, Web Workers, and WebAssembly with a Content Security Policy.",
+  ),
+  doc(
     "API",
     "api",
     "At a glance",
