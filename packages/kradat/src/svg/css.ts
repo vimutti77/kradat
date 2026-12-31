@@ -29,6 +29,10 @@ interface Rule {
 /** How often to compare an element with a part of a selector. Large maps need a million of them */
 const MAX_TESTS = 20_000_000;
 
+/** What people do with a page, or how they like it. A document on paper has nothing of that */
+const FOR_USERS =
+  /\(prefers-|::|:(?:active|any-link|focus|focus-visible|focus-within|hover|link|target|visited)\b/i;
+
 /** Of blocks in blocks. Each is read once more for every one around it */
 const MAX_DEPTH = 10;
 
@@ -41,6 +45,8 @@ export class StyleSheet {
   private readonly rules = new Map<string, Array<{ selector: Selector; rule: Rule }>>();
   private count = 0;
   private tests = 0;
+  /** Selectors and conditions that Kradat does not know. Their rules are left out */
+  readonly unknown = new Set<string>();
 
   add(text: string): void {
     // The signs around comments of HTML are allowed here, and mean nothing
@@ -67,8 +73,20 @@ export class StyleSheet {
 
       if (!head.startsWith("@")) {
         this.addRule(head, { place: this.count++, declarations: parseDeclarations(block) });
+
+        // Rules in rules, such as "& .red { … }"
+        const inner = findSign(block, 0, "{");
+
+        if (inner < block.length) {
+          this.unknown.add(block.slice(block.lastIndexOf(";", inner) + 1, inner).trim());
+        }
       } else if (depth < MAX_DEPTH && /^@media\s+(?:only\s+)?(?:all|print|screen)$/i.test(head)) {
         this.read(block, depth + 1);
+      } else if (
+        /^@(?:container|layer|media|scope|supports)\b/i.test(head) &&
+        !FOR_USERS.test(head)
+      ) {
+        this.unknown.add(head);
       }
     }
   }
@@ -85,6 +103,8 @@ export class StyleSheet {
         } else {
           this.rules.set(selector.key, [{ selector, rule }]);
         }
+      } else if (!FOR_USERS.test(text)) {
+        this.unknown.add(text);
       }
     }
   }

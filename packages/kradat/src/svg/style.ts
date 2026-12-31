@@ -8,7 +8,8 @@ import type { XmlElement } from "./xml";
 const INHERITED = /* @__PURE__ */ (() =>
   new Set(
     (
-      "clip-rule color direction dominant-baseline fill fill-opacity fill-rule font-family font-size font-style " +
+      "clip-rule color color-interpolation direction dominant-baseline fill fill-opacity fill-rule font-family " +
+      "font-size font-style " +
       "font-weight letter-spacing marker-end marker-mid marker-start paint-order stroke stroke-dasharray " +
       "stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width text-anchor " +
       "text-transform visibility white-space word-spacing writing-mode"
@@ -23,9 +24,40 @@ const OWN = /* @__PURE__ */ (() =>
   new Set(
     (
       "alignment-baseline baseline-shift clip-path display filter mask mask-type opacity overflow stop-color " +
-      "stop-opacity text-decoration text-decoration-line transform transform-box transform-origin"
+      "stop-opacity text-decoration text-decoration-line transform transform-box transform-origin " +
+      "vector-effect"
     ).split(" "),
   ))();
+
+const NOTHING = "none|auto|normal|inherit|initial|unset|revert|var\\(";
+
+/** What styles can ask for that Kradat cannot draw, by the names of the properties */
+const NOT_DRAWN: ReadonlyArray<[name: string, value: RegExp]> = /* @__PURE__ */ (() => [
+  ["clip-path", new RegExp(`^(?!${NOTHING}|url\\()`, "i")],
+  ["mask", new RegExp(`^(?!${NOTHING}|url\\()`, "i")],
+  ...["mask-image", "rotate", "scale", "translate", "vector-effect"].map(
+    (name): [string, RegExp] => [name, new RegExp(`^(?!${NOTHING})`, "i")],
+  ),
+  ["text-decoration", /\boverline\b/i],
+  ["text-decoration-line", /\boverline\b/i],
+])();
+
+/** What style sheets can say about the place and the size of elements. Kradat reads only their attributes */
+const PLACES: Record<string, string> = {
+  circle: "cx cy r",
+  ellipse: "cx cy rx ry",
+  image: "x y width height",
+  path: "d",
+  rect: "x y width height rx ry",
+  svg: "x y width height",
+  use: "x y width height",
+};
+
+/** Colors that browsers know (https://www.w3.org/TR/css-color-5/) */
+const COLOR_FUNCTION = /^(?:hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
+/** Lengths that need a formula, or the size of the window */
+const UNKNOWN_LENGTH = /^(?:(?:calc|clamp|max|min)\(|[-+.\de]+(?:vw|vh|vmin|vmax)$)/i;
+const LENGTHS = /^(?:stroke-(?:width|dash)|font-size|(?:letter|word)-spacing|baseline-shift)/;
 
 const DEFAULT_FONT_SIZE = 16;
 const FONT_SIZES: Record<string, number> = {
@@ -48,9 +80,11 @@ export class Style {
   readonly fontSize: number;
   private readonly rootFontSize: number;
 
+  /** @param unknown What the element itself says that Kradat cannot draw, by the names of properties */
   constructor(
     private readonly declared: ReadonlyMap<string, string>,
     private readonly parent?: Style,
+    readonly unknown: ReadonlyMap<string, string> = new Map(),
   ) {
     this.fontSize = this.findFontSize();
     this.rootFontSize = parent?.rootFontSize ?? this.fontSize;
@@ -141,7 +175,7 @@ export class Style {
 
 /** Finds the styles of elements. */
 export class Styles {
-  private readonly declared = new Map<XmlElement, ReadonlyMap<string, string>>();
+  private readonly declared = new Map<XmlElement, Declared>();
   private readonly inPlace = new Map<XmlElement, Style>();
 
   constructor(private readonly sheet: StyleSheet) {}
@@ -154,7 +188,7 @@ export class Styles {
       this.declared.set(element, declared);
     }
 
-    return new Style(declared, parent);
+    return new Style(declared.known, parent, declared.unknown);
   }
 
   /** With what it has from the elements around it in the file, and not from where it is used. */
@@ -170,12 +204,16 @@ export class Styles {
   }
 
   /** From what counts least to what counts most (https://www.w3.org/TR/SVG2/styling.html). */
-  private declarationsOf(element: XmlElement): ReadonlyMap<string, string> {
+  private declarationsOf(element: XmlElement): Declared {
     const attributes: Declaration[] = [];
+    const unknown = new Map<string, string>();
 
     for (const [name, value] of element.attributes) {
       if ((INHERITED.has(name) || OWN.has(name)) && name !== "transform") {
         attributes.push({ name, value: value.trim(), isImportant: false });
+      } else if (element.parent && UNKNOWN_LENGTH.test(value)) {
+        // The file itself has the size of its viewBox then
+        unknown.set(name, value);
       }
     }
 
@@ -193,13 +231,47 @@ export class Styles {
       for (const [key, part] of expand(name, value)) {
         if (isUsable(key, part)) {
           declared.set(key, part);
+          unknown.delete(key);
+        } else if (COLOR_FUNCTION.test(part) && !declared.has(key)) {
+          // Many files have another color in front of it, for programs that do not know it
+          unknown.set(key, part);
         }
       }
     }
 
-    return declared;
+    for (const [name, value] of NOT_DRAWN) {
+      const text = declared.get(name);
+
+      if (text !== undefined && value.test(text)) {
+        unknown.set(name, text);
+      }
+    }
+
+    for (const [name, value] of declared) {
+      if (LENGTHS.test(name) && UNKNOWN_LENGTH.test(value)) {
+        unknown.set(name, value);
+      }
+    }
+
+    // The size of the file itself is known
+    for (const name of element.parent ? (PLACES[element.name]?.split(" ") ?? []) : []) {
+      const value = declared.get(name);
+
+      if (value && value.replace(/px$/, "") !== element.attributes.get(name)) {
+        unknown.set(name, value);
+      }
+    }
+
+    return { known: declared, unknown };
   }
 }
+
+interface Declared {
+  known: ReadonlyMap<string, string>;
+  unknown: ReadonlyMap<string, string>;
+}
+
+export const isUnknownColor = (text: string): boolean => COLOR_FUNCTION.test(text);
 
 /** Whether we know what a value means. Those with mistakes are as if they were not there. */
 function isUsable(name: string, value: string): boolean {

@@ -21,8 +21,20 @@ export class PathWriter implements PathOutput {
   private readonly points: Point[] = [];
   /** Where closing goes back to */
   private start: Point = { x: 0, y: 0 };
+  /** Whether the part since the last move has not left its start, but has a line or an end */
+  private isDot = false;
+  private isAtStart = true;
+  /** Whether the last part is a dot that was closed, so that a line has to go back to its start */
+  private isDotClosed = false;
 
-  constructor(private readonly out: ContentWriter) {}
+  /**
+   * @param dot How long to make lines without a length. With round or square ends, they are dots, but
+   *   Firefox and Chrome's PDF.js leave them out, and only round ones are in the standard (8.5.3.2)
+   */
+  constructor(
+    private readonly out: ContentWriter,
+    private readonly dot = 0,
+  ) {}
 
   get isEmpty(): boolean {
     return this.points.length === 0;
@@ -34,24 +46,55 @@ export class PathWriter implements PathOutput {
   }
 
   move(x: number, y: number): this {
+    this.end();
     this.out.op("m", x, y);
     this.start = { x, y };
+    this.isAtStart = true;
+    this.isDotClosed = false;
     this.points.push(this.start);
 
     return this;
   }
 
   line(x: number, y: number): this {
+    this.goBack();
     this.out.op("l", x, y);
+    this.goTo(x, y);
     this.points.push({ x, y });
 
     return this;
   }
 
+  /** Has to come after the last part of an outline that gets a line. */
+  end(): this {
+    if (this.isDot) {
+      this.isDot = false;
+      this.out.op("l", this.start.x + this.dot, this.start.y);
+    }
+
+    return this;
+  }
+
+  private goBack(): void {
+    if (this.isDotClosed) {
+      this.isDotClosed = false;
+      this.out.op("m", this.start.x, this.start.y);
+    }
+  }
+
+  private goTo(x: number, y: number): void {
+    this.isAtStart &&= x === this.start.x && y === this.start.y;
+    this.isDot = this.isAtStart && this.dot > 0;
+  }
+
   curve(x1: number, y1: number, x2: number, y2: number, x: number, y: number): this {
     const from = this.points.at(-1) ?? { x, y };
 
+    this.goBack();
     this.out.op("c", x1, y1, x2, y2, x, y);
+    this.goTo(x1, y1);
+    this.goTo(x2, y2);
+    this.goTo(x, y);
 
     for (const at of [...turnsOf(from.x, x1, x2, x), ...turnsOf(from.y, y1, y2, y)]) {
       this.points.push({
@@ -66,7 +109,17 @@ export class PathWriter implements PathOutput {
   }
 
   close(): this {
-    this.out.op("h");
+    this.goTo(this.start.x, this.start.y);
+
+    // A dot that is closed would have corners instead of ends
+    if (this.isDot) {
+      this.end();
+      this.isDotClosed = true;
+    } else {
+      this.out.op("h");
+    }
+
+    this.isAtStart = true;
     this.points.push(this.start);
 
     return this;

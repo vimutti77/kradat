@@ -154,6 +154,20 @@ describe("Texts", () => {
     ]);
   });
 
+  // It counted only for the whole text
+  it("can have parts that can be seen through", () => {
+    const faded = (inside: string) =>
+      drawn(`<text>${inside}</text>`).filter(line => /Tj$|opacity|^\)$/.test(line));
+
+    expect(faded('a<tspan opacity=".5">b<a>c</a></tspan>a')).toEqual([
+      ...["(a) Tj", "opacity 0.5", "(b) Tj", "(c) Tj", ")", "(a) Tj"],
+    ]);
+    expect(faded('<a opacity=".5">b<tspan opacity=".4">c</tspan></a>')).toEqual([
+      ...["opacity 0.5", "(b) Tj", "opacity 0.4", "(c) Tj", ")", ")"],
+    ]);
+    expect(faded('a<tspan opacity="0">b</tspan>')).toEqual(["(a) Tj"]);
+  });
+
   it("can have capitals", () => {
     const as = (transform: string): string[] =>
       placesIn(`<text text-transform="${transform}">it's öl 3d</text>`).map(text => text.slice(4));

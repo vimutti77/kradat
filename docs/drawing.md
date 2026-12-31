@@ -472,10 +472,16 @@ leaves out:
   the web, so SVG files from people that you do not know are safe to draw.
 - HTML in the file (`foreignObject`), animations and scripts.
 - Letters with several colors, such as emoji.
+- Newer parts of CSS: colors such as `oklch()` and `lab()`, formulas such as `calc()`, `clip-path` with a shape such as
+  `circle()`, `rotate`, `scale` and `translate` as properties, and the position or the size of a shape in a style sheet.
+- Lines that keep their width in a scaled drawing (`vector-effect`), lines above text (`overline`), and the background
+  of the file.
+- Style rules with selectors or conditions that Kradat does not support, such as `:nth-of-type()` and
+  `@media (min-width: 600px)`.
 
-If a file has filters, HTML, or images and copies that would have to be loaded, there is a warning that names them. It
-is not an error, because everything else is drawn as usual. The warning goes to the console, or to `onWarning` with the
-code `unsupported`.
+If a file has such parts, there is a warning that names them. The warning goes to the console, or to `onWarning` with
+the code `unsupported`. It is not an error, because Kradat draws everything else as usual. There is no warning for
+animations, scripts, letters with several colors, and rules that only matter on a screen, such as `:hover`.
 
 Files with the ending `.svgz` are compressed. Unpack them first, for example with `gunzipSync()` from `node:zlib`.
 

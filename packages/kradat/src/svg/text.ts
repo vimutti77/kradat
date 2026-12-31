@@ -9,7 +9,7 @@ import { type Fill, isForUs, orderOf, type Painter, sharedColors, type Viewport 
 import { hrefOf } from "./gradient";
 import { type Outline, outlineOf, outlineOfPath } from "./outline";
 import type { Style } from "./style";
-import { type LengthContext, lengthOf, numbersOf } from "./values";
+import { type LengthContext, lengthOf, numbersOf, shareOf } from "./values";
 import { isElement, type XmlElement } from "./xml";
 
 type Fonts = FontChoice | readonly FontChoice[];
@@ -39,6 +39,12 @@ interface Letter {
   path: TextPath | undefined;
   /** How long the text of an element has to be */
   fit: Fit | undefined;
+  /** The elements around it that can be seen through, from the outside. Each is one drawing */
+  fades: readonly Fade[];
+}
+
+interface Fade {
+  opacity: number;
 }
 
 interface Fit {
@@ -95,27 +101,70 @@ export function drawTextElement(
   const places = placesOf(painter, element, style, viewport);
   const box = boxAround(places);
 
-  for (const { piece, x, y, rotate } of places) {
-    if (!box || piece.style.choice("visibility", "hidden", "collapse")) {
-      continue;
+  if (box) {
+    drawPlaces(painter, places, box, viewport);
+  }
+}
+
+/** @param depth How many of the elements that can be seen through are drawn already */
+function drawPlaces(
+  painter: Painter,
+  places: readonly Place[],
+  box: Box,
+  viewport: Viewport,
+  depth = 0,
+): void {
+  for (let start = 0; start < places.length;) {
+    const { fades } = places[start].piece;
+    let end = start + 1;
+
+    if (depth < fades.length) {
+      const fade = fades[depth];
+
+      while (end < places.length && places[end].piece.fades[depth] === fade) {
+        end++;
+      }
+
+      const inside = places.slice(start, end);
+
+      if (fade.opacity > 0) {
+        painter.group({ opacity: fade.opacity }, () => {
+          drawPlaces(painter, inside, box, viewport, depth + 1);
+        });
+      }
+    } else {
+      drawPlace(painter, places[start], box, viewport);
     }
 
-    for (const { paint, layout } of piece.coats) {
-      const written = { layout, x, y };
-      const look = { rotate, baseline: true };
-      const transform = stretched(piece.stretch, { x, y, rotate });
+    start = end;
+  }
+}
 
-      if ("color" in paint) {
-        painter.group({ transform }, () => {
-          drawText(painter.canvas, written, { ...look, opacity: paint.opacity });
-        });
-      } else {
-        const mask = (canvas: Canvas): void => {
-          painter.group({ transform }, () => drawText(canvas, written, look));
-        };
+function drawPlace(
+  painter: Painter,
+  { piece, x, y, rotate }: Place,
+  box: Box,
+  viewport: Viewport,
+): void {
+  if (piece.style.choice("visibility", "hidden", "collapse")) {
+    return;
+  }
 
-        painter.fillArea({ mask }, paint, { box, area: box }, piece.style, viewport);
-      }
+  for (const { paint, layout } of piece.coats) {
+    const written = { layout, x, y };
+    const look = { rotate, baseline: true };
+    const transform = stretched(piece.stretch, { x, y, rotate });
+
+    if ("color" in paint) {
+      painter.group({ transform }, () => {
+        drawText(painter.canvas, written, { ...look, opacity: paint.opacity });
+      });
+    } else {
+      const mask = (canvas: Canvas): void => {
+        painter.group({ transform }, () => drawText(canvas, written, look));
+      };
+
+      painter.fillArea({ mask }, paint, { box, area: box }, piece.style, viewport);
     }
   }
 }
@@ -291,6 +340,7 @@ class LetterReader {
   private isKept = false;
   private path: TextPath | undefined;
   private fit: Fit | undefined;
+  private fades: readonly Fade[] = [];
 
   constructor(
     private readonly viewport: Viewport,
@@ -328,7 +378,7 @@ class LetterReader {
       style.choice("white-space", "pre", "pre-wrap", "break-spaces") !== undefined;
     // This is for parts of a line only
     const lifted = element.name === "text" ? 0 : rise + riseOf(style, context);
-    const { path, fit } = this;
+    const { path, fit, fades } = this;
     const length = lengthOf(element.attributes.get("textLength"), context, "width") ?? 0;
     const isStretched = element.attributes.get("lengthAdjust") === "spacingAndGlyphs";
 
@@ -351,13 +401,18 @@ class LetterReader {
       } else if (PARTS.has(child.name) && isForUs(child) && !(path && isPath(child))) {
         const own = this.painter.svg.styles.of(child, style);
 
+        const opacity = shareOf(own.get("opacity")) ?? 1;
+
+        this.painter.tellUnknown(own);
         this.path = isPath(child) ? this.pathOf(child, own) : path;
+        this.fades = opacity < 1 ? [...fades, { opacity }] : fades;
 
         if (!own.choice("display", "none") && (this.path || !isPath(child))) {
           this.readElement(child, own, lifted);
         }
 
         this.path = path;
+        this.fades = fades;
       }
     }
 
@@ -407,7 +462,7 @@ class LetterReader {
         ...{ x: this.place("x"), y: this.place("y") },
         ...{ dx: (this.place("dx") ?? 0) + (isAfterWord ? gap : 0), dy: this.place("dy") ?? 0 },
         rotate: this.rotation,
-        ...{ rise, path: this.path, fit: this.fit },
+        ...{ rise, path: this.path, fit: this.fit, fades: this.fades },
       });
 
       if (this.fit) {

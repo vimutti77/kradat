@@ -165,6 +165,108 @@ describe("Parts that cannot be drawn", () => {
     expect(toldAbout(`<switch>${HTML}${other}</switch>`)).toEqual([]);
   });
 
+  it("are styles that Kradat does not know", () => {
+    const styled = (style: string, name = "rect"): string[] =>
+      toldAbout(`<${name} width="9" height="9" style="${style}"/>`);
+
+    // All of these were left out without a word
+    expect(styled("clip-path: circle(4px)")).toEqual(['clip-path "circle(4px)"']);
+    expect(styled("mask: linear-gradient(#000, #fff)")).toEqual([
+      'mask "linear-gradient(#000, #fff)"',
+    ]);
+    expect(styled("mask-image: url(a.png)")).toEqual(['mask-image "url(a.png)"']);
+    expect(styled("rotate: 45deg; scale: 2; translate: 3px")).toEqual([
+      'rotate "45deg", scale "2", translate "3px"',
+    ]);
+    expect(styled("vector-effect: non-scaling-stroke")).toEqual([
+      'vector-effect "non-scaling-stroke"',
+    ]);
+    expect(styled("stroke: red; stroke-width: calc(1px + 1px)")).toEqual([
+      'stroke-width "calc(1px + 1px)"',
+    ]);
+    expect(styled("x: 20px; width: 9px")).toEqual(['x "20px"']);
+    expect(styled("d: path('M0 0h9')", "path")).toEqual(["d \"path('M0 0h9')\""]);
+    expect(toldAbout('<rect width="50vw" height="9"/>')).toEqual(['width "50vw"']);
+    expect(toldAbout('<text y="9" text-decoration="overline">Hello</text>')).toEqual([
+      'text-decoration "overline"',
+    ]);
+    expect(toldAbout('<text y="9">Hello <tspan fill="lab(50 40 60)">you</tspan></text>')).toEqual([
+      'fill "lab(50 40 60)"',
+    ]);
+    expect(toldAbout(RECT, `${NS} style="background: #eee"`)).toEqual(['background "#eee"']);
+  });
+
+  it("are colors that Kradat does not know, if there is no other", () => {
+    const colored = (style: string): string[] => toldAbout(`<g style="${style}">${RECT}</g>`);
+
+    expect(colored("fill: oklch(60% 0.2 30)")).toEqual(['fill "oklch(60% 0.2 30)"']);
+    expect(colored("--a: hwb(9 0% 0%); fill: var(--a)")).toEqual(['color "hwb(9 0% 0%)"']);
+    expect(
+      toldAbout(`<linearGradient id="a"><stop stop-color="color(display-p3 1 0 0)"/>
+        <stop offset="1"/></linearGradient><g fill="url(#a)">${RECT}</g>`),
+    ).toEqual(['stop-color "color(display-p3 1 0 0)"']);
+    // The usual way to write a file for programs that know them and for others
+    expect(colored("fill: red; fill: oklch(60% 0.2 30)")).toEqual([]);
+    expect(toldAbout(`<g fill="red" style="fill: color(display-p3 1 0 0)">${RECT}</g>`)).toEqual(
+      [],
+    );
+  });
+
+  it("are gradients and masks that are mixed as light", () => {
+    const LIGHT = 'color-interpolation="linearRGB"';
+    const told = ['color-interpolation "linearRGB"'];
+
+    expect(
+      toldAbout(`<linearGradient id="a" ${LIGHT}><stop/><stop offset="1" stop-color="red"/>
+        </linearGradient><g fill="url(#a)">${RECT}</g>`),
+    ).toEqual(told);
+    expect(toldAbout(`<mask id="a" ${LIGHT}>${RECT}</mask><g mask="url(#a)">${RECT}</g>`)).toEqual(
+      told,
+    );
+    // It changes nothing for a shape alone
+    expect(toldAbout(`<g ${LIGHT}>${RECT}</g>`)).toEqual([]);
+  });
+
+  it("are style rules that Kradat does not know", () => {
+    const ruled = (rules: string): string[] => toldAbout(`<style>${rules}</style>${RECT}`);
+
+    expect(ruled("rect:nth-of-type(2) { fill: red }")).toEqual([
+      'style rule "rect:nth-of-type(2)"',
+    ]);
+    expect(ruled("@media (min-width: 9px) { rect { fill: red } }")).toEqual([
+      'style rule "@media (min-width: 9px)"',
+    ]);
+    expect(ruled("@supports (fill: red) { rect { fill: red } }")).toHaveLength(1);
+    expect(ruled("g { fill: red; & rect { fill: blue } }")).toEqual(['style rule "& rect"']);
+    // What needs a person or a screen is not in a document
+    expect(
+      ruled(`rect:hover, a:focus { fill: red } a::before { content: "" }
+        @media (prefers-color-scheme: dark) { rect { fill: white } }
+        @font-face { font-family: a; src: url(a.woff) }
+        @keyframes a { to { fill: red } } @media print { rect { fill: blue } }`),
+    ).toEqual([]);
+  });
+
+  it("are not styles that change nothing", () => {
+    expect(
+      toldAbout(`<g style="clip-path: none; mask: none; rotate: none; vector-effect: none">
+        <rect style="width: 9px; height: 9" width="9" height="9"/></g>
+        <text y="9" text-decoration="underline">Hello</text>`),
+    ).toEqual([]);
+    expect(toldAbout(RECT, `${NS} style="background: none"`)).toEqual([]);
+
+    const warnings: PdfError[] = [];
+    const pdf = createPdf({ onWarning: warning => warnings.push(warning) });
+
+    // It has the size of its viewBox
+    drawSvg(addPage(pdf), {
+      svg: `<svg width="100vw" viewBox="0 0 9 9">${RECT}</svg>`,
+      x: 0,
+      y: 0,
+    });
+    expect(warnings).toEqual([]);
+  });
+
   it("are not those that nobody would see", () => {
     const unseen = [
       `<g filter="none">${RECT}</g>`,

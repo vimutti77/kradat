@@ -11,7 +11,7 @@ import { type Box, Matrix } from "../graphics/matrix";
 import { PdfError } from "../syntax/errors";
 import { Gradient, hrefOf, Template } from "./gradient";
 import { cornersOf, type Outline, outlineOf } from "./outline";
-import type { Style } from "./style";
+import { isUnknownColor, type Style } from "./style";
 import { areaOf, fitInto, loadSvg, Svg, viewBoxOf } from "./svg-file";
 import { boxOfText, drawTextElement, type FontMap } from "./text";
 import {
@@ -125,6 +125,17 @@ export class Painter {
   drawRoot(area: Box): void {
     const { root } = this.svg;
     const style = this.svg.styles.of(root);
+    const background = style.get("background") ?? style.get("background-color") ?? "none";
+
+    this.tellUnknown(style);
+
+    if (!/^(?:none|transparent)$/i.test(background)) {
+      this.leaveOut("background", background);
+    }
+
+    for (const text of this.svg.unknownRules) {
+      this.leaveOut("style rule", text);
+    }
 
     const matrix = this.matrixOf(root, style, area);
 
@@ -139,15 +150,13 @@ export class Painter {
 
   /** Draw what is in an element that has a coordinate system of its own. */
   private drawViewport(element: XmlElement, style: Style, area: Box): void {
-    const viewBox = viewBoxOf(element);
-    const align = element.attributes.get("preserveAspectRatio");
-    const matrix = viewBox ? fitInto(viewBox, area, align) : Matrix.translate(area.x, area.y);
+    const { matrix, viewBox } = insideOf(element, area);
     const isCut = !style.choice("overflow", "visible", "auto");
     const clip = isCut ? matrix.inverse?.applyToBox(area) : undefined;
 
     if (area.width > 0 && area.height > 0 && !hasNoArea(element)) {
       this.group({ transform: matrix, clip }, () => {
-        this.drawChildren(element, style, viewBox ?? area);
+        this.drawChildren(element, style, viewBox);
       });
     }
   }
@@ -185,6 +194,7 @@ export class Painter {
     }
 
     this.count(1);
+    this.tellUnknown(style);
 
     const matrix = this.matrixOf(element, style, viewport);
 
@@ -192,6 +202,22 @@ export class Painter {
       this.withEffects(element, style, viewport, matrix, () => {
         this.drawContent(element, style, viewport);
       });
+    }
+  }
+
+  /** Remember what an element says about itself that cannot be drawn. */
+  tellUnknown({ unknown }: Style): void {
+    for (const [name, value] of unknown) {
+      this.leaveOut(name, value);
+    }
+  }
+
+  /** Gradients and masks can be mixed as light, which is a little brighter than what Kradat draws. */
+  private tellLight(style: Style): void {
+    const space = style.choice("color-interpolation", "linearrgb");
+
+    if (space) {
+      this.leaveOut("color-interpolation", "linearRGB");
     }
   }
 
@@ -263,14 +289,18 @@ export class Painter {
     const css = style.get("transform");
     const text = css ?? element.attributes.get("transform");
     const isRoot = element === this.svg.root;
+    const context = style.context(viewport);
+    // The place of a copy moves its clip and its mask as well (https://www.w3.org/TR/SVG2/struct.html#UseLayout)
+    const { x: left, y: top } = element.name === "use" ? areaOf(element, context) : { x: 0, y: 0 };
+    const moved = left || top ? Matrix.translate(left, top) : Matrix.identity;
 
     if (!text || text === "none") {
-      return Matrix.identity;
+      return moved;
     }
 
-    const context = style.context(viewport);
     const isBox = style.choice("transform-box", "fill-box", "content-box") !== undefined;
-    const box = (isBox && this.boxOf(element, style, viewport)) || { x: 0, y: 0, ...viewport };
+    const own = isBox ? this.boxOf(element, style, viewport) : undefined;
+    const box = own ? moved.applyToBox(own) : { x: 0, y: 0, ...viewport };
     const matrix = transformOf(text, isBox ? { ...context, ...box } : context) ?? Matrix.identity;
     const origin = style.get("transform-origin") ?? (isRoot ? "center" : undefined);
     // What is left out is the middle
@@ -280,7 +310,10 @@ export class Painter {
         ? middleOf(box)
         : [0, 0];
     const [dx, dy] = isBox ? [box.x + x, box.y + y] : [x, y];
-    const placed = Matrix.translate(-dx, -dy).andThen(matrix).andThen(Matrix.translate(dx, dy));
+    const placed = moved
+      .andThen(Matrix.translate(-dx, -dy))
+      .andThen(matrix)
+      .andThen(Matrix.translate(dx, dy));
 
     return placed.inverse && placed;
   }
@@ -512,6 +545,9 @@ export class Painter {
     const box = this.boxOf(element, style, viewport);
     const own = this.svg.styles.inFile(mask);
     const context = own.context(viewport);
+
+    this.tellLight(own);
+
     const isInBox = mask.attributes.get("maskUnits") !== "userSpaceOnUse";
     const units = isInBox ? { ...context, width: 1, height: 1 } : context;
     const usual = { x: -0.1, y: -0.1, width: 1.2, height: 1.2 };
@@ -714,6 +750,11 @@ export class Painter {
         ? { color: this.settings.color, opacity: 1 }
         : colorOf(color);
 
+    // It can come from a variable
+    if (!paint && isUnknownColor(color ?? "")) {
+      this.leaveOut("color", color);
+    }
+
     return paint && this.look === "white" ? { ...paint, color: WHITE } : paint;
   }
 
@@ -722,10 +763,13 @@ export class Painter {
     let gradient = known.get(element);
 
     if (!gradient) {
-      gradient = new Gradient(element, this.svg, this.svg.styles, style =>
-        this.colorFrom(style.get("stop-color") ?? "#000", style),
-      );
+      gradient = new Gradient(element, this.svg, this.svg.styles, style => {
+        this.tellUnknown(style);
+
+        return this.colorFrom(style.get("stop-color") ?? "#000", style);
+      });
       known.set(element, gradient);
+      this.tellLight(this.svg.styles.inFile(element));
     }
 
     return gradient;
@@ -1045,8 +1089,6 @@ export class Painter {
       return;
     }
 
-    const context = style.context(viewport);
-    const { x, y, width, height } = areaOf(element, context);
     const before = this.around;
     const [fill, stroke] = [this.fillOf(style, "fill"), this.fillOf(style, "stroke")];
     const needsBox = [fill, stroke].some(paint => paint && !("color" in paint) && !paint.from);
@@ -1054,28 +1096,20 @@ export class Painter {
 
     this.around = { fill: this.madeFor(fill, box), stroke: this.madeFor(stroke, box) };
     this.within(target, () => {
-      this.group({ transform: Matrix.translate(x, y) }, () => {
-        if (target.name !== "symbol" && target.name !== "svg") {
-          this.draw(target, style, viewport);
+      if (!hasSize(target)) {
+        this.draw(target, style, viewport);
 
-          return;
-        }
+        return;
+      }
 
-        const own = this.svg.styles.of(target, style);
-        const matrix = this.matrixOf(target, own, viewport);
-        const area = areaOf(target, own.context(viewport), sizeOf(viewport));
+      const own = this.svg.styles.of(target, style);
+      const matrix = this.matrixOf(target, own, viewport);
 
-        if (matrix && !own.choice("display", "none")) {
-          this.withEffects(target, own, viewport, matrix, () => {
-            this.drawViewport(target, own, {
-              ...area,
-              // What says how large the copy is counts more
-              width: width || area.width,
-              height: height || area.height,
-            });
-          });
-        }
-      });
+      if (matrix && !own.choice("display", "none")) {
+        this.withEffects(target, own, viewport, matrix, () => {
+          this.drawViewport(target, own, areaOfCopy({ element, style }, target, own, viewport));
+        });
+      }
     });
     this.around = before;
   }
@@ -1195,16 +1229,21 @@ export class Painter {
 
     if (element.name === "use") {
       const target = this.svg.find(hrefOf(element));
-      const { x, y } = areaOf(element, context);
       let box: Box | undefined;
 
       if (target) {
         this.within(target, () => {
-          box = this.boxIn([target], style, viewport);
+          box = this.boxIn([target], style, viewport, own =>
+            areaOfCopy({ element, style }, target, own, viewport),
+          );
         });
       }
 
-      return box && Matrix.translate(x, y).applyToBox(box);
+      return box;
+    }
+
+    if (element.name === "svg" && element !== this.svg.root) {
+      return this.boxInside(element, style, areaOf(element, context, sizeOf(viewport)));
     }
 
     if (element.name === "text") {
@@ -1216,10 +1255,23 @@ export class Painter {
       : undefined;
   }
 
+  /** The box around what is in an element that has a coordinate system of its own. What it cuts off counts as well. */
+  private boxInside(element: XmlElement, style: Style, area: Box): Box | undefined {
+    const { matrix, viewBox } = insideOf(element, area);
+    const box =
+      area.width > 0 && area.height > 0 && !hasNoArea(element)
+        ? this.boxIn(elementsIn(element), style, viewBox)
+        : undefined;
+
+    return box && matrix.applyToBox(box);
+  }
+
+  /** @param areaIn How large something with a size of its own is, if this is a copy of it */
   private boxIn(
     elements: readonly XmlElement[],
     parent: Style,
     viewport: Viewport,
+    areaIn?: (style: Style) => Box,
   ): Box | undefined {
     let around: Box | undefined;
 
@@ -1227,7 +1279,9 @@ export class Painter {
       const style = this.svg.styles.of(element, parent);
       const box = style.choice("display", "none")
         ? undefined
-        : this.boxOf(element, style, viewport);
+        : areaIn && hasSize(element)
+          ? this.boxInside(element, style, areaIn(style))
+          : this.boxOf(element, style, viewport);
       const placed = box && this.matrixOf(element, style, viewport)?.applyToBox(box);
 
       around = placed && around ? union(around, placed) : (placed ?? around);
@@ -1235,6 +1289,32 @@ export class Painter {
 
     return around;
   }
+}
+
+/** Whether something has a coordinate system of its own, and a copy of it a size */
+const hasSize = ({ name }: XmlElement): boolean => name === "symbol" || name === "svg";
+
+/** How large a copy of something with a size is. What the `<use>` says counts more. */
+function areaOfCopy(
+  use: { element: XmlElement; style: Style },
+  target: XmlElement,
+  own: Style,
+  viewport: Viewport,
+): Box {
+  const { width, height } = areaOf(use.element, use.style.context(viewport));
+  const area = areaOf(target, own.context(viewport), sizeOf(viewport));
+
+  return { ...area, width: width || area.width, height: height || area.height };
+}
+
+/** From the units in an element with a coordinate system of its own to those around it. */
+function insideOf(element: XmlElement, area: Box): { matrix: Matrix; viewBox: Viewport } {
+  const viewBox = viewBoxOf(element);
+  const align = element.attributes.get("preserveAspectRatio");
+
+  return viewBox
+    ? { matrix: fitInto(viewBox, area, align), viewBox }
+    : { matrix: Matrix.translate(area.x, area.y), viewBox: area };
 }
 
 const isDrawn = ({ name }: XmlElement): boolean =>

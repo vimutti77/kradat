@@ -232,6 +232,21 @@ describe("Copies", () => {
     expect(drawn(`${symbol}<use href="#a"/>`)[0]).toBe("10 0 0 10 0 0 cm");
   });
 
+  // The clip and the mask stayed where they are without x and y
+  it("take their clips and masks with them", () => {
+    const parts = `<defs><rect id="r" width="8" height="6"/>
+      <clipPath id="a"><rect width="4" height="3"/></clipPath>
+      <mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="8" height="6">
+        <rect width="4" height="3" fill="white"/></mask></defs>`;
+
+    expect(drawn(`${parts}<use href="#r" x="20" y="10" clip-path="url(#a)"/>`)).toEqual([
+      ...["1 0 0 1 20 10 cm", "[0 0 4 3] W", "0 0 0 rg", "[0 0 8 6] f"],
+    ]);
+    expect(drawn(`${parts}<use href="#r" x="20" y="10" mask="url(#b)"/>`).slice(0, 3)).toEqual([
+      ...["1 0 0 1 20 10 cm", "mask (", "[0 0 8 6] W"],
+    ]);
+  });
+
   it("can take the colors from where they are used", () => {
     expect(
       drawn(`<defs><path id="a" d="M0 0H9V9H0Z" fill="context-fill" stroke="context-stroke"/></defs>
@@ -320,6 +335,24 @@ describe("Clips", () => {
     ).toBe("[10 24 58 64.8] W");
     // Something without a size has nothing in it
     expect(cut(clip, '<g clip-path="url(#a)"/>')).toEqual([]);
+  });
+
+  // The box had the size that the shapes have in their own units, and a part of them was cut off
+  it("are as large as files and symbols in what they cut", () => {
+    const clip = `<clipPath id="a" clipPathUnits="objectBoundingBox">
+      <rect width="1" height="1"/></clipPath>
+      <symbol id="s" viewBox="0 0 10 5"><rect width="10" height="5"/></symbol>`;
+    const place = 'x="50" y="40" width="20" height="10"';
+    const file = `<svg ${place} viewBox="0 0 10 5"><rect width="10" height="5"/></svg>`;
+
+    expect(cut(clip, `<g clip-path="url(#a)">${file}</g>`)[0]).toBe("[50 40 70 50] W");
+    expect(cut(clip, `<g clip-path="url(#a)"><use href="#s" ${place}/></g>`)[0]).toBe(
+      "[50 40 70 50] W",
+    );
+    // In the units of the copy, which are moved
+    expect(cut(clip, `<use href="#s" ${place} clip-path="url(#a)"/>`).slice(0, 2)).toEqual([
+      ...["1 0 0 1 50 40 cm", "[0 0 20 10] W"],
+    ]);
   });
 
   it("can be moved, and cut off themselves", () => {

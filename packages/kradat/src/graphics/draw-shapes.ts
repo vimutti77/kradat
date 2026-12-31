@@ -10,6 +10,7 @@ import type {
   Ellipse,
   Line,
   ShapeOptions,
+  StrokeOptions,
 } from "./canvas";
 import type { Color } from "./color";
 import { ContentWriter, PlaceError } from "./content";
@@ -106,7 +107,7 @@ export function drawLine(canvas: Canvas, line: Line, options: DrawLineOptions = 
       known,
       color instanceof PlacedGradient ? fadeAs(canvas, target, color) : (color ?? "#000"),
     );
-    new PathWriter(target.out).move(from.x, from.y).line(to.x, to.y);
+    new PathWriter(target.out, dotOf(known)).move(from.x, from.y).line(to.x, to.y).end();
     target.out.op("S");
 
     return box;
@@ -137,6 +138,10 @@ export function drawPath(canvas: Canvas, path: string, options: DrawPathOptions 
     return box && matrix.applyToBox(box);
   });
 }
+
+/** How long a line without a length has to be for viewers that would leave out its ends. */
+const dotOf = ({ cap, strokeWidth = 1 }: StrokeOptions): number =>
+  cap === "round" || cap === "square" ? Math.max(strokeWidth / 1000, 1e-4) : 0;
 
 /** What writes the path of an SVG, or as much of it as can be read. */
 function outlineOf({ context }: Canvas, path: string): (writer: PathWriter) => void {
@@ -214,7 +219,7 @@ function drawShape(
     return boxOf(outline);
   }
 
-  const path = new PathWriter(out);
+  const path = new PathWriter(out, stroke ? dotOf(options) : 0);
 
   if (fill) {
     setColor(canvas, target, fill, "fill");
@@ -234,6 +239,7 @@ function drawShape(
   }
 
   outline(path);
+  path.end();
 
   if (path.isEmpty) {
     return undefined;

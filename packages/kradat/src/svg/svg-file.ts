@@ -26,6 +26,8 @@ export class Svg {
   readonly styles: Styles;
   /** @internal Whether something in it is mixed with what is behind it */
   readonly hasBlending: boolean;
+  /** @internal The selectors and conditions of its style sheets that Kradat does not know */
+  readonly unknownRules: ReadonlySet<string>;
   private readonly ids = new Map<string, XmlElement>();
 
   /** @internal */
@@ -55,6 +57,7 @@ export class Svg {
     }
 
     this.hasBlending = hasBlending;
+    this.unknownRules = sheet.unknown;
 
     const { width, height } = this.size;
 

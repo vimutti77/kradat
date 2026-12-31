@@ -130,6 +130,30 @@ describe("the columns of a table", () => {
     expect(b).toBeGreaterThan(2 * a);
   });
 
+  it("have space for the hyphens of their longest word", () => {
+    const [first, second] = ["Donau-", "another"].map(
+      text => layoutText(createPdf(), text, { fontSize: 10 }).width,
+    );
+    const rows = [["Donau\u00adweg to it, to it, to it", "another to it, to it, to it"]];
+    const { columns } = drawTable(newPage(), { rows, ...AT }, { ...PLAIN, width: first + second });
+
+    expect(columns[0].width).toBeCloseTo(first, 1);
+    expect(columns[1].width).toBeCloseTo(second, 1);
+  });
+
+  // Nothing divided by nothing made widths of NaN, and the file had no numbers there
+  it("are equally wide if they need nothing", () => {
+    const title = [[{ text: "Title", colSpan: 3 }]];
+    const options = { width: 300, padding: 0, columns: [{ width: 100 }, {}, {}] };
+
+    expect(widthsOf(drawTable(newPage(), { rows: title, ...AT }, options))).toEqual([
+      100, 100, 100,
+    ]);
+    expect(
+      widthsOf(drawTable(newPage(), { rows: [["Name", null, null]], ...AT }, options)),
+    ).toEqual([100, 100, 100]);
+  });
+
   it("are not narrower than their longest word, if others have space", () => {
     const mail = "somchai.jaidee@example.com";
     const text = "Many short words that can be on as many lines as they need to be";

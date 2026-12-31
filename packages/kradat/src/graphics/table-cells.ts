@@ -378,7 +378,11 @@ export class Cells {
     const total = sum(most.filter((_, i) => isOpen[i]));
 
     if (total <= left) {
-      return most.map((needed, i) => (isOpen[i] ? (needed / total) * left : needed));
+      // Columns that need nothing, such as those below a title over all of them, are equally wide
+      const share = (needed: number): number =>
+        total > 0 ? needed / total : 1 / isOpen.filter(Boolean).length;
+
+      return most.map((needed, i) => (isOpen[i] ? share(needed) * left : needed));
     }
 
     const words = this.needs(cells, fixed, "words");

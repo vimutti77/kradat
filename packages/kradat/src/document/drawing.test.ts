@@ -18,6 +18,7 @@ import type { Gradient } from "../graphics/gradient";
 import { Matrix, type Point } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
+import { drawSvg } from "../svg/draw-svg";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { extractText } from "../text/extract-text";
@@ -120,6 +121,29 @@ describe("Shapes", () => {
       "10 20 30 40 re",
       "f",
     ]);
+  });
+
+  it("are dots if lines have no length, but round or square ends", () => {
+    // PDF.js showed nothing, and PDF has no square dots
+    const at = { x: 20, y: 30 };
+    const dot = (cap?: "round" | "square"): string[] => [
+      drawn(page => drawLine(page, { from: at, to: at }, { cap, strokeWidth: 10 })).slice(-2)[0],
+      drawn(page => drawPath(page, "M20 30z", { cap, stroke: "#000", strokeWidth: 10 })).slice(
+        -2,
+      )[0],
+      drawn(page =>
+        drawSvg(page, {
+          svg: `<svg width="99" height="99"><path d="M20 30h0" stroke="red" stroke-width="10"
+            stroke-linecap="${cap ?? "butt"}"/></svg>`,
+          x: 0,
+          y: 0,
+        }),
+      ).find((line, i, lines) => lines[i + 1] === "S") as string,
+    ];
+
+    expect(dot("round")).toEqual(Array(3).fill("20.01 30 l"));
+    expect(dot("square")).toEqual(Array(3).fill("20.01 30 l"));
+    expect(dot()).toEqual(["20 30 l", "h", "20 30 l"]);
   });
 
   it("have an area and a line", () => {
@@ -639,6 +663,23 @@ describe("Text on a page", () => {
       "2 Ts",
       "(three) Tj",
       "ET",
+    ]);
+  });
+
+  // The outline is a text object of its own, and the rise stayed for it and everything after it
+  it("raises only the letters that have a rise", () => {
+    const outline = { stroke: "#f00" } as const;
+    const lines = drawn(page =>
+      drawText(
+        page,
+        { text: ["a", { text: "2", rise: 4 }, { text: "b", outline }, "c"], x: 0, y: 0 },
+        { fontSize: 10, baseline: true },
+      ),
+    );
+
+    expect(lines.filter(line => /(Ts|Tj|BT|ET)$/.test(line))).toEqual([
+      ...["BT", "(a) Tj", "4 Ts", "(2) Tj", "0 Ts", "ET"],
+      ...["BT", "(b) Tj", "ET", "BT", "(c) Tj", "ET"],
     ]);
   });
 

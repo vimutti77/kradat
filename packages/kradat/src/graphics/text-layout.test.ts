@@ -312,6 +312,27 @@ describe("layOut", () => {
     expect(layout("abc\u00addef").width).toBe(60);
   });
 
+  // The hyphen was not a part of what had to fit
+  it("breaks a word only where its hyphen fits too", () => {
+    const parts = (width: number): Array<[text: string, width: number]> =>
+      layout("ab\u00adcd\u00adef", { width }).lines.map(({ text, width }) => [text, width]);
+
+    expect(parts(50)).toEqual([
+      ["ab\u00adcd\u00ad", 50],
+      ["ef", 20],
+    ]);
+    expect(parts(45)).toEqual([
+      ["ab\u00ad", 30],
+      ["cd\u00adef", 40],
+    ]);
+    // It fits nowhere, so the word is broken as if there was no place for it
+    expect(parts(25)).toEqual([
+      ["ab\u00ad", 20],
+      ["cd\u00ad", 20],
+      ["ef", 20],
+    ]);
+  });
+
   it("takes letters from the first font that has them", () => {
     const { lines } = layout("ab AB c", { font: [font, capitals] });
 
