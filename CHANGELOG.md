@@ -3,7 +3,12 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
-## Unreleased
+## 0.6.0
+
+This version changes no names, but there are new defaults and new errors. See "Changed".
+
+**Install this version if your app does one of these:** it gives away single pages of a document, removes text with `redact()`, sets a
+password with `protectPdf()`, checks signatures, or opens files of others. "Security" explains each case.
 
 ### Added
 
@@ -29,8 +34,7 @@ still change, and this says what you have to change then.
   headings.
 - **Files with encrypted attachments:** if only the attachments of a file are encrypted, `loadPdf()` opens it without a password. Reading,
   adding or copying an attachment without the password is an error with the code `password`.
-
-- The messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
+- **Messages:** the messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
   what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
   The codes are the same as before.
 

@@ -1,6 +1,6 @@
 {
   "name": "@kradat/plugin-harfbuzz",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Writes Arabic, Khmer, Burmese, the scripts of India and others with Kradat, by the rules of HarfBuzz.",
   "keywords": [
