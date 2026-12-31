@@ -156,7 +156,7 @@ function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[]
   const clusters = clustersOf(glyphs);
   const texts = clusters.map(joinText);
 
-  const reading = texts.some(isTurned) ? findReading(texts, balance) : turnedAround(texts);
+  const reading = texts.some(isTurned) ? findReading(texts, balance) : turnedAround(texts, balance);
 
   if (!reading) {
     return [...glyphs];
@@ -175,12 +175,20 @@ function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[]
 }
 
 /**
- * How to read a cell without letters, such as "(12)" in a table in Hebrew. Files that name the
+ * How to read a cell without letters from right to left, such as "(12)" in a table in Hebrew. Files that name the
  * character of a bracket, and not what it looks like, have ")12(" there. Undefined if it is read
  * from the left.
  */
-function turnedAround(texts: readonly string[]): Reading | undefined {
+function turnedAround(texts: readonly string[], balance: number): Reading | undefined {
   if (!texts.some(isMirrored) || hasPairs(texts)) {
+    return undefined;
+  }
+
+  const isInBrackets = CLOSING.includes(texts[0]) && OPENING.includes(texts.at(-1)!);
+  const isFromLeft = balance <= 0 || texts.some(text => /\p{L}/u.test(text));
+
+  // Lines of a text from the left can be "12) and the second part (13"
+  if (isFromLeft && !isInBrackets) {
     return undefined;
   }
 

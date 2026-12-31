@@ -49,6 +49,8 @@ export interface PdfFont {
   glyphs(bytes: Uint8Array): ShownGlyph[];
   /** Whether there is something to see for a code. Many files have only a part of a font */
   shows(code: number, size: number): boolean;
+  /** Whether the font file has a glyph for a code, also an empty one. That for all others (`.notdef`) is none */
+  hasGlyph(code: number, size: number): boolean;
   /** How far the font file moves the text on for a code, which should be the same as `advance` */
   widthInFile(code: number): number | undefined;
   /** Whether the text of a code is known without the font file, where not every program looks */
@@ -297,6 +299,10 @@ class SimpleFont implements PdfFont {
     );
   }
 
+  hasGlyph(code: number): boolean {
+    return !this.file || isInFile(this.file, this.glyphOf(code));
+  }
+
   shows(code: number): boolean {
     const { file, dict } = this;
 
@@ -304,7 +310,7 @@ class SimpleFont implements PdfFont {
       return dict.dict("CharProcs")?.has(this.encoding[code] ?? "") ?? false;
     }
 
-    return !file || hasGlyph(file, this.glyphOf(code), this.textOf(code));
+    return !file || isShown(file, this.glyphOf(code), this.textOf(code));
   }
 
   widthInFile(code: number): number | undefined {
@@ -334,11 +340,12 @@ class SimpleFont implements PdfFont {
   }
 }
 
-/** Whether a font file has the glyph. Files with a part of a font leave the others empty. */
-function hasGlyph(file: FontFile, glyph: number, text: string | undefined): boolean {
+const isInFile = (file: FontFile, glyph: number): boolean => glyph !== 0 && glyph < file.glyphCount;
+
+/** Whether a font file has the glyph, and not only an empty one, as files with a part of a font have for the others. */
+function isShown(file: FontFile, glyph: number, text: string | undefined): boolean {
   return (
-    glyph !== 0 &&
-    glyph < file.glyphCount &&
+    isInFile(file, glyph) &&
     (!(file instanceof TrueTypeFont) ||
       file.cff !== undefined ||
       text === undefined ||
@@ -528,12 +535,18 @@ class CompositeFont implements PdfFont {
       : undefined;
   }
 
+  hasGlyph(code: number): boolean {
+    const cid = this.encoding.cidOf(code);
+
+    return cid !== undefined && (!this.file || isInFile(this.file, this.glyphOf(cid)));
+  }
+
   shows(code: number, size: number): boolean {
     const cid = this.encoding.cidOf(code);
 
     return (
       cid !== undefined &&
-      (!this.file || hasGlyph(this.file, this.glyphOf(cid), this.textOf(code, size, cid)))
+      (!this.file || isShown(this.file, this.glyphOf(cid), this.textOf(code, size, cid)))
     );
   }
 

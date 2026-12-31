@@ -103,6 +103,19 @@ describe("words", () => {
     expect(read("T", "I", "T", "L", "E")).toBe("TITLE");
   });
 
+  // Their larger gaps counted as if they showed that these are no titles: "T O D O"
+  it("stay whole in titles with wide letters and short words", () => {
+    const page = (title: string) =>
+      `${at(10, 130, "text with a few spaces")} 3 Tc 1 0 0 1 10 100 Tm [${title
+        .split(" ")
+        .map(word => show(word).replace(" Tj", ""))
+        .join(" -400 ")}] TJ`;
+
+    for (const title of ["DAY 1", "TO DO", "HOW TO DO IT", "TABLE OF CONTENTS"]) {
+      expect(textOf(page(title)).split("\n")[1]).toBe(title);
+    }
+  });
+
   it("move on by the space for words only at a space", () => {
     const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
       font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
@@ -244,6 +257,25 @@ describe("lines", () => {
     expect(textOf(content.join(" ")).split("\n")).toEqual(
       [...left, ...right].map(text => text.replace("  ", " ")),
     );
+  });
+
+  // Two of the columns together were taken for one with justified lines, because it was written before the others
+  it("are read row by row in a table that was written column by column", () => {
+    const rows = [
+      ["report south", "name delivery", "report delivery", "report order"],
+      ["price river", "reading open", "terms open", "paid price"],
+      ["open invoice", "terms month", "bill number", "water office"],
+      ["country water", "office name", "price month", "road street"],
+      ["office open", "report number", "account due", "order meter"],
+    ];
+    const content = [0, 1, 2, 3].flatMap(column =>
+      rows.map((row, i) => at(10 + column * 105, 150 - i * 18, row[column])),
+    );
+    const { text } = extractText(
+      pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, { size: { width: 450, height: 200 } }),
+    );
+
+    expect(text.split("\n")).toEqual(rows.map(row => row.join(" ")));
   });
 
   it("are read column by column if they are short, but not beside each other", () => {
@@ -468,6 +500,17 @@ describe("from right to left", () => {
     expect(lines("דג בא", "1)")).toEqual(["אב גד", "1)"]);
     // Intervals of numbers are written like that where nothing goes to the left
     expect(lines("AB AB", "]0,1[")).toEqual(["AB AB", "]0,1["]);
+  });
+
+  // One Hebrew word on the page was enough to turn them around: "AB (20 )10"
+  it("does not have lines from left to right with a bracket of the line before", () => {
+    const chars = "אבגדAB 012,.()[]-";
+    const lines = ["AB AB AB (0,", "10) AB AB (20", "10) - (2", "אב"];
+    const content = lines.map((text, i) =>
+      at(10, 100 - i * 12, i < 3 ? text : Array.from(text).reverse().join(""), chars),
+    );
+
+    expect(textOf(content.join(" "), { font: fontOf(chars) }).split("\n")).toEqual(lines);
   });
 
   // The bracket on the left looked as if it stood behind "(AB)", and not at the end of the Hebrew

@@ -597,6 +597,25 @@ function areColumns(rows: readonly Row[], middle: number, search: ColumnSearch):
   return aligned.length <= Math.min(left.length, right.length) * 0.7 && isApart();
 }
 
+/** Whether most lines have a wide gap at the same place, as between the cells of a table. */
+function hasCells(rows: readonly Row[]): boolean {
+  const sides = rows.flatMap(row =>
+    row.flatMap(({ start, size }, i) =>
+      i > 0 && start - row[i - 1].end > size * LARGE_GAP
+        ? [
+            { at: row[i - 1].end, step: 1 },
+            { at: start, step: -1 },
+          ]
+        : [],
+    ),
+  );
+  let open = 0;
+
+  return sides
+    .sort((a, b) => a.at - b.at || a.step - b.step)
+    .some(({ step }) => (open += step) > rows.length * 0.7);
+}
+
 /** Whether lines are long enough for sentences, and more than numbers. */
 function hasLongLines(rows: readonly Row[]): boolean {
   const all = rows
@@ -635,7 +654,7 @@ function isRunningText(
         return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
       }) ||
       // Narrow columns that are justified have wide gaps as well, at another place in each line
-      (hasLongLines(rows) && isApart())
+      (hasLongLines(rows) && !hasCells(withCells) && isApart())
     );
   }
 
@@ -809,9 +828,12 @@ function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolea
   }
 
   const middle = between.sort((a, b) => a - b)[between.length >> 1];
-  // In words such as "A or B", the letters without a gap show that the others are spaces
+  const isLess = (gap: number) => gap < middle - size * 0.1;
+  // In words such as "A or B", the letters without a gap show that the others are spaces. Larger gaps can be spaces in
+  // a title such as "T O  D O"
   const isEven =
-    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.7;
+    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6 &&
+    between.filter(isLess).length < between.length * 0.1;
   // If all gaps are the same, they are the spaces between short words
   const hasWords = hasSpaces || hasBlank || widest > middle + size * SPACE;
 

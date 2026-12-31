@@ -930,9 +930,9 @@ export class ContentChecker {
         used.isIncomplete = true;
       }
 
-      // Also for text that nobody sees (ISO 19005-2, 6.2.11.8)
-      if (font.file && !font.shows(code, size)) {
-        this.report(`${nameOf(font)} does not have all letters of the text`);
+      // Also for text that nobody sees (ISO 19005-2, 6.2.11.8). In scans, all of it has one empty glyph
+      if (font.file && !font.hasGlyph(code, size)) {
+        this.reportGlyphs(font);
       }
     }
 
@@ -942,13 +942,15 @@ export class ContentChecker {
 
     visible.add(code);
 
-    if (
-      font.shows(code, size) &&
-      !font.vertical &&
-      Math.abs(font.widthInFile(code)! - glyph.advance) > 1
-    ) {
+    if (!font.shows(code, size)) {
+      this.reportGlyphs(font);
+    } else if (!font.vertical && Math.abs(font.widthInFile(code)! - glyph.advance) > 1) {
       this.report(`${nameOf(font)} has other widths in the font file than in the document`);
     }
+  }
+
+  private reportGlyphs(font: PdfFont): void {
+    this.report(`${nameOf(font)} does not have all letters of the text`);
   }
 
   /** The level "b" is for files where nobody knows the letters (6.2.11.7.1). */

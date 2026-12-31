@@ -664,6 +664,24 @@ describe("PDF/A", () => {
       ]);
     });
 
+    // Programs that recognize the text of a scan write it with one empty glyph for all letters. That is allowed
+    it("lets invisible text have empty glyphs", () => {
+      const empty = makeTrueType([
+        { name: ".notdef", width: 500 },
+        { chars: "a", width: 600 },
+      ]);
+      const pdf = withFont(32, "/Encoding/WinAnsiEncoding/Widths[600]", empty);
+
+      pdf.pages[0].dict.stream("Contents")!.setData(bytesOf("BT /F 9 Tf 3 Tr (a) Tj ET"));
+      expect(problemsOf(pdf)).toEqual([]);
+      pdf.pages[0].dict
+        .stream("Contents")!
+        .setData(bytesOf("BT /F 9 Tf 3 Tr (a) Tj 0 Tr (a) Tj ET"));
+      expect(problemsOf(pdf)).toEqual([
+        "- Page 1: the font Test does not have all letters of the text",
+      ]);
+    });
+
     it("says what the metadata of other programs is", () => {
       const pdf = withPage("");
       const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
