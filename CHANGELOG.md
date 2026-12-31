@@ -3,6 +3,17 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Changed
+
+- **Faster in browsers:** Kradat now compresses and decompresses data with WebAssembly. Before, it used JavaScript. In Chrome,
+  drawing a PNG image takes about 40 % less time, and saving, merging and filling in forms take 15 to 30 % less. In Node.js and Bun,
+  nothing changes, because Kradat uses their own compression. The code for browsers is 5 KB larger, compressed with gzip.
+- **Content Security Policy (CSP):** if your page has one, add `'wasm-unsafe-eval'` to `script-src` for the faster compression.
+  Without it, Kradat uses JavaScript as before, and the browser reports one violation. See
+  [Content Security Policy](docs/get-started.md#content-security-policy-csp).
+
 ## 0.6.0
 
 This version changes no names, but there are new defaults and new errors. See "Changed".

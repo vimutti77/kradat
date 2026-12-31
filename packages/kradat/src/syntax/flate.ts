@@ -1,9 +1,12 @@
 /**
  * Deflate compression (RFC 1951) in its zlib wrapping (RFC 1950).
  *
- * For browsers, and for damaged data: PDF files need what can still be read of it, and
- * what JavaScript runtimes have built in gives nothing at all. `zlib.ts` uses that for
- * everything else.
+ * For pages that forbid WebAssembly, and for damaged data: PDF files need what can still be read
+ * of it, and what JavaScript runtimes have built in gives nothing at all. `zlib.ts` uses that, or
+ * `flate-wasm.ts`, for everything else.
+ *
+ * `scripts/wasm/flate.as.ts` does the same for WebAssembly, and has to give the same bytes. So
+ * change both.
  */
 
 import { ByteBuffer } from "./bytes";

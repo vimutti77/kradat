@@ -77,6 +77,20 @@ Browsers cannot find a package by its name, so use a bundler such as Vite or Bun
 To open a file that somebody has chosen, [pass its bytes](documents.md#open-and-save) to `loadPdf()`. You can also [show
 the document](documents.md#show-it-on-a-web-page) on the page.
 
+### Content Security Policy (CSP)
+
+In browsers, Kradat compresses data with WebAssembly, which is faster than JavaScript. If your page has a [Content Security
+Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP), allow WebAssembly with `'wasm-unsafe-eval'`:
+
+```http
+Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'
+```
+
+Without `'wasm-unsafe-eval'`, Kradat uses JavaScript instead. The documents are the same, but large images take about twice as
+long. The browser also reports one violation of the policy.
+
+[`@kradat/plugin-harfbuzz`](drawing.md#languages) always needs `'wasm-unsafe-eval'`.
+
 ## Next steps
 
 - [Draw more](drawing.md): fonts for other languages, images, shapes, and an invoice with a table
