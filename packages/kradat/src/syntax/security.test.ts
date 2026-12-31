@@ -205,8 +205,10 @@ for (const algorithm of ["aes-256", "aes-128", "rc4-128"] satisfies EncryptionAl
       expect(secrets(ObjectStore.open(writeFile(store).bytes))).toEqual(PLAIN);
     });
 
-    it("takes passwords in any language", () => {
-      for (const password of ["รหัสผ่าน", "pässwörd", "x".repeat(200)]) {
+    it("takes passwords that all viewers write in the same way", () => {
+      const passwords = ["pässwörd", "pa\u0308ss", "€ „Ł“", "\xfe\xffa", "x".repeat(200)];
+
+      for (const password of [...passwords, ...(algorithm === "aes-256" ? ["รหัสผ่าน"] : [])]) {
         const bytes = encrypt({ algorithm, userPassword: password });
 
         expect(secrets(ObjectStore.open(bytes, { password }))).toEqual(PLAIN);
@@ -238,6 +240,25 @@ describe("Security", () => {
     for (const userPassword of ["\u200b", "\u00ad\u2060"]) {
       expect(errorCode(() => Security.create({ userPassword }, ID))).toBe("invalid-use");
     }
+  });
+
+  // Kradat opened its own files, but PDF.js did not, because the standard has no bytes for these letters
+  it("does not take a password that the older algorithms cannot write", () => {
+    for (const algorithm of ["aes-128", "rc4-128"] satisfies EncryptionAlgorithm[]) {
+      expect(() => Security.create({ algorithm, userPassword: "a รหัส" }, ID)).toThrow(
+        `The userPassword cannot have the character "ร" with the algorithm ${algorithm}. Use aes-256`,
+      );
+      expect(() =>
+        Security.create({ algorithm, userPassword: "a", ownerPassword: "🔑" }, ID),
+      ).toThrow('The ownerPassword cannot have the character "🔑"');
+    }
+  });
+
+  it("opens files that Kradat 0.6.0 made with such a password", () => {
+    // The bytes that it wrote: "รห" in UTF-16
+    const file = encrypt({ algorithm: "aes-128", userPassword: "\xfe\xff\x0e\x23\x0e\x2b" });
+
+    expect(secrets(ObjectStore.open(file, { password: "รห" }))).toEqual(PLAIN);
   });
 
   it("treats passwords that look the same as the same", () => {

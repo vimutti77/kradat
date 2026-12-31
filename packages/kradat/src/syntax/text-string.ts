@@ -59,19 +59,26 @@ function withoutLanguage(text: string): string {
 
 /** Encode a text string: one byte for each character if possible, else UTF-16. */
 export function encodeText(text: string): Uint8Array {
+  const bytes = encodePdfDoc(text);
+
+  return bytes && !hasMark(bytes) ? bytes : encodeUtf16(text);
+}
+
+/** Encode a text in PDFDocEncoding. Undefined if it has a character that is not there. */
+export function encodePdfDoc(text: string): Uint8Array | undefined {
   const bytes = new Uint8Array(text.length);
 
   for (let i = 0; i < text.length; i++) {
     const byte = byteOfChar.get(text[i]);
 
     if (byte === undefined) {
-      return encodeUtf16(text);
+      return undefined;
     }
 
     bytes[i] = byte;
   }
 
-  return hasMark(bytes) ? encodeUtf16(text) : bytes;
+  return bytes;
 }
 
 /** Whether the first bytes would be read as a byte order mark */

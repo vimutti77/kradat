@@ -3,7 +3,7 @@
 import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { needWord, PdfError, type Words } from "./errors";
-import { encodeText } from "./text-string";
+import { encodePdfDoc, encodeText } from "./text-string";
 import {
   deref,
   isName,
@@ -75,8 +75,8 @@ export interface ProtectPdfOptions {
    */
   permissions?: Permissions;
   /**
-   * The encryption algorithm. Only use the others for viewers from before 2008. Defaults to
-   * `aes-256`
+   * The encryption algorithm. Only use the others for viewers from before 2008. With them, passwords
+   * can only have the letters of Western European languages. Defaults to `aes-256`
    */
   algorithm?: EncryptionAlgorithm;
   /**
@@ -296,20 +296,36 @@ function passwordBytes(password: string, revision: number): Uint8Array[] {
     return [prepared, password].map(text => encoder.encode(text).subarray(0, 127));
   }
 
-  return [encodeText(password), encoder.encode(password)];
+  // Kradat wrote UTF-16 until version 0.6.0, for all that has no other bytes
+  return [
+    encodePdfDoc(password.normalize("NFC")) ?? [],
+    encodeText(password),
+    encoder.encode(password),
+  ].flatMap(bytes => (bytes instanceof Uint8Array ? bytes : []));
 }
 
 /**
  * A password for a new file. Everyone could open it with an empty one, also if the other password is a good
  * one, and nobody would notice. Some become empty here, such as one of only invisible characters.
  */
-function newPassword(password: unknown, revision: number, name: string): Uint8Array {
-  const [bytes] = typeof password === "string" ? passwordBytes(password, revision) : [];
+function newPassword(password: unknown, algorithm: EncryptionAlgorithm, name: string): Uint8Array {
+  const text = typeof password === "string" ? password : "";
+  const [bytes] = passwordBytes(text, REVISIONS[algorithm]);
 
-  if (!bytes?.length) {
+  if (bytes.length === 0) {
     throw new PdfError(
       "invalid-use",
       `The ${name} has to be a text that is not empty. The document is not protected`,
+    );
+  }
+
+  // The standard has no bytes for the others, so viewers such as PDF.js could not open the document (7.6.3.3)
+  if (algorithm !== "aes-256" && !encodePdfDoc(text.normalize("NFC"))) {
+    const letter = Array.from(text.normalize("NFC")).find(char => !encodePdfDoc(char));
+
+    throw new PdfError(
+      "invalid-use",
+      `The ${name} cannot have the character "${letter}" with the algorithm ${algorithm}. Use aes-256. The document is not protected`,
     );
   }
 
@@ -461,12 +477,12 @@ export class Security {
     // One that is undefined can be a setting that is missing, and is not the same as none
     const hasUser = "userPassword" in options;
     const user = hasUser
-      ? newPassword(options.userPassword, revision, "userPassword")
+      ? newPassword(options.userPassword, algorithm, "userPassword")
       : new Uint8Array(0);
     const owner =
       options.ownerPassword === undefined
         ? randomBytes(32)
-        : newPassword(options.ownerPassword, revision, "ownerPassword");
+        : newPassword(options.ownerPassword, algorithm, "ownerPassword");
     const permissions = writePermissions(options.permissions);
 
     if (!hasUser && permissions === writePermissions()) {
