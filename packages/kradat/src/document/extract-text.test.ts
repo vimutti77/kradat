@@ -90,6 +90,19 @@ describe("words", () => {
     expect(textOf(`3 Tc ${at(10, 100, "no")}`)).toBe("n o");
   });
 
+  // All gaps but one are the same here, so the words were taken for a title: "AorB"
+  it("are apart if only some letters have a gap between them", () => {
+    const page = (words: string[]) =>
+      `${at(10, 130, "text with a few spaces")} 1 0 0 1 10 100 Tm [${words
+        .map(word => show(word).replace(" Tj", ""))
+        .join(" -300 ")}] TJ`;
+    const read = (...words: string[]) => textOf(page(words)).split("\n")[1];
+
+    expect(read("A", "or", "B")).toBe("A or B");
+    expect(read("5", "x", "10")).toBe("5 x 10");
+    expect(read("T", "I", "T", "L", "E")).toBe("TITLE");
+  });
+
   it("move on by the space for words only at a space", () => {
     const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
       font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
@@ -213,6 +226,24 @@ describe("lines", () => {
       ...left,
       ...right,
     ]);
+  });
+
+  // The wide spaces looked like those between the cells of a table
+  it("are read column by column if their words are far apart", () => {
+    const left = ["words  that fill all", "of the  line and go", "on  below in the next"];
+    const right = ["side  that goes on too", "with  some more words", "until the  end of it"];
+    const wide = (x: number, y: number, text: string) => {
+      const [first, second] = text.split("  ");
+
+      return `${at(x, y, first)} ${at(x + first.length * 5 + 14, y, second)}`;
+    };
+    const content = [left, right].flatMap((lines, column) =>
+      lines.map((text, i) => wide(10 + column * 150, 100 - i * 12, text)),
+    );
+
+    expect(textOf(content.join(" ")).split("\n")).toEqual(
+      [...left, ...right].map(text => text.replace("  ", " ")),
+    );
   });
 
   it("are read column by column if they are short, but not beside each other", () => {
@@ -420,6 +451,31 @@ describe("from right to left", () => {
     expect(words("ab 12 cd 17% :בא")).toBe("ab 12 cd אב: 17%");
     // How deep the brackets are depends on what they are around
     expect(words("ab (cd) )ab( :בא")).toBe("אב: (ab) ab (cd)");
+  });
+
+  // They were read as ")12(", as if it was text from left to right
+  it("has numbers in brackets that are a line or a cell of their own", () => {
+    const chars = "אבגדAB 012,.()[]";
+    const lines = (...texts: string[]) =>
+      textOf(texts.map((text, i) => at(10, 100 - i * 12, text, chars)).join(" "), {
+        font: fontOf(chars),
+      }).split("\n");
+
+    expect(lines("דג בא", ")12.00(")).toEqual(["אב גד", "(12.00)"]);
+    expect(lines("דג בא", "(12.00)")).toEqual(["אב גד", "(12.00)"]);
+    expect(lines("דג בא", ")AB(")).toEqual(["אב גד", "(AB)"]);
+    // A bracket without its other one can be right
+    expect(lines("דג בא", "1)")).toEqual(["אב גד", "1)"]);
+    // Intervals of numbers are written like that where nothing goes to the left
+    expect(lines("AB AB", "]0,1[")).toEqual(["AB AB", "]0,1["]);
+  });
+
+  // The bracket on the left looked as if it stood behind "(AB)", and not at the end of the Hebrew
+  it("has brackets around its last word in text from left to right", () => {
+    const chars = "אבגדAB ()";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    expect(words("(AB) )דג( בא AB AB")).toBe("(AB) אב (גד) AB AB");
   });
 
   it("goes the way of the page if both make sense", () => {
@@ -1149,5 +1205,49 @@ describe("text that was drawn", () => {
     expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
     expect(text.lines[0].box.x).toBeCloseTo(30, 1);
     expect(text.lines[0].spans[0].fontName).toBe("Helvetica");
+  });
+
+  // Fonts without one picture for all of them put several on top of each other
+  it("has pictures that are made of several ones", () => {
+    const family = ["👨\u200d", "👩\u200d", "👧"];
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 1000 },
+        { name: "picture", chars: "👨👩👧", width: 1000 },
+        { name: "letter", chars: "ab ", width: 500 },
+      ]),
+    );
+    const page = addPage(createPdf());
+
+    drawText(page, { text: `a ${family.join("")} b`, x: 10, y: 10 }, { font });
+
+    for (const [i, x] of [14, 10, 12].entries()) {
+      drawText(page, { text: family[i], x, y: 50 }, { font });
+    }
+
+    expect(extractText(page).lines.map(({ text }) => text)).toEqual([
+      `a ${family.join("")} b`,
+      family.join(""),
+    ]);
+  });
+
+  // Brackets had the character that they have in the text, but programs read it from the left
+  it("has numbers in brackets from right to left", () => {
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 1000 },
+        ...Array.from("()12אב ", char => ({ name: `g${char}`, chars: char, width: 500 })),
+      ]),
+    );
+    const read = (text: string) => {
+      const page = addPage(createPdf());
+
+      drawText(page, { text, x: 10, y: 10 }, { font, width: 200, direction: "rtl" });
+
+      return extractText(page).text;
+    };
+
+    expect(read("(12)")).toBe("(12)");
+    expect(read("אב (12)")).toBe("אב (12)");
   });
 });

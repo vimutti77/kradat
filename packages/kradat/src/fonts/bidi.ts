@@ -163,6 +163,13 @@ function endsOfIsolates(classes: readonly BidiClass[]): Map<number, number> {
 const classesOf = (text: string): BidiClass[] =>
   Array.from(text, char => classOf(char.codePointAt(0)!));
 
+/** Whether a text has letters that go to the left. Programs turn what they read around only then */
+export const hasLettersToLeft = (text: string): boolean =>
+  !isPlain(text) &&
+  Array.from(text).some(
+    char => /[\p{L}\p{M}]/u.test(char) && /^(?:R|AL)$/.test(classOf(char.codePointAt(0)!)),
+  );
+
 /** The direction of a paragraph: that of its first letter. Undefined if it has none. */
 export function directionOf(text: string): TextDirection | undefined {
   if (isPlain(text)) {

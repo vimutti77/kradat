@@ -1,7 +1,7 @@
 /** Puts the glyphs of a page together to words and lines, in the order that people read them. */
 
 import { balanceOf, isTurned, signsBehindLetters, toReadingOrder } from "./direction";
-import { clustersOf, isBlank, isMark, joinText } from "./letters";
+import { clustersOf, isBlank, isJoined, isMark, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 
 /** A glyph in its line: `start` and `end` go along the line, whatever its angle is */
@@ -111,9 +111,10 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
       const start = last.start + along;
       const end = start + length;
       const gap = start - last.end;
+      const isSign = isMark(text) || isJoined(current.glyphs.at(-1)?.text);
       const isAlongside =
         alongX * last.glyph.alongX + alongY * last.glyph.alongY > MIN_COSINE &&
-        Math.abs(up) < em * (isMark(text) ? 1.2 : 0.5);
+        Math.abs(up) < em * (isSign ? 1.2 : 0.5);
 
       // Bold text can be made by drawing each letter twice
       if (
@@ -125,13 +126,7 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
         continue;
       }
 
-      if (
-        isAlongside &&
-        isMark(text) &&
-        !current.isBackwards &&
-        gap > -em * 1.5 &&
-        gap < em * 0.5
-      ) {
+      if (isAlongside && isSign && !current.isBackwards && gap > -em * 1.5 && gap < em * 0.5) {
         // Signs can be anywhere around their letter
         current.glyphs.push({ text, start, end, glyph });
         last.end = Math.max(last.end, end);
@@ -633,11 +628,15 @@ function isRunningText(
   );
 
   if (withCells.length > rows.length * 0.3) {
-    return search.areColumns(rows, () => {
-      const inner = hasLongLines(rows) ? findColumns(rows, search, true) : undefined;
+    return (
+      search.areColumns(rows, () => {
+        const inner = hasLongLines(rows) ? findColumns(rows, search, true) : undefined;
 
-      return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
-    });
+        return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
+      }) ||
+      // Narrow columns that are justified have wide gaps as well, at another place in each line
+      (hasLongLines(rows) && isApart())
+    );
   }
 
   if (!hasLongLines(rows)) {
@@ -756,7 +755,8 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
       start - end > limit &&
       !isBlank(last.text) &&
       !isBlank(glyph.text) &&
-      !isMark(glyph.text)
+      !isMark(glyph.text) &&
+      !isJoined(last.text)
     ) {
       result.push({ text: " ", start: end, end: start });
     }
@@ -809,8 +809,9 @@ function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolea
   }
 
   const middle = between.sort((a, b) => a - b)[between.length >> 1];
+  // In words such as "A or B", the letters without a gap show that the others are spaces
   const isEven =
-    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6;
+    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.7;
   // If all gaps are the same, they are the spaces between short words
   const hasWords = hasSpaces || hasBlank || widest > middle + size * SPACE;
 
