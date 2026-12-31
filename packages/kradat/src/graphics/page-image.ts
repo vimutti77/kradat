@@ -6,6 +6,7 @@ import type { Quad } from "../text/page-text";
 import type { DrawingContext } from "./context";
 import { BLACK, chooseFill, type Fill, fillOfPattern } from "./fill";
 import { type Box, boxAround, boxFromArray, intersect, Matrix, type Point } from "./matrix";
+import { placedIn, viewOf } from "./places";
 import { ContentWalker, ownMatrix, type WalkOptions } from "./walk-content";
 
 /** An image on a page */
@@ -268,6 +269,12 @@ export function extractImages(page: PdfPage): PageImage[] {
   const reader = new ImageReader(page.context, walkOptions);
 
   reader.read(shownContent, walkOptions.resources, walkOptions.matrix);
+
+  const view = viewOf(page);
+
+  for (const { box, quad } of reader.images) {
+    placedIn(view, box, quad);
+  }
 
   return reader.images;
 }

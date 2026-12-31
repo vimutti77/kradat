@@ -1447,6 +1447,40 @@ describe("Pages with parts that are taken out", () => {
     expect(extractText(page).lines.map(({ text }) => text)).toEqual(["One", "Two", "Six", "Ten"]);
   });
 
+  // Only whole matches stayed at the right place
+  it("finds everything again that Kradat returned before", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 200 } });
+    const names = ["One 11", "Two 22", "Six 66", "Ten 10"];
+
+    for (const [i, text] of names.entries()) {
+      drawText(page, { text, x: 10, y: 10 + i * 20 });
+    }
+
+    const data = deflateSync(new Uint8Array(6));
+    const image = makePng({ width: 2, height: 2, bits: 8, type: 0, data });
+
+    drawImage(page, { image, x: 10, y: 100 }, { width: 20 });
+    addNote(page, { contents: "Secret", x: 10, y: 150 });
+
+    const text = extractText(page);
+    const [first, second] = text.lines;
+    const [found] = extractImages(page);
+    const [{ box }] = getAnnotations(page);
+
+    updatePage(page, { rotation: 90 });
+    redact(page, {
+      quads: [...findText(text, "10"), ...findText(text, "66")].flatMap(m => m.quads),
+    });
+    redact(page, [first.box, { quads: [second.spans[0].quad] }, found.box, box]);
+
+    expect(extractText(page).text).toBe("Six\nTen");
+    expect(extractImages(page)).toEqual([]);
+    expect(getAnnotations(page)).toEqual([]);
+    // In text that was read before, the numbers of the caller are still the places of before
+    expect(extractTextIn(text, { x: 10, y: 10, width: 90, height: 12 })).toBe("One 11");
+  });
+
   // It stayed on the other page, and in the file, with what somebody had to remove
   it("removes a comment from all pages that have it", () => {
     const pdf = loadPdf(

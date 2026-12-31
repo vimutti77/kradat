@@ -7,6 +7,7 @@ import { PdfDict, type PdfRef, PdfStream, type PdfValue } from "./values";
 
 const END = ascii("end");
 const OBJ = ascii("obj");
+const END_OBJECT = ascii("endobj");
 
 export interface FileObject {
   num: number;
@@ -14,6 +15,8 @@ export interface FileObject {
   value: PdfValue;
   /** Where the object ends in the file. `endobj` can follow */
   end: number;
+  /** Whether it was read up to its own end, and not only up to the limit */
+  isWhole: boolean;
 }
 
 /** More white space than any program writes in one place. Damaged files can lead there thousands of times */
@@ -66,17 +69,29 @@ export function headerStart(bytes: Uint8Array, obj: number): number | undefined 
   return skipBack(isDigit) && skipBack(isSpace) && skipBack(isDigit) ? at : undefined;
 }
 
-/** Where the next object starts, or the end of the file. */
-export function nextHeader(bytes: Uint8Array, from: number): number {
+/**
+ * Where the next object starts, or the end of the file.
+ *
+ * @param isBehindEnd Whether only those count that stand behind the end of another object. A text can say "12 0 obj" too
+ */
+export function nextHeader(bytes: Uint8Array, from: number, isBehindEnd = false): number {
   for (let at = find(bytes, OBJ, from); at >= 0; at = find(bytes, OBJ, at + 1)) {
     const start = headerStart(bytes, at);
 
-    if (start !== undefined && start >= from) {
+    if (start !== undefined && start >= from && (!isBehindEnd || isAfterEnd(bytes, start))) {
       return start;
     }
   }
 
   return bytes.length;
+}
+
+function isAfterEnd(bytes: Uint8Array, pos: number): boolean {
+  while (pos > 0 && CHAR_CLASS[bytes[pos - 1]] === SPACE) {
+    pos--;
+  }
+
+  return new Reader(bytes, Math.max(0, pos - END_OBJECT.length)).take("endobj");
 }
 
 /**
@@ -125,15 +140,16 @@ function finish(
         gen,
         value: new PdfStream(value, bytes.subarray(range.start, range.end)),
         end: range.end,
+        isWhole: range.isWhole,
       };
     }
   }
 
-  return { num, gen, value, end };
+  return { num, gen, value, end, isWhole: !reader.isCut };
 }
 
 /** Where an object ends that has all of its parts. Many files have no `endobj` */
-const isAtEnd = (reader: Reader): boolean => {
+export const isAtEnd = (reader: Reader): boolean => {
   reader.skipSpace();
 
   const { pos } = reader;
@@ -266,7 +282,7 @@ function findStreamData(
   pos: number,
   dict: PdfDict,
   limit: (from: number) => number,
-): { start: number; end: number } {
+): { start: number; end: number; isWhole: boolean } {
   let start = pos;
 
   while (bytes[start] === 0x20 || bytes[start] === 0x09) {
@@ -293,15 +309,16 @@ function findStreamData(
     }
 
     if (reader.take("endstream") || reader.take("endobj")) {
-      return { start, end: start + length };
+      return { start, end: start + length, isWhole: true };
     }
   }
 
   // The length is wrong or missing
   const last = Math.max(start, limit(start));
   let end = findEnd(bytes, start, last);
+  const isWhole = end < last;
 
-  if (end < last) {
+  if (isWhole) {
     // The line end in front of the keyword is not part of the data. If the one behind
     // `stream` is only a line feed, a carriage return here is data
     const usesReturns = bytes[start - 1] === 0x0d || bytes[start - 2] === 0x0d;
@@ -310,7 +327,7 @@ function findStreamData(
     end -= end > start && bytes[end - 1] === 0x0d && usesReturns ? 1 : 0;
   }
 
-  return { start, end };
+  return { start, end, isWhole };
 }
 
 /**

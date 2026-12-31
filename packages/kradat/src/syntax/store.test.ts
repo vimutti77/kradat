@@ -1,5 +1,6 @@
 import {
   bytesOf,
+  countCalls,
   makePdf,
   makePdfText,
   ONE_PAGE,
@@ -10,6 +11,7 @@ import {
 import { describe, expect, it } from "bun:test";
 
 import { PdfError } from "./errors";
+import { Reader } from "./reader";
 import { ObjectStore } from "./store";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
@@ -200,6 +202,45 @@ describe("damaged files", () => {
     const store = open(`${text.slice(0, text.indexOf("xref\n0 1"))}4 0 obj (newer) endobj`);
 
     expect(String(store.get(4))).toBe("newer");
+  });
+
+  // The search began again for each length that was not found yet, so 4000 pages took minutes or all of the stack
+  it("are found if the table is wrong and the lengths of streams are objects behind them", () => {
+    const pages = Array.from({ length: 50 }, (_, i) => 10 + i * 2);
+    const file = makePdfText({
+      objects: {
+        ...ONE_PAGE,
+        ...Object.fromEntries(
+          pages.flatMap(num => [
+            [num, `<</Length ${num + 1} 0 R>>\nstream\nendobj ${num}\nendstream`],
+            [num + 1, `${`endobj ${num}`.length}`],
+          ]),
+        ),
+      },
+    });
+    let read: Array<string | undefined> = [];
+    const count = countCalls(Reader.prototype, "value", () => {
+      const store = open(file.replace(/^\d{10} 00000 n/gm, "0000000001 00000 n"));
+
+      read = pages.map(num => streamText(store.get(num)));
+    });
+
+    expect(read).toEqual(pages.map(num => `endobj ${num}`));
+    expect(count).toBeLessThan(1000);
+  });
+
+  // The text was taken for the beginning of an object, and the comment lost everything after it
+  it("do not end at a text that looks like an object, also below an object without an end", () => {
+    const store = open(
+      `%PDF-1.7\n1 0 obj${ONE_PAGE[1]}endobj\n2 0 obj${ONE_PAGE[2]}endobj\n3 0 obj${ONE_PAGE[3]}endobj\n` +
+        "4 0 obj\n<</Title(smile :( now)>>\nendobj\n" +
+        "5 0 obj\n<</Contents(It begins with 12 0 obj and ends)/T(Mali)>>\nendobj\ntrailer\n<</Root 1 0 R>>",
+    );
+    const comment = store.get(5) as PdfDict;
+
+    expect(comment.text("Contents")).toBe("It begins with 12 0 obj and ends");
+    expect(comment.text("T")).toBe("Mali");
+    expect(store.get(12)).toBeNull();
   });
 
   it("do not take objects from inside of a stream", () => {

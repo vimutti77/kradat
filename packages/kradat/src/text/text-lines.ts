@@ -29,6 +29,8 @@ export interface GlyphLine {
 export const LARGE_GAP = 1;
 /** A smaller gap is no space between words. The usual one is about 0.25 */
 const SPACE = 0.17;
+/** Fonts can put two letters closer to each other by this much, such as "T" and "A" */
+const KERNING = 0.16;
 
 export interface LinesOptions {
   /** Without it, all text at the same height is one line */
@@ -597,23 +599,49 @@ function areColumns(rows: readonly Row[], middle: number, search: ColumnSearch):
   return aligned.length <= Math.min(left.length, right.length) * 0.7 && isApart();
 }
 
-/** Whether most lines have a wide gap at the same place, as between the cells of a table. */
+/**
+ * Whether the lines have gaps at the same place, as between the cells of a table: most of them a wide one, or half of
+ * them any and the others no text there. Text that fills its cell leaves a narrow gap, and the last cells can be empty.
+ */
 function hasCells(rows: readonly Row[]): boolean {
-  const sides = rows.flatMap(row =>
-    row.flatMap(({ start, size }, i) =>
-      i > 0 && start - row[i - 1].end > size * LARGE_GAP
-        ? [
-            { at: row[i - 1].end, step: 1 },
-            { at: start, step: -1 },
-          ]
-        : [],
-    ),
-  );
-  let open = 0;
+  const sides: Array<{ at: number; step: number; wide: number; inside: number }> = [];
+  const addGap = (from: number, to: number, isInside: boolean, isWide: boolean): void => {
+    const [inside, wide] = [Number(isInside), Number(isWide)];
+
+    if (to > from) {
+      sides.push(
+        { at: from, step: 1, inside, wide },
+        { at: to, step: -1, inside: -inside, wide: -wide },
+      );
+    }
+  };
+
+  for (const row of rows) {
+    addGap(-Infinity, row[0].start, false, false);
+    row.forEach(({ start, size }, i) => {
+      if (i > 0) {
+        const { end } = row[i - 1];
+
+        addGap(end, start, true, start - end > size * LARGE_GAP);
+      }
+    });
+    addGap(row.at(-1)!.end, Infinity, false, false);
+  }
+
+  const open = { any: 0, inside: 0, wide: 0 };
 
   return sides
     .sort((a, b) => a.at - b.at || a.step - b.step)
-    .some(({ step }) => (open += step) > rows.length * 0.7);
+    .some(({ step, inside, wide }) => {
+      open.any += step;
+      open.inside += inside;
+      open.wide += wide;
+
+      return (
+        open.wide > rows.length * 0.7 ||
+        (open.any === rows.length && open.inside >= rows.length * 0.5)
+      );
+    });
 }
 
 /** Whether lines are long enough for sentences, and more than numbers. */
@@ -828,12 +856,14 @@ function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolea
   }
 
   const middle = between.sort((a, b) => a - b)[between.length >> 1];
-  const isLess = (gap: number) => gap < middle - size * 0.1;
-  // In words such as "A or B", the letters without a gap show that the others are spaces. Larger gaps can be spaces in
-  // a title such as "T O  D O"
+  const kerned = middle - size * KERNING;
+  const isLike = (gap: number) => gap > kerned && gap < middle + size * 0.1;
+  // In words such as "A or B", the letters without a gap show that the others are spaces. In a title such as "TOTAL",
+  // the gap of "TA" is only smaller. Larger gaps can be spaces in a title such as "T O  D O"
+  const isNone = (gap: number) => gap < Math.min(least, kerned);
   const isEven =
-    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6 &&
-    between.filter(isLess).length < between.length * 0.1;
+    between.filter(isLike).length > between.length * 0.6 &&
+    between.filter(isNone).length < between.length * 0.1;
   // If all gaps are the same, they are the spaces between short words
   const hasWords = hasSpaces || hasBlank || widest > middle + size * SPACE;
 

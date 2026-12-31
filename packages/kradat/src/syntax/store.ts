@@ -71,6 +71,8 @@ export class ObjectStore implements RefTarget {
   private fileSize = Infinity;
   /** All objects in the file, looked for when a position is wrong */
   private found?: FoundObjects;
+  /** While Kradat looks for them */
+  private search?: { isFirst: boolean; isEnough: boolean };
   /** Reads those of the file that is the source now */
   private objects?: ObjectReader;
 
@@ -563,7 +565,13 @@ export class ObjectStore implements RefTarget {
     }
 
     // The position is wrong. Look where the object really is
-    this.found ??= findObjects(bytes, this.fileRef);
+    if (this.search?.isFirst) {
+      this.search.isEnough = false;
+
+      return undefined;
+    }
+
+    this.found ??= this.findAll(bytes);
 
     const actual = this.found.objects.get(num);
 
@@ -571,9 +579,45 @@ export class ObjectStore implements RefTarget {
       return undefined;
     }
 
-    entries.set(num, actual);
+    if (!this.search) {
+      entries.set(num, actual);
+    }
 
     return readObject(bytes, actual.pos, this.fileRef, actual.limit);
+  }
+
+  /**
+   * Find out where the objects really are. The streams on the way need their lengths, which are objects at wrong places as
+   * well. Each of them began a search of its own, inside of the others. So the first search does without these
+   * lengths, and the second one knows where they are.
+   */
+  private findAll(bytes: Uint8Array): FoundObjects {
+    const read = [this.loaded, this.packed];
+    const before = read.map(objects => new Set(objects.keys()));
+    const find = (isFirst: boolean): FoundObjects => {
+      this.search = { isFirst, isEnough: true };
+
+      const found = findObjects(bytes, this.fileRef);
+
+      // What was read meanwhile can be missing, or be from a wrong place
+      for (const [i, objects] of read.entries()) {
+        for (const num of [...objects.keys()]) {
+          if (!before[i].has(num)) {
+            objects.delete(num);
+          }
+        }
+      }
+
+      return found;
+    };
+
+    this.found = find(true);
+
+    const found = this.search?.isEnough ? this.found : find(false);
+
+    this.search = undefined;
+
+    return found;
   }
 
   private readPacked(num: number, entry: XrefEntry & { type: "packed" }): PdfValue {

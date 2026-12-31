@@ -2,6 +2,7 @@ import type { PdfPage } from "../document/page";
 import type { Font } from "../fonts/font";
 import type { Color } from "../graphics/color";
 import { type Box, boxFromArray } from "../graphics/matrix";
+import { placedIn, viewOf } from "../graphics/places";
 import type { FontChoice } from "../graphics/text-layout";
 import { textSizeOf } from "../graphics/values";
 import { type Reporter, reportValue, wordOf, type Words } from "../syntax/errors";
@@ -60,7 +61,10 @@ export function placeOf(
         return (page = pages.includes(page) ? page : (pages.at(-1) ?? page));
       },
       get box() {
-        return boxOn(this.page, dict) ?? { x: 0, y: 0, width: 0, height: 0 };
+        return placedIn(
+          viewOf(this.page),
+          boxOn(this.page, dict) ?? { x: 0, y: 0, width: 0, height: 0 },
+        );
       },
       dict,
     };

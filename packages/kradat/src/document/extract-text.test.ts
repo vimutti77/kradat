@@ -116,6 +116,20 @@ describe("words", () => {
     }
   });
 
+  // Fonts put some letters closer to each other. One such gap counted as if it showed that all others are spaces:
+  // "To t a l". So findText() found nothing, and redact() left the word in the file
+  it("stay whole in titles with wide letters and kerning", () => {
+    const page = (title: string) =>
+      `${at(10, 130, "text with a few spaces")} 2.1 Tc 1 0 0 1 10 100 Tm [${title
+        .split("|")
+        .map(part => show(part).replace(" Tj", ""))
+        .join(" 111 ")}] TJ`;
+
+    for (const title of ["T|otal", "T|oday", "V|ALUE", "W|A|TER BILL"]) {
+      expect(textOf(page(title)).split("\n")[1]).toBe(title.replaceAll("|", ""));
+    }
+  });
+
   it("move on by the space for words only at a space", () => {
     const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
       font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
@@ -276,6 +290,35 @@ describe("lines", () => {
     );
 
     expect(text.split("\n")).toEqual(rows.map(row => row.join(" ")));
+  });
+
+  // Text that fills its cell leaves no wide gap, and rows can end with empty cells. Half of the columns were read first
+  it("are read row by row in a table that was written column by column with full and empty cells", () => {
+    const rows = [
+      ["report department month", "address", "paid report street numb", "city telephone"],
+      ["name", "bill country address re", "number country meter", "order north telephone p"],
+      [
+        "reading department",
+        "delivery paid bill addr",
+        "bill month street",
+        "account country paid",
+      ],
+      [
+        "invoice terms open cont",
+        "river number address",
+        "account terms",
+        "north country open mete",
+      ],
+      ["paid office", "account department pric", "month due paid number", ""],
+    ];
+    const content = [0, 1, 2, 3].flatMap(column =>
+      rows.map((row, i) => at(10 + column * 123, 150 - i * 15, row[column])),
+    );
+    const { text } = extractText(
+      pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, { size: { width: 520, height: 200 } }),
+    );
+
+    expect(text.split("\n")).toEqual(rows.map(row => row.join(" ").trim()));
   });
 
   it("are read column by column if they are short, but not beside each other", () => {
