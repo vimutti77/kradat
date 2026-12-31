@@ -482,6 +482,11 @@ describe("extending signatures", () => {
 
     // Without that, the first server is not valid anymore, and so nobody confirms the date
     expect((await check(signed, { date: IN_2029 }))[0].trustProblem).toBe("expired");
+    // An invalid date is before and after nothing, so certificates were trusted that had expired or were revoked
+    await expect(check(signed, { date: new Date("31/12/2029") })).rejects.toThrow(
+      "The date has to be a valid Date",
+    );
+
     expect((await check(first, { date: IN_2029 }))[0].isTrusted).toBe(true);
     expect((await check(first, { date: IN_2040 }))[0].isTrusted).toBe(false);
 

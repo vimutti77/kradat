@@ -294,8 +294,20 @@ export function needNames(given: object, name: string): void {
 }
 
 /** The same where nobody may go on without a value: something would be less safe than it seems, or gone for good. */
-export const strictOptionsOf = <T extends object>(given: T | undefined): T =>
-  optionsOf(given, STRICT);
+export function strictOptionsOf<T extends object>(given: T | undefined): T {
+  const options = optionsOf(given, STRICT);
+  const { date }: { date?: Partial<Date> } = options;
+
+  // Each comparison with an invalid date is false, so certificates that have expired looked fine
+  if (date !== undefined && !Number.isFinite(date.getTime?.())) {
+    throw new PdfError(
+      "invalid-use",
+      `The date has to be a valid Date, and cannot be ${date.getTime ? "an invalid one" : whatIs(date)}`,
+    );
+  }
+
+  return options;
+}
 
 const STRICT: Reporter = {
   report(error) {

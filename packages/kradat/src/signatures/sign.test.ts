@@ -108,6 +108,13 @@ describe("sign", () => {
     );
   });
 
+  // It was a RangeError
+  it("needs a valid date", async () => {
+    await expect(
+      sign(load(), await signerFrom("rsa"), { date: new Date("31/12/2026") }),
+    ).rejects.toThrow("The date has to be a valid Date, and cannot be an invalid one");
+  });
+
   it("says who has signed, when, where and why", async () => {
     const file = await sign(load(), await signerFrom("rsa"), {
       reason: "ตรวจรับงานแล้ว",
