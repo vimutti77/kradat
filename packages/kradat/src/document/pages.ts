@@ -62,9 +62,10 @@ export function addPage(pdf: PdfDocument, options: AddPageOptions = {}): PdfPage
 }
 
 /**
- * Remove a page. When you save the document, everything that only this page used is left out.
+ * Remove a page. When you save the document, Kradat leaves out everything that only this page used.
  * Links, buttons and bookmarks that lead to the page stay, but do nothing, and `savePdf()` gives a
- * warning for them. Nothing happens if the page is not in the document anymore.
+ * warning for them. To give away only some pages of a document, use `extractPages()`. Nothing happens
+ * if the page is not in the document anymore.
  *
  * @param page A page of this document, such as `pdf.pages[0]`
  */

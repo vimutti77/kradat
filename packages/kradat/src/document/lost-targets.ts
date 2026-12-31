@@ -6,7 +6,10 @@ import { deref, PdfDict, PdfRef, type PdfValue, toDict } from "../syntax/values"
 import { eachBookmark } from "./bookmarks";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
+import { leaveParts } from "./document-parts";
+import { forgetObjects } from "./forget-objects";
 import type { PdfPage } from "./page";
+import { drawnOnlyBy } from "./removed-resources";
 
 /** How many there are of each kind */
 export interface LostTargets {
@@ -74,16 +77,26 @@ export function warnOfLostTargets(
  * Leave out what is still in the document of the pages that `removePage()` has removed, and tell what leads to them. What
  * led to nowhere before is not its fault.
  */
-export function finishRemoval(pdf: PdfDocument): void {
+export function finishRemoval(pdf: PdfDocument, incremental: boolean): void {
   const { catalog, context, list, removedPages } = pdf;
+  const { objects } = context;
   const removed = [...removedPages.values()].flatMap(page => page.dict.array("Annots") ?? []);
   const left = new Set(removed.length > 0 ? list.pages.flatMap(annotationsOf) : []);
 
   for (const item of removed) {
     // Comments on other pages can answer one of these. Fields are gone already, or have other places
     if (item instanceof PdfRef && !left.has(item) && toDict(item)?.name("Subtype") !== "Widget") {
-      context.objects.remove(item);
+      objects.remove(item);
     }
+  }
+
+  leaveParts(removedPages.values(), list.pages, objects);
+
+  // Otherwise, the file still has all of it anyway
+  const gone = incremental ? new Set<PdfDict>() : drawnOnlyBy(removedPages.values(), list.pages);
+
+  if (gone.size > 0) {
+    forgetObjects({ gone, objects, tree: list.tree });
   }
 
   const isLost = (dict: PdfDict): boolean =>

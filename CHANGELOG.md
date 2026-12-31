@@ -11,8 +11,34 @@ still change, and this says what you have to change then.
   what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
   The codes are the same as before.
 
+### Security
+
+**If your app gives away single pages of a document**, with `extractPages()`, `addPagesFrom()`, `drawPage()` or `removePage()`,
+install this version. Version 0.5.0 did not fix everything. The new file could still contain parts of the other pages, although
+no viewer shows them:
+
+- **Images, drawings and names of layers**, if all pages of the file share one list of images and fonts. Files from jsPDF and some
+  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages.
+- **Words of tags**, such as alternative text, if a link, a bookmark or another tag leads to the tag of a removed page.
+- **Names of other parts of the document**, such as the customers in a file for printing (PDF/VT), and titles of articles.
+
+**If your app sets a new password** with `protectPdf()`: some files say that their metadata is not encrypted. Kradat kept this for
+the new password too, so everybody could read the metadata, such as the title. Now `protectPdf()` encrypts it, unless you set
+`plainMetadata`.
+
 ### Fixed
 
+- **Values were lost when flattening:** some files leave it to the viewer to draw the form. If one field of such a form had a letter that
+  its font does not have, `flattenForm()`, `flattenField()` and `flattenPdf()` used the old look of all fields, which is often empty.
+  Now they draw every value. A letter without a font is an error during development, as in other text. In production, there is a
+  warning, and the field shows a box instead of the letter.
+- **`setFormFonts()`** now also draws the fields that Kradat could not draw before, because of letters that no font had.
+- **Merging forms:** with `mergeFields`, there is a warning if viewers have to draw the form because a font lacks letters of a value. A place
+  that already shows the value keeps its look.
+- **Formatted text in a field** keeps its formatting if you change another field of a form that viewers draw.
+- **The background of a field** no longer gets one more drawing around it with each change. After about 40 changes, Chrome did not show the
+  background anymore.
+- **Links to a tag of the page** (`/SD`) work in copied pages. Viewers did nothing.
 - **Removing bookmarks:** `removeBookmark()` and `addBookmark(pdf, title, { before })` did nothing in rare cases, which is new in
   0.5.0. It happened after the same bookmark was removed twice, or if the file does not say which bookmark comes before each one.
   Later bookmarks were not removed, and new ones were lost.

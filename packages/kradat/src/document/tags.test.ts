@@ -45,6 +45,7 @@ import {
 } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
+import { addBookmark } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
@@ -1406,6 +1407,53 @@ describe("Tags of pages", () => {
 
     expect(dict.has("StructParents")).toBe(false);
     expect(objects.stream([...objects.keys()][0])!.dict.has("StructParents")).toBe(false);
+  });
+
+  // A bookmark, a link or another tag can lead to them, and so their words were still in the file
+  it("are not in the file anymore if something else leads to them", () => {
+    const { pdf, page } = newDocument();
+    const other = addPage(pdf, { size: SIZE });
+    const [first, second] = [page, other].map((on, i) => {
+      const tag = addTag(pdf.tags, "P");
+
+      tag.dict.set("T", PdfString.ofText(i === 0 ? "Hello" : "SECRET"));
+      drawText(on, { text: `Text ${i}`, ...AT }, { tag });
+
+      return tag;
+    });
+    const bookmark = addBookmark(pdf, "Two", { target: { page: other } });
+    const link = addLink(page, {
+      area: { ...AT, width: 9, height: 9 },
+      target: { page: other },
+    });
+
+    first.dict.set("Ref", [second.ref]);
+    bookmark.dict.set("SE", second.ref);
+    link.dict.set(
+      "A",
+      new PdfDict({
+        S: PdfName.of("GoTo"),
+        D: [other.ref, PdfName.of("Fit")],
+        SD: [second.ref, PdfName.of("Fit")],
+      }),
+    );
+
+    const file = savePdf(pdf);
+    const textIn = (result: PdfDocument) =>
+      new TextDecoder("latin1").decode(savePdf(result, { objectStreams: false }));
+    const copy = extractPages(loadPdf(file), [0, 1]);
+    const [left, on] = [loadPdf(file), { onWarning() {} }];
+
+    expect(textIn(extractPages(loadPdf(file, on), [0]))).not.toContain("SECRET");
+    removePage(left, left.pages[1]);
+    expect(textIn(left)).toContain("Hello");
+    expect(textIn(left)).not.toContain("SECRET");
+
+    // Viewers go to "SD" if there is one, and there was the element of the other document. They still go to the page
+    const action = getAnnotations(saved(copy).pages[0])[0].dict.dict("A")!;
+
+    expect(action.has("SD")).toBe(false);
+    expect(action.has("D")).toBe(true);
   });
 
   it("come back if something is drawn for them again", () => {

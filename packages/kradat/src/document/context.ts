@@ -22,6 +22,17 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
     return null;
   }
 
+  // Links can lead to an element of the tags (ISO 32000-2, 12.3.2.3), and with it to all others and what they say. The tags of
+  // the pages are copied on their own
+  if (dict.name("Type") === "StructElem" || (dict.has("S") && dict.dict("P")?.has("K"))) {
+    return null;
+  }
+
+  // The same for an article and its parts on other pages (12.4.3)
+  if (isBead(dict) || isBead(dict.dict("F"))) {
+    return null;
+  }
+
   // Buttons can refer to the fields that they send or empty, which would come along with what is filled in. They can name
   // them as well (12.7.5.2)
   if (
@@ -37,6 +48,10 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
   // Comments can refer to the one that they answer. The window of one is not in all files on the page
   return kind !== undefined && kind !== "Popup" && dict.has("Rect") ? null : undefined;
 }
+
+/** Whether it is a part of an article. All of them have these entries */
+const isBead = (dict: PdfDict | undefined): boolean =>
+  dict !== undefined && ["N", "V", "R"].every(key => dict.has(key));
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {

@@ -4,7 +4,7 @@ import { ByteBuffer } from "./bytes";
 import { CHAR_CLASS, HEX_VALUE, SPACE } from "./chars";
 import { PdfError } from "./errors";
 import { optionsOf, reporterOf } from "./options";
-import { deref, type PdfDict, PdfName, type PdfStream, toDict } from "./values";
+import { deref, type PdfDict, PdfName, PdfStream, toDict } from "./values";
 import { inflate } from "./zlib";
 
 /** Decoded streams larger than this are refused, unless the caller sets another limit */
@@ -53,6 +53,28 @@ export function filtersOf(dict: PdfDict): Filter[] {
         }
       : [],
   );
+}
+
+/**
+ * A stream without the filter that chooses how it is encrypted (7.4.10). The filter names one of the methods of its file, so it
+ * means nothing in another one. With another protection, the stream would not be encrypted at all.
+ */
+export function withoutCrypt(stream: PdfStream): PdfStream {
+  const filters = filtersOf(stream.dict);
+  const left = filters.filter(({ name }) => name !== "Crypt");
+
+  if (left.length === filters.length) {
+    return stream;
+  }
+
+  const names = left.map(({ name }) => PdfName.of(name));
+  const params = left.map(filter => filter.params ?? null);
+  const dict = stream.dict
+    .clone()
+    .set("Filter", names.length > 0 ? names : undefined)
+    .set("DecodeParms", params.some(Boolean) ? params : undefined);
+
+  return new PdfStream(dict, stream.data);
 }
 
 /** The data of a stream, without its filters */

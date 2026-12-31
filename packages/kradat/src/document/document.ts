@@ -40,7 +40,7 @@ export class PdfDocument {
    * @internal Leaves out what is left of them when the document is saved, and tells what leads to them, because an app can
    * still change that until then. Only `removePage()` brings it, so that apps without it are smaller
    */
-  finishRemoval: ((pdf: PdfDocument) => void) | undefined;
+  finishRemoval: ((pdf: PdfDocument, incremental: boolean) => void) | undefined;
   /** @internal Lets links with the number of a page lead to the page. Only files that were loaded can have some */
   nameNumberedPages: ((pdf: PdfDocument) => void) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */

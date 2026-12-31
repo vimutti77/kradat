@@ -166,6 +166,12 @@ This is what happens to everything that belongs to the pages:
   warning.
 - **[Signatures](signatures.md)** are left out with a warning, because they are only valid in the document that was
   signed.
+- **Settings of the document** are left out, such as the page that a viewer opens first, the settings for printing, and
+  the `info`.
+
+To give away only some pages of a document, use `extractPages()`. The new file contains nothing of the other pages. After
+`removePage()`, the content of the page is not in the file either. But the titles of bookmarks, the names of places and
+the titles of articles stay, because they belong to the document.
 
 If several documents contain the same picture or font, such as a logo, the merged file stores it only once. That can
 also shrink a single file, if a program stored the same picture again for each page: `mergePdfs([file])` keeps one copy.

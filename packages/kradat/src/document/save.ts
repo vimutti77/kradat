@@ -63,7 +63,7 @@ export function writePdf(
     pdf.list.nowNumbered();
   }
 
-  pdf.finishRemoval?.(pdf);
+  pdf.finishRemoval?.(pdf, incremental);
 
   if (!incremental) {
     pdf.list.tree.repair();

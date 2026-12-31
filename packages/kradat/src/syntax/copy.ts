@@ -1,5 +1,6 @@
 /** Copies objects from one document to another, with everything they refer to. */
 
+import { withoutCrypt } from "./filters";
 import { type ObjectStore, sameValue } from "./store";
 import { PdfDict, PdfName, PdfRef, PdfStream, type PdfValue } from "./values";
 
@@ -123,6 +124,14 @@ export class ObjectCopier {
   private readonly unshared = new Set<number>();
   /** Objects that have their number already, but not their content */
   private readonly pending: Array<[from: PdfRef, to: PdfRef]> = [];
+  /** What is copied of something that has resources, which take long to look at */
+  private readonly prepared = new Map<PdfDict, PdfDict | PdfStream>();
+
+  /**
+   * What to copy instead of something that has resources. Everything by default. Only what copies a part of a document
+   * sets this, so that apps without it are smaller.
+   */
+  prepare: ((value: PdfDict | PdfStream) => PdfDict | PdfStream) | undefined;
 
   constructor(
     readonly from: ObjectStore,
@@ -159,10 +168,12 @@ export class ObjectCopier {
     this.copies.set(ref.num, value);
   }
 
-  private copyValue(value: PdfValue): PdfValue {
-    if (value instanceof PdfRef) {
-      return value.document === this.from ? this.copyRef(value) : value;
+  private copyValue(original: PdfValue): PdfValue {
+    if (original instanceof PdfRef) {
+      return original.document === this.from ? this.copyRef(original) : original;
     }
+
+    const value = this.toCopy(original);
 
     if (Array.isArray(value)) {
       return value.map(item => this.copyValue(item));
@@ -172,9 +183,31 @@ export class ObjectCopier {
       return this.copyDict(value);
     }
 
-    return value instanceof PdfStream
-      ? new PdfStream(this.copyDict(value.dict), value.data)
-      : value;
+    if (value instanceof PdfStream) {
+      const { dict, data } = withoutCrypt(value);
+
+      return new PdfStream(this.copyDict(dict), data);
+    }
+
+    return value;
+  }
+
+  private toCopy(value: PdfValue): PdfValue {
+    const dict = value instanceof PdfStream ? value.dict : value;
+
+    if (
+      !this.prepare ||
+      !(value instanceof PdfDict || value instanceof PdfStream) ||
+      !(dict instanceof PdfDict && dict.has("Resources"))
+    ) {
+      return value;
+    }
+
+    const known = this.prepared.get(dict) ?? this.prepare(value);
+
+    this.prepared.set(dict, known);
+
+    return known;
   }
 
   private copyDict(dict: PdfDict): PdfDict {
@@ -214,7 +247,7 @@ export class ObjectCopier {
 
   /** The copy of something that pages are drawn with, unless it belongs to its document. */
   private share(ref: PdfRef, depth = 0, owner?: PdfValue): PdfValue | undefined {
-    const { num, value } = ref;
+    const { num } = ref;
     const known = this.copies.get(num);
 
     if (known !== undefined || this.unshared.has(num) || depth > MAX_SHARED_DEPTH) {
@@ -223,6 +256,8 @@ export class ObjectCopier {
 
     // Until it is known, also for what contains itself
     this.unshared.add(num);
+
+    const value = this.toCopy(ref.value);
 
     if (!canBeShared(value, depth > 0) || !this.shareAll(value, depth + 1)) {
       return undefined;

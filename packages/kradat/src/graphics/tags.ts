@@ -652,8 +652,12 @@ export class TagTree implements Pending {
   private readonly parentTree = new PdfDict();
   /** Whether pages or annotations were removed that elements can still have */
   private isOutdated = false;
-  /** Elements that are no longer in the tree, because nothing was left of them */
-  private readonly gone = new Set<PdfDict>();
+  /**
+   * Elements that are no longer in the tree, because nothing was left of them. The file does not have their objects, because
+   * a bookmark or another element can still lead to them (12.3.3), and they say what was there. But a caller can add
+   * something to them again
+   */
+  private readonly gone = new Map<PdfDict, { ref?: PdfRef; parent?: PdfDict }>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
   /** Objects that are not on some pages anymore */
@@ -1071,10 +1075,12 @@ export class TagTree implements Pending {
 
   /** Put a tag back that lost all that it had, and now has something again. */
   restore({ dict, ref }: PdfTag): void {
-    const parent = dict.dict("P");
+    const parent = this.gone.get(dict)?.parent;
 
     if (this.gone.delete(dict) && parent) {
       const name = dict.text("ID");
+
+      this.objects.set(ref, dict);
 
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
 
@@ -1169,6 +1175,7 @@ export class TagTree implements Pending {
     const empty = new Set<PdfDict>();
     /** Those that are empty now, but stay for the others beside them */
     const kept = new Set<PdfDict>();
+    const refs: PdfRef[] = [];
 
     // What is in an element comes behind it
     for (const element of [...this.elements()].reverse()) {
@@ -1184,10 +1191,17 @@ export class TagTree implements Pending {
         for (const part of parts) {
           elementsIn(part).forEach(kid => parts.add(kid));
           part.set("K", undefined);
-          this.gone.add(part);
+
+          const ref = this.objects.refOf(part);
+
+          this.gone.set(part, { ref, parent: part.dict("P") });
+          refs.push(...(ref ? [ref] : []));
         }
       }
     }
+
+    // Not before all of them are found, because they lead to each other
+    refs.forEach(ref => this.objects.remove(ref));
   }
 
   /**

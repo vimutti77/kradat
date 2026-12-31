@@ -2,6 +2,7 @@
 
 import { ascii, ByteBuffer, plainBytes, randomBytes } from "./bytes";
 import { PdfError } from "./errors";
+import { withoutCrypt } from "./filters";
 import type { Security } from "./security";
 import { serialize } from "./serialize";
 import { type ObjectStore, sameValue, type SourceFile } from "./store";
@@ -260,8 +261,10 @@ class FileWriter {
     private readonly generation: (num: number) => number = () => 0,
   ) {}
 
-  object(num: number, value: PdfValue, encrypt = true): void {
-    const { out } = this;
+  object(num: number, object: PdfValue, encrypt = true): void {
+    const { out, security, store } = this;
+    const isOther = object instanceof PdfStream && security !== store.security;
+    const value = isOther ? withoutCrypt(object) : object;
     const gen = this.generation(num);
 
     this.entries.set(num, { type: "plain", pos: out.length, gen });
@@ -271,7 +274,7 @@ class FileWriter {
       compress(value);
     }
 
-    const written = this.security && encrypt ? this.security.encrypt(value, num, gen) : value;
+    const written = security && encrypt ? security.encrypt(value, num, gen) : value;
 
     if (written instanceof PdfStream) {
       const dict = written.dict.clone().set("Length", written.data.length);

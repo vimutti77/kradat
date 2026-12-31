@@ -1,6 +1,6 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
-import { placesIn } from "../annotations/actions";
+import { actionsIn, placesIn } from "../annotations/actions";
 import { nameIn, setFileName } from "../annotations/attached-file";
 import { pageLedTo, urlOf } from "../annotations/target";
 import { formOf } from "../forms/form";
@@ -19,7 +19,9 @@ import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-name
 import { copyLayers } from "./layers";
 import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
 import { PdfPage } from "./page";
+import { pageResources } from "./page-content";
 import { checkIndex } from "./page-list";
+import { resourcesOn, withUsedResources } from "./used-resources";
 
 export interface AddPagesFromOptions {
   /** The indexes of the pages to copy, in this order. The first page is 0. Defaults to all */
@@ -253,6 +255,11 @@ function copyAll(
     return { page: originals[number], dict, ref: copier.to.add(dict) };
   });
 
+  // Nothing of the others may come along, also of those that were removed
+  if (!isComplete || source.removedPages.size > 0) {
+    copier.prepare = withUsedResources;
+  }
+
   // Links between the pages lead to the copies, also those to pages that come later
   for (const { page, ref } of copies) {
     copier.assign(page.ref, ref);
@@ -332,12 +339,21 @@ function copyAll(
   };
 }
 
-function copyRest(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
-  const inherited = page.entry.inherited.entries().filter(([key]) => !page.dict.has(key));
+/**
+ * What is not copied with a page: its place and its annotations, which are copied on their own, and the numbers for its
+ * tags, which are others in the copy. The parts of an article, and those of the document, lead to all others, and say what
+ * is on them (12.4.3, and ISO 32000-2, 14.12).
+ */
+const STAYS = new Set(["Parent", "Annots", "StructParents", "B", "DPart"]);
 
-  for (const [key, value] of [...page.dict.entries(), ...inherited]) {
-    // The tags get other numbers
-    if (key !== "Parent" && key !== "StructParents" && key !== "Annots") {
+function copyRest({ entry }: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
+  const from = copier.prepare
+    ? entry.dict.clone().set("Resources", resourcesOn(entry.dict, pageResources(entry)))
+    : entry.dict;
+  const inherited = entry.inherited.entries().filter(([key]) => !from.has(key));
+
+  for (const [key, value] of [...from.entries(), ...inherited]) {
+    if (!STAYS.has(key)) {
       dict.set(key, copier.copy(value));
     }
   }
@@ -354,6 +370,11 @@ function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier)
       : findInNameTree(dests, name, () => (names ??= readNameTree(dests)));
 
   for (const from of [page, ...dictsIn(page.array("Annots"))]) {
+    for (const action of actionsIn(from)) {
+      // An element of the tags, which has not come along. With it, viewers would not go to the place in "D"
+      action.delete("SD");
+    }
+
     for (const [dict, key] of placesIn(from)) {
       let place = dict.get(key);
       const isNamed = place instanceof PdfName || place instanceof PdfString;

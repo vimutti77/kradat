@@ -1,12 +1,10 @@
 /** Removes what a page does not draw anymore from all lists that others draw with (ISO 32000-1, 7.8.3). */
 
-import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
-import { joinContent } from "./page-content";
 import type { PageTree } from "./page-tree";
-import { drawnBy, maskOf, usedResources } from "./used-resources";
+import { contentOf, drawnBy, maskOf, usedResources } from "./used-resources";
 
 interface Options {
   gone: ReadonlySet<PdfDict>;
@@ -102,20 +100,6 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
   }
 
   unknown.forEach(([dict, key, list]) => dict.set(key, without(list, gone)));
-}
-
-/** What a page, an object or a font draws with its resources. Undefined if nobody knows. */
-function contentOf(dict: PdfDict, stream: PdfStream | undefined): Uint8Array | undefined {
-  const contents = dict.get("Contents");
-  const parts = [
-    stream,
-    ...(Array.isArray(contents) ? contents : [contents]),
-    ...entriesOf(dict, "CharProcs").map(([, glyph]) => glyph),
-  ]
-    .map(deref)
-    .filter(part => part instanceof PdfStream);
-
-  return parts.length > 0 ? joinContent(parts.map(part => decodeStream(part).data)) : undefined;
 }
 
 /** A list without these objects, and without what draws them. */

@@ -574,7 +574,7 @@ describe("addPagesFrom", () => {
           4: page(1, 3, "/Annots[8 0 R 9 0 R]/Contents 10 0 R"),
           8: "<</Subtype/Link/P 4 0 R/Dest[5 0 R/Fit]>>",
           9: "<</Subtype/Link/Dest[6 0 R/Fit]>>",
-          10: streamSource("content"),
+          10: streamSource("/F 9 Tf"),
         },
       }),
     );
@@ -593,7 +593,7 @@ describe("addPagesFrom", () => {
 
     expect(saved.rotation).toBe(90);
     expect(saved.dict.dict("Resources")?.dict("Font")?.text("F")).toBe("font");
-    expect(textOf(saved.dict.stream("Contents")?.data ?? new Uint8Array(0))).toBe("content");
+    expect(textOf(saved.dict.stream("Contents")?.data ?? new Uint8Array(0))).toBe("/F 9 Tf");
   });
 
   it("copies all pages, in any order, or several times", () => {
@@ -638,7 +638,16 @@ describe("addPagesFrom", () => {
   // Copying page by page used to copy shared fonts and images again for each one
   it("shares what pages share, also between calls", () => {
     const pdf = createPdf();
-    const from = loadTree();
+    const from = loadPdf(
+      makePdf({
+        objects: {
+          ...TREE,
+          4: page(1, 3, "/Contents 8 0 R"),
+          5: page(2, 3, "/Contents 8 0 R"),
+          8: streamSource("/F 9 Tf"),
+        },
+      }),
+    );
 
     addPagesFrom(pdf, from, { pages: [0] });
     addPagesFrom(pdf, from, { pages: [1] });
