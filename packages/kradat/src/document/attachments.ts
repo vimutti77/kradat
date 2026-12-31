@@ -9,7 +9,7 @@ import {
 import { PdfError, reportValue } from "../syntax/errors";
 import { readNameTree, writeNameTree } from "../syntax/name-tree";
 import { needKind, optionsOf, textFrom } from "../syntax/options";
-import { deref, PdfDict, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 
@@ -148,6 +148,12 @@ export class AttachedFiles {
     const value = key === undefined ? undefined : entries.get(key);
 
     if (key !== undefined && value !== undefined) {
+      const dict = toDict(value);
+
+      if (dict) {
+        this.context.noteRemoval("attachment", dict);
+      }
+
       this.change().delete(key);
       this.dissociate(value);
     }

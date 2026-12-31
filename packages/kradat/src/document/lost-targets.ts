@@ -2,6 +2,7 @@
 
 import { placeIn, urlOf } from "../annotations/target";
 import { PdfError } from "../syntax/errors";
+import { removeFromNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { eachBookmark } from "./bookmarks";
 import type { DocumentContext } from "./context";
@@ -111,4 +112,39 @@ export function finishRemoval(pdf: PdfDocument, incremental: boolean): void {
   });
 
   warnOfLostTargets(context, lost, "were removed");
+
+  if (!incremental) {
+    removeNames(pdf);
+  }
+}
+
+/**
+ * Remove the names of places on pages that were removed. Nobody sees them, but they can say what was there, such as the
+ * heading that a program made them from.
+ */
+function removeNames({ catalog, removedPages }: PdfDocument): void {
+  const trees = catalog.dict("Names");
+  const old = catalog.dict("Dests");
+  const isGone = (value: PdfValue): boolean => {
+    const target = deref(value);
+    const place = target instanceof PdfDict ? target.get("D") : target;
+
+    return removedPages.has(value) || (Array.isArray(place) && removedPages.has(place[0]));
+  };
+
+  // Names for places, and for pages themselves (7.7.4)
+  for (const key of ["Dests", "Pages"]) {
+    const tree = trees?.dict(key);
+
+    if (tree && !removeFromNameTree(tree, isGone)) {
+      trees?.delete(key);
+    }
+  }
+
+  // Before PDF 1.2 (12.3.2.3)
+  for (const [name, value] of old?.entries() ?? []) {
+    if (isGone(value)) {
+      old?.delete(name);
+    }
+  }
 }

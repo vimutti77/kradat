@@ -89,7 +89,7 @@ describe("trust", () => {
 
   it("needs a signature that is intact", async () => {
     const mali = await certify("Mali", { issuer: root });
-    const file = await sign(load(), mali);
+    const file = await sign(load(), mali, { objectStreams: false });
     const options = { trustedCertificates: [root.certificate], checkRevocation: false } as const;
     const [before] = await checkSignatures(file, options);
 

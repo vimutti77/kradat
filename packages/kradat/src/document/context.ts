@@ -11,6 +11,9 @@ import type { PdfInfo } from "./info";
 import type { PageList } from "./page-list";
 import { TagPlaces } from "./tag-places";
 
+/** What has a function to remove it */
+type RemovedKind = "page" | "annotation" | "attachment" | "field" | "bookmark";
+
 /**
  * What stands for something that belongs to a page, and refers to more than anybody wants to have in the other document,
  * if the page is not copied. Undefined for everything else.
@@ -66,6 +69,8 @@ export class DocumentContext extends DrawingContext {
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
+  /** What was removed from the document, but is still in the file that it came from. By what it was, such as "page" */
+  readonly leftInFile = new Map<RemovedKind, Set<PdfDict>>();
   /** What some page does not draw anymore, so that it must not stay in the lists of others either */
   readonly gone = new Set<PdfDict>();
   /** How to take that out of the lists. Only what removes things brings it, so that apps without it are smaller */
@@ -113,6 +118,13 @@ export class DocumentContext extends DrawingContext {
     return tags && this.readTags?.places;
   }
 
+  /** Remember that somebody has removed something, because it stays in the file if changes are added at its end. */
+  noteRemoval(kind: RemovedKind, dict: PdfDict): void {
+    if (this.objects.isInFile(dict)) {
+      this.leftInFile.set(kind, (this.leftInFile.get(kind) ?? new Set()).add(dict));
+    }
+  }
+
   /** Bring everything up to date before others get the objects, also with what goes through all pages. */
   finish(): void {
     const { gone, objects, list } = this;
@@ -125,14 +137,18 @@ export class DocumentContext extends DrawingContext {
     }
   }
 
-  /** What copies objects of another document to this one. */
-  copierFrom(source: DocumentContext): ObjectCopier {
+  /**
+   * What copies objects of another document to this one.
+   *
+   * @param keepPieceInfo See the option of `addPagesFrom()`
+   */
+  copierFrom(source: DocumentContext, keepPieceInfo = false): ObjectCopier {
     source.finish();
 
     const known = this.copiers.get(source);
 
     // What was copied before can have changed, such as a font that has more letters now
-    if (known?.revision === source.revision) {
+    if (known?.revision === source.revision && known.copier.keepPieceInfo === keepPieceInfo) {
       return known.copier;
     }
 
@@ -143,6 +159,7 @@ export class DocumentContext extends DrawingContext {
       this.shared,
     );
 
+    copier.keepPieceInfo = keepPieceInfo;
     this.copiers.set(source, { copier, revision: source.revision });
 
     return copier;

@@ -75,7 +75,11 @@ option of `drawText()`, which does not. `structure.test.ts` checks all of this.
 - `false` turns an option off: `linkStyle: false`. Not `"none"` or `"never"`, unless it is a word of the PDF standard,
   such as `style: "None"` for numbers of pages. `allowedChanges: "nothing"` does not turn anything off: it certifies the
   document.
-- `keep…` is for what stays, instead of being left out or converted: `keepTags`, `keepPageLabels`.
+- `keep…` is for what stays, instead of being left out or converted: `keepTags`, `keepPageLabels`. One that keeps an entry
+  of the PDF file has the name of that entry, and each entry has its own: `keepPieceInfo`, `keepOutputIntents`. What nobody
+  sees and what can contain more than the pages is left out by default. What decides how the pages look or print is kept.
+- Every function that returns the bytes of a document has the options of `savePdf()`, with the same defaults: `sign()` and
+  `timestampPdf()` too.
 - The type of the options has the name of the function: `AddPageOptions` for `addPage()`. Types that several functions
   share say what they are, such as `PictureOptions`.
 - An option that exists elsewhere has the same name, the same kind of value and the same default. One that does something
@@ -151,9 +155,19 @@ What is no property is not a part of this. `set…` replaces all of what it name
 | What was removed gets something, or is changed   | `reportValue()`, because it is lost. `warn()` if it can still be used   |
 | Something else goes with it, such as a signature | `warn()`, because the caller did not ask for that                       |
 | Something is of another document or page         | It throws, with the code `foreign-object`                               |
+| A signature does not allow the change            | `report()`, when the document is saved or signed                        |
+| What was removed is still in the file            | `warn()`, when the document is saved. `noteRemoval()` remembers it      |
+| Only the password can read or write something    | It throws, with the code `password`                                     |
 
 - Nothing is silent. If the result is not what the caller gave or what the file says, because something was left out,
   converted, guessed or stopped at a limit, there is a warning, or it is in what the function gives back.
+- What nobody sees, and what was only there for something that was removed, goes with it, such as the names of places on a
+  page. What people see stays, and a warning says that it does nothing anymore, such as a bookmark.
+- What was redacted is nowhere in the file anymore, also not on another page that shows the same comment.
+- Kradat only asks for a password if something is encrypted that the caller wants to read or write. So `loadPdf()` opens a file
+  without one if only its attachments are encrypted.
+- What makes `checkSignatures()` find a problem is a mistake, for all signatures. If the caller has chosen a file without
+  valid signatures, with `incremental: false`, it is only a warning.
 - If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
   options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
@@ -222,6 +236,9 @@ decision. All of this is for what callers see. Inside, `read` is for what takes 
 
 What lies on top of a page is an annotation, as in PDF files, such as a comment or a link. `addNote()`, `addMarkup()` and
 `addLink()` say enough. The others end with it, because they would be mistaken for drawings: `addLineAnnotation()`.
+
+If the PDF standard and most libraries use the same word for something, that is its name, also if it needs an explanation:
+`incremental`. The comment and the messages begin with what it does, such as "adds the changes at the end of the original file".
 
 Options and properties are written as in JavaScript and on the web, such as `url`, `fillRule` and `fontSize`. Values that are
 written into the file as they are have the name of the PDF standard, such as `tag: "H1"`, `type: "SubmitForm"` and

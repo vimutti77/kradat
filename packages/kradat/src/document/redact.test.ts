@@ -1345,6 +1345,36 @@ describe("Pages with parts that are taken out", () => {
     expect(pdf.pages.map(page => extractText(page).text)).toEqual(["One", "", "Three  and"]);
   });
 
+  // It stayed on the other page, and in the file, with what somebody had to remove
+  it("removes a comment from all pages that have it", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[8 0 R]>>>>",
+          2: "<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3/MediaBox[0 0 200 100]>>",
+          3: "<</Type/Page/Parent 2 0 R/Annots[6 0 R 7 0 R 8 0 R]>>",
+          4: "<</Type/Page/Parent 2 0 R/Annots[9 0 R 7 0 R 6 0 R 8 0 R 10 0 R]>>",
+          5: "<</Type/Page/Parent 2 0 R/Annots[6 0 R 8 0 R]>>",
+          6: "<</Type/Annot/Subtype/Text/Rect[10 10 30 30]/Contents(Secret)>>",
+          7: "<</Type/Annot/Subtype/Text/Rect[90 10 99 30]/Contents(Shown)>>",
+          8: "<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(Secret)/Rect[10 40 30 50]>>",
+          // An answer that is only on the second page
+          9: "<</Type/Annot/Subtype/Text/Rect[90 80 99 99]/IRT 6 0 R/Contents(Secret answer)>>",
+          10: "<</Type/Annot/Subtype/Text/Rect[90 80 99 99]/Contents(Another)>>",
+        },
+      }),
+    );
+
+    redact(pdf.pages[0], { x: 0, y: 0, width: 50, height: 90 });
+    expect(everythingIn(pdf)).not.toContain("Secret");
+    expect(pdf.pages.map(page => getAnnotations(page).map(({ contents }) => contents))).toEqual([
+      ["Shown"],
+      ["Shown", "Another"],
+      [],
+    ]);
+    expect(pdf.pages[2].dict.has("Annots")).toBe(false);
+  });
+
   // It was taken out of the page that the caller named, and the text stayed where it was found
   it("stay as they are if an area is on another page than the caller says", () => {
     const [pdf, other] = [load(TEXT), load(TEXT)];

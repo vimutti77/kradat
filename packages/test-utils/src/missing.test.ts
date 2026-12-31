@@ -411,6 +411,8 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
   "extendSignatures(options)": (_, _pdf, change) => extendSignatures(SIGNED, [], change({})),
   "sign(signer)": async (_, pdf, change) => sign(pdf, change(await signer())),
   "sign(options)": async (_, pdf, change) => sign(pdf, await signer(), change({})),
+  "timestampPdf(options)": (_, pdf, change) =>
+    timestampPdf(pdf, () => Promise.resolve(new Uint8Array(1)), change({})),
   "createSigner(certifiedKey)": async (_, _pdf, change) => {
     const { certificates } = await signer();
     const { privateKey } = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
@@ -577,7 +579,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
 /** Nobody may go on without a value there, so these stop production too */
 const STOPS = [
   ...["checkSignatures(options)", "extendSignatures(options)", "flattenLayers(options)"],
-  ...["protectPdf(options)", "sign(options)", "thaiBreak(options)"],
+  ...["protectPdf(options)", "sign(options)", "thaiBreak(options)", "timestampPdf(options)"],
   "Permissions",
 ];
 
@@ -590,7 +592,10 @@ const NOT_AS_WITHOUT = [
 ];
 
 /** They tell something anyway: they are for that, or the signature of the file cannot be trusted */
-const TELLS = ["extendSignatures(options)", "reportError(options)", "reportWarning(options)"];
+const TELLS = [
+  ...["extendSignatures(options)", "reportError(options)", "reportWarning(options)"],
+  "timestampPdf(options)",
+];
 
 /** Only Kradat makes these, and callers give them back */
 const RESULTS = [...["ResolvedStyle", "ShapedGlyph", "TextFragment", "TextLayout", "TextLine"]];

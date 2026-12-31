@@ -133,6 +133,9 @@ export class ObjectCopier {
    */
   prepare: ((value: PdfDict | PdfStream) => PdfDict | PdfStream) | undefined;
 
+  /** Whether drawings come with what the program that made them has kept in them for itself (ISO 32000-1, 14.5) */
+  keepPieceInfo = false;
+
   constructor(
     readonly from: ObjectStore,
     readonly to: ObjectStore,
@@ -213,8 +216,12 @@ export class ObjectCopier {
   private copyDict(dict: PdfDict): PdfDict {
     const copy = new PdfDict();
 
+    // Resources can have any names, so only a drawing is asked for this one
+    const isPrivate = (key: string): boolean =>
+      key === "PieceInfo" && !this.keepPieceInfo && dict.name("Subtype") === "Form";
+
     for (const [key, value] of dict.stored) {
-      if (!TAG_NUMBERS.has(key)) {
+      if (!TAG_NUMBERS.has(key) && !isPrivate(key)) {
         copy.set(key, this.copyValue(value));
       }
     }

@@ -94,6 +94,7 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
 
   // Bookmarks and links can still refer to it, and would keep all of it in the file
   if (isLast) {
+    context.noteRemoval("page", dict);
     objects.remove(ref);
 
     if (tags) {

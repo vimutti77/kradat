@@ -274,12 +274,13 @@ export {
   type SignatureCheck,
   type TimestampCheck,
 } from "./signatures/check-signatures";
-export type { LaterChange } from "./signatures/later-changes";
+export type { LaterChange } from "./document/later-changes";
 export {
   extendSignatures,
   type ExtendSignaturesOptions,
   type SignatureLevel,
   timestampPdf,
+  type TimestampPdfOptions,
 } from "./signatures/long-term";
 export type { SendRequest } from "./signatures/online";
 export { loadP12 } from "./signatures/p12";

@@ -5,7 +5,30 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### Added
+
+- **Signing:** `sign()` and `timestampPdf()` have the options `incremental` and `objectStreams`, as `savePdf()` does.
+- **Copying pages:** `extractPages()` keeps the settings for viewing and printing, and the color profile that print shops and PDF/A
+  need. To leave them out, use `keepViewerPreferences: false` and `keepOutputIntents: false`.
+- **Private data of programs:** with `keepPieceInfo: true`, `extractPages()`, `addPagesFrom()` and `mergePdfs()` copy `PieceInfo`, as
+  they always did until version 0.5.0. See below for the new default.
+
 ### Changed
+
+- **Changes that a signature does not allow** are now an error during development when you save or sign the document. In production, there
+  is a warning, and Kradat saves the changes. Before, only `checkSignatures()` found out. For example, if you fill in a form
+  after somebody has signed it, the first signature needs `allowedChanges: "forms"`.
+- **The first signature:** `sign()` and `timestampPdf()` now write a new file if the document has no signature yet, as
+  `savePdf()` does. Before, they added the signature at the end of the original file, so removed pages were still in the signed file. To
+  keep the original file, use `incremental: true`.
+- **Removed parts that are still in the file:** if you save with `incremental: true`, or if the document has a signature, there is a warning
+  for removed pages, annotations, attachments, form fields and bookmarks.
+- **Private data of programs** (`PieceInfo`) is no longer copied with a page. Programs such as Illustrator keep their own version of the
+  page there, which can contain what was removed from the page.
+- **Names of places:** after `removePage()`, the names of places on this page are no longer in the file. Programs often make these names from
+  headings.
+- **Files with encrypted attachments:** if only the attachments of a file are encrypted, `loadPdf()` opens it without a password. Reading,
+  adding or copying an attachment without the password is an error with the code `password`.
 
 - The messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
   what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
@@ -25,6 +48,9 @@ no viewer shows them:
 **If your app sets a new password** with `protectPdf()`: some files say that their metadata is not encrypted. Kradat kept this for
 the new password too, so everybody could read the metadata, such as the title. Now `protectPdf()` encrypts it, unless you set
 `plainMetadata`.
+
+**If your app uses `redact()`** on files of others: some files show the same comment on several pages. `redact()` removed it only from the
+page with the area, so its text was still in the file. Now `redact()` removes the comment from all pages.
 
 ### Fixed
 

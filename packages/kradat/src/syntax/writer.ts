@@ -51,7 +51,18 @@ export function writeFile(store: ObjectStore, options: WriteOptions = {}): Writt
   tidyTrailer(store);
 
   const objects = collect(store);
-  const writer = new FileWriter(new ByteBuffer(1 << 16), store, security);
+  // All others get a new key
+  const generations = new Map(
+    objects.flatMap(([num, value]) =>
+      value instanceof PdfStream && value.lock ? [[num, value.lock.generation]] : [],
+    ),
+  );
+  const writer = new FileWriter(
+    new ByteBuffer(1 << 16),
+    store,
+    security,
+    num => generations.get(num) ?? 0,
+  );
   const needed = security?.dict.number("R") === 6 ? 2 : objectStreams ? 1.5 : 1;
   const version = Math.max(Number(options.version ?? "1.7"), needed).toFixed(1);
 
@@ -108,7 +119,7 @@ export function writeUpdate(store: ObjectStore): WrittenFile {
     tidyTrailer(store);
   }
 
-  const changes = usedChanges(store, source);
+  const changes = usedChanges(store);
 
   if (changes.size === 0 && isTrailerSame) {
     return { bytes: joined(source.prefix, source.bytes), source };
@@ -161,7 +172,7 @@ function tidyTrailer(store: ObjectStore): void {
 }
 
 /** What has changed, without new objects that nothing leads to, such as an image never drawn. */
-function usedChanges(store: ObjectStore, source: SourceFile): Map<number, PdfValue> {
+export function usedChanges(store: ObjectStore): Map<number, PdfValue> {
   const changes = store.changes();
   const used = new Map<number, PdfValue>();
   const queue: PdfValue[] = [store.trailer];
@@ -176,7 +187,7 @@ function usedChanges(store: ObjectStore, source: SourceFile): Map<number, PdfVal
 
   for (const num of changes.keys()) {
     // The file can also refer to objects that it does not have
-    if (!store.isNew(num) || (source.entries.get(num)?.type ?? "free") !== "free") {
+    if (!store.isNew(num) || (store.source?.entries.get(num)?.type ?? "free") !== "free") {
       use(num);
     }
   }
@@ -258,7 +269,7 @@ class FileWriter {
     readonly out: ByteBuffer,
     private readonly store: ObjectStore,
     private readonly security: Security | undefined,
-    private readonly generation: (num: number) => number = () => 0,
+    private readonly generation: (num: number) => number,
   ) {}
 
   object(num: number, object: PdfValue, encrypt = true): void {
@@ -277,11 +288,12 @@ class FileWriter {
     const written = security && encrypt ? security.encrypt(value, num, gen) : value;
 
     if (written instanceof PdfStream) {
-      const dict = written.dict.clone().set("Length", written.data.length);
+      const { rawData } = written;
+      const dict = written.dict.clone().set("Length", rawData.length);
 
       serialize(out, dict, this.refText);
       out.text("\nstream\n");
-      out.append(written.data);
+      out.append(rawData);
       out.text("\nendstream");
     } else {
       serialize(out, written, this.refText);
@@ -474,9 +486,10 @@ function predictUp(data: Uint8Array, rowBytes: number): Uint8Array {
 
 /** Compress a stream that has no filter yet. It stays so, to equal what is in the file. */
 function compress(stream: PdfStream): void {
-  const { dict, data } = stream;
+  const { dict, rawData: data } = stream;
 
   if (
+    stream.lock ||
     dict.has("Filter") ||
     data.length < MIN_COMPRESS_SIZE ||
     // Programs that know nothing about PDF search files for these

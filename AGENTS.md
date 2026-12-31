@@ -90,8 +90,10 @@ A decision is a name, a default, or what happens in a special case.
 2. If no rule does, always study how others do it: other PDF libraries, viewers such as Acrobat and browsers, and the web
    platform. Read what they say today, and do not rely on memory. If you found nothing, say that. This is about how it
    works and what it is called: their code is not for us, see the rules.
-3. Ask all at once what no rule answers. Say with the options who does it which way, with links, what you recommend and
-   why, and the rule that would answer it the next time.
+3. Always ask what no rule answers, also if it is small. Ask as soon as the options are ready, several questions together
+   if they are ready together. Do not decide it alone and only mention it in the pull request, and do not keep it for the
+   end of the work. Say with the options who does it which way, with links, what you recommend and why, and the rule that
+   would answer it the next time. Go on with everything that does not depend on the answer.
 4. Write the answer down as that rule, in the same pull request, and not only as this one case. If no rule fits, say so.
 
 Do nothing silently. Say in the pull request and in your answer what you did without being asked, changed on the way,

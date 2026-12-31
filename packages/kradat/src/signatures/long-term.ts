@@ -2,7 +2,7 @@
 
 import type { PdfDocument } from "../document/document";
 import { loadPdf, type LoadPdfOptions } from "../document/load";
-import { savePdf } from "../document/save";
+import { savePdf, type SavePdfOptions } from "../document/save";
 import { saveSignedPdf, type SignBytes } from "../document/save-signed";
 import { copyOfBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
@@ -69,6 +69,9 @@ export interface ExtendSignaturesOptions
   onWarning?: (warning: PdfError) => void;
 }
 
+/** How to write the file. The same as for `savePdf()` */
+export type TimestampPdfOptions = SavePdfOptions;
+
 const LONG_TERM: readonly SignatureLevel[] = ["B-LT", "B-LTA"];
 
 /** More than any certificate has above it */
@@ -84,19 +87,28 @@ const MAX_ISSUERS = 10;
 export const timestampPdf = (
   pdf: PdfDocument,
   timestamp: TimestampSource,
+  options: TimestampPdfOptions = {},
 ): Promise<Uint8Array<ArrayBuffer>> =>
-  saveTimestamp(pdf, data => requestTimestamp(data, timestamp));
+  saveTimestamp(pdf, data => requestTimestamp(data, timestamp), options);
 
-const saveTimestamp = (pdf: PdfDocument, request: SignBytes): Promise<Uint8Array<ArrayBuffer>> =>
-  saveSignedPdf(pdf, {
-    size: TIMESTAMP_SIZE,
-    entries: {
-      Type: PdfName.of("DocTimeStamp"),
-      Filter: PdfName.of("Adobe.PPKLite"),
-      SubFilter: PdfName.of("ETSI.RFC3161"),
+const saveTimestamp = (
+  pdf: PdfDocument,
+  request: SignBytes,
+  options?: TimestampPdfOptions,
+): Promise<Uint8Array<ArrayBuffer>> =>
+  saveSignedPdf(
+    pdf,
+    {
+      size: TIMESTAMP_SIZE,
+      entries: {
+        Type: PdfName.of("DocTimeStamp"),
+        Filter: PdfName.of("Adobe.PPKLite"),
+        SubFilter: PdfName.of("ETSI.RFC3161"),
+      },
+      sign: request,
     },
-    sign: request,
-  });
+    options,
+  );
 
 /** Add a timestamp for the whole document, and what others need to check that one. */
 export async function addProtectedTimestamp(

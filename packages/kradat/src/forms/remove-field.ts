@@ -14,6 +14,7 @@ import type { Form } from "./form";
  */
 export function removeField(pdf: PdfDocument, field: PdfField): void {
   checkOwner(pdf, field);
+  pdf.context.noteRemoval("field", field.dict);
   takeOut(field);
 }
 

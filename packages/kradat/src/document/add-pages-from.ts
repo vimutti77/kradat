@@ -9,7 +9,14 @@ import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { findInNameTree, readNameTree } from "../syntax/name-tree";
 import { optionsOf } from "../syntax/options";
-import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+import {
+  deref,
+  passwordNeeded,
+  PdfDict,
+  PdfName,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
 import { filesOf, getAttachments } from "./attachments";
 import { addBookmark, bookmarksTo, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
@@ -42,6 +49,11 @@ export interface AddPagesFromOptions {
    * another name. Fields with different types or values always get another name, with a warning
    */
   mergeFields?: boolean;
+  /**
+   * Whether to copy `PieceInfo`, the private data that programs such as Illustrator keep with a page or a drawing. It
+   * makes files much larger, and can contain an older version of the page. Viewers do not show it. Defaults to false
+   */
+  keepPieceInfo?: boolean;
 }
 
 export interface AddedPages {
@@ -117,12 +129,16 @@ export function copyPages(
   checkIndex(at, list.pages.length);
   places.forEach(place => checkIndex(place, from.length - 1));
 
+  if (source.context.objects.security?.isLocked) {
+    checkFiles(source, new Set(places));
+  }
+
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
   const { uncalculated, targets, hasFiles, ...added } = copyAll(
     source,
     target,
-    context.copierFrom(source.context),
+    context.copierFrom(source.context, options.keepPieceInfo),
     {
       ...options,
       ...{ places, at, names },
@@ -146,6 +162,25 @@ export function copyPages(
   }
 
   return added;
+}
+
+/** Nobody could read the attached files that come along without the password. This is before anything changes. */
+function checkFiles(source: PdfDocument, places: ReadonlySet<number>): void {
+  const { pages } = source.list;
+  const files = [
+    ...(places.size === pages.length ? getAttachments(source).map(({ dict }) => dict) : []),
+    ...[...places].flatMap(place =>
+      dictsIn(pages[place].dict.array("Annots")).flatMap(dict => dict.dict("FS") ?? []),
+    ),
+  ];
+
+  for (const file of files) {
+    for (const key of file.dict("EF")?.keys() ?? []) {
+      if (file.dict("EF")?.stream(key)?.lock) {
+        throw passwordNeeded();
+      }
+    }
+  }
 }
 
 export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
@@ -353,7 +388,7 @@ function copyRest({ entry }: PdfPage, dict: PdfDict, copier: ObjectCopier): void
   const inherited = entry.inherited.entries().filter(([key]) => !from.has(key));
 
   for (const [key, value] of [...from.entries(), ...inherited]) {
-    if (!STAYS.has(key)) {
+    if (!STAYS.has(key) && (key !== "PieceInfo" || copier.keepPieceInfo)) {
       dict.set(key, copier.copy(value));
     }
   }

@@ -513,7 +513,7 @@ describe("extending signatures", () => {
       options: ExtendSignaturesOptions = {},
       trusted: readonly Certificate[] = trustedCertificates,
     ) => problem(() => extendSignatures(file, trusted, { date: NOW, fetch: send, ...options }));
-    const file = await signFor("B-T", undefined, { by: complete });
+    const file = await signFor("B-T", undefined, { by: complete, objectStreams: false });
     const broken = file.slice();
 
     broken[new TextDecoder("latin1").decode(file).indexOf("200 100")]++;
@@ -682,7 +682,7 @@ describe("extending signatures", () => {
   });
 
   it("does not mind later changes, and does not hide them", async () => {
-    const pdf = load();
+    const pdf = loadPdf(makePdf({ objects: ONE_PAGE }), { onError: () => undefined });
     const { send } = await network(NOW);
 
     await sign(pdf, complete, { date: NOW, timestamp });

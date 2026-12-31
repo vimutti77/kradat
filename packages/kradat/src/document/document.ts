@@ -2,7 +2,7 @@ import type { TextDirection } from "../fonts/bidi";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import type { Permissions, Security } from "../syntax/security";
-import type { ObjectStore } from "../syntax/store";
+import type { ObjectStore, SourceFile } from "../syntax/store";
 import { type PdfDict, type PdfValue, toDict } from "../syntax/values";
 import type { WriteOptions } from "../syntax/writer";
 import type { DocumentContext } from "./context";
@@ -43,6 +43,11 @@ export class PdfDocument {
   finishRemoval: ((pdf: PdfDocument, incremental: boolean) => void) | undefined;
   /** @internal Lets links with the number of a page lead to the page. Only files that were loaded can have some */
   nameNumberedPages: ((pdf: PdfDocument) => void) | undefined;
+  /**
+   * @internal Tells of changes that the signatures do not allow. Only files that were loaded or signed can have some, so
+   * that apps without them are smaller
+   */
+  tellRefusedChanges: ((pdf: PdfDocument, file: SourceFile) => void) | undefined;
   /** @internal Whether a signature is being made, which the file is waiting for */
   isSigning = false;
 

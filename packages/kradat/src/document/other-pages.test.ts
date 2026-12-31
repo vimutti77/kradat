@@ -469,7 +469,7 @@ describe("something that is on two pages of a damaged file", () => {
       [["Widget"], ["Stamp", "Widget"]],
     ],
     // All places of a field show its value, so they are all removed
-    ["redact()", ({ pages: [page] }) => redact(page, ALL), [[], ["Stamp"]]],
+    ["redact()", ({ pages: [page] }) => redact(page, ALL), [[], []]],
   ] as Array<[string, (pdf: PdfDocument) => void, string[][]]>) {
     it(`is still right on both of them after ${name}`, () => {
       const pdf = load();

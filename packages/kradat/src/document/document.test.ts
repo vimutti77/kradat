@@ -815,12 +815,16 @@ describe("save", () => {
         10: "<</Type/Sig/ByteRange[0 1 2 3]/Contents<00>>>",
       },
     });
-    const pdf = loadPdf(signed);
+    const told: string[] = [];
+    const pdf = loadPdf(signed, { onError: ({ message }) => told.push(message) });
 
     updatePage(pdf.pages[0], { rotation: 90 });
 
     expect(pdf.isSigned).toBe(true);
     expect(savePdf(pdf).subarray(0, signed.length)).toEqual(signed);
+    expect(told).toEqual([
+      'The signature "group.name" does not allow these changes: page 1. Make these changes before the document is signed',
+    ]);
     expect(savePdf(pdf, { incremental: false }).length).toBeLessThan(signed.length);
     expect(loadTree().isSigned).toBe(false);
   });

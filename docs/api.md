@@ -99,38 +99,38 @@ Most functions take a `PdfDocument` as `pdf`. Guide: [Documents and pages](docum
 
 ### Open and save
 
-|                             | What it does                                                                                                                                    |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadPdf(file, options)`    | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                          |
-| `createPdf(options)`        | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                         |
-| `mergePdfs(files, options)` | Merge several files or documents into one. Options: `continuePageLabels`, `mergeFields`, `keepTags`, and those of `createPdf()` except `tagged` |
-| `savePdf(pdf, options)`     | Get the bytes of the file. Options: `incremental`, `objectStreams`                                                                              |
-| `pdf.canSaveIncrementally`  | Whether changes can be added at the end of the original file                                                                                    |
-| `protectPdf(pdf, options)`  | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                                |
-| `unprotectPdf(pdf)`         | Remove the password and the permissions                                                                                                         |
-| `pdf.protection`            | The `permissions`, and `isOwner`. `undefined` without protection                                                                                |
-| `pdf.isSigned`              | Whether the document has a signature                                                                                                            |
-| `pdf.version`               | The PDF version of the file, such as `1.7`                                                                                                      |
-| `pdf.standards`             | The standards that the file declares, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) checks them                                      |
+|                             | What it does                                                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadPdf(file, options)`    | Open a file. Options: `password`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                                           |
+| `createPdf(options)`        | Start a document without pages. Options: `tagged`, `autoTag`, `linkStyle`, `plugins`, [`onError`, `onWarning`](#errors)                                          |
+| `mergePdfs(files, options)` | Merge several files or documents into one. Options: `continuePageLabels`, `mergeFields`, `keepTags`, `keepPieceInfo`, and those of `createPdf()` except `tagged` |
+| `savePdf(pdf, options)`     | Get the bytes of the file. Options: `incremental`, `objectStreams`                                                                                               |
+| `pdf.canSaveIncrementally`  | Whether changes can be added at the end of the original file                                                                                                     |
+| `protectPdf(pdf, options)`  | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                                                 |
+| `unprotectPdf(pdf)`         | Remove the password and the permissions                                                                                                                          |
+| `pdf.protection`            | The `permissions`, and `isOwner`. `undefined` without protection                                                                                                 |
+| `pdf.isSigned`              | Whether the document has a signature                                                                                                                             |
+| `pdf.version`               | The PDF version of the file, such as `1.7`                                                                                                                       |
+| `pdf.standards`             | The standards that the file declares, such as `PDF/A-3u`. [`setTargetStandards()`](#standards) checks them                                                       |
 
 The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`, `fillForms`,
 `accessibility` and `assemble`. The `algorithm` is `aes-256`, `aes-128` or `rc4-128`.
 
 ### Pages
 
-|                                       | What it does                                                                                                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdf.pages`                           | All pages                                                                                                                                                     |
-| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                          |
-| `removePage(pdf, page)`               | Remove a page                                                                                                                                                 |
-| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                             |
-| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `keepBookmarks`, `continuePageLabels`, `mergeFields`                                                  |
-| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, and those of `createPdf()` except `tagged`. They default to those of `pdf` |
-| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                                 |
-| `redact(pdf, areas, options)`         | [Remove](documents.md#redact-black-out-names-and-numbers) what `findText()` found, permanently. Options: `fill`, `text`, `font`, `fontSize`, `color`, `align` |
-| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                                  |
-| `createStamp(pdf, { width, height })` | Create a drawing that you can use many times. [Draw](#drawing) on it as on a page                                                                             |
-| `flattenPdf(pdf)`                     | Turn form fields and annotations into page content, except links and files. Returns what is left                                                              |
+|                                       | What it does                                                                                                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf.pages`                           | All pages                                                                                                                                                                                                                    |
+| `addPage(pdf, options)`               | Add an empty page. Options: `size`, `landscape`, `rotation`, `at`, `shiftPageLabels`                                                                                                                                         |
+| `removePage(pdf, page)`               | Remove a page                                                                                                                                                                                                                |
+| `movePage(pdf, { page, to })`         | Move a page. `to` is its new place in `pdf.pages`                                                                                                                                                                            |
+| `addPagesFrom(pdf, other, options)`   | Copy pages of another document. Options: `pages`, `at`, `keepBookmarks`, `continuePageLabels`, `mergeFields`, `keepPieceInfo`                                                                                                |
+| `extractPages(pdf, [0, 1], options)`  | Make a new document from some of the pages. Options: `keepPageLabels`, `keepTags`, `keepViewerPreferences`, `keepOutputIntents`, `keepPieceInfo`, and those of `createPdf()` except `tagged`. They default to those of `pdf` |
+| `pdf.pageLabels` ✎                    | [How viewers number pages](documents.md#number-the-pages): `from`, `style`, `prefix`, `start`                                                                                                                                |
+| `redact(pdf, areas, options)`         | [Remove](documents.md#redact-black-out-names-and-numbers) what `findText()` found, permanently. Options: `fill`, `text`, `font`, `fontSize`, `color`, `align`                                                                |
+| `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                                                                                                 |
+| `createStamp(pdf, { width, height })` | Create a drawing that you can use many times. [Draw](#drawing) on it as on a page                                                                                                                                            |
+| `flattenPdf(pdf)`                     | Turn form fields and annotations into page content, except links and files. Returns what is left                                                                                                                             |
 
 `addPagesFrom()` returns the new `pages`, and everything that got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`. `mergePdfs()` and `extractPages()` give a warning instead. With
@@ -571,18 +571,18 @@ The [standard fonts](drawing.md#standard-fonts) are `Helvetica`, `Helvetica-Bold
 Kradat throws a `PdfError` for everything that your code or a file can cause. Its `code` tells you what happened. All
 details: [Errors](https://vimutti77.github.io/kradat/api/errors.html)
 
-| `code`           | What happened                                                                |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `invalid-file`   | The bytes are not a file of this type, or are too damaged to read            |
-| `password`       | The file needs a password, or the password is wrong                          |
-| `unsupported`    | Something that Kradat, the platform or PDF files cannot do                   |
-| `missing-glyph`  | The fonts do not have all letters of a text                                  |
-| `invalid-use`    | The call is not possible now, or not with these arguments                    |
-| `standard`       | The document does not follow a [standard](#standards)                        |
-| `tags`           | A [tag](accessibility.md) is in a place where the standard does not allow it |
-| `foreign-object` | Something belongs to another document, or to another page                    |
-| `too-large`      | Something is larger than allowed, such as unpacked data                      |
-| `network`        | A server did not answer as expected                                          |
+| `code`           | What happened                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-file`   | The bytes are not a file of this type, or are too damaged to read                                                                                   |
+| `password`       | The file needs a password, or the password is wrong. Some files need it only for [their attachments](documents.md#files-with-encrypted-attachments) |
+| `unsupported`    | Something that Kradat, the platform or PDF files cannot do                                                                                          |
+| `missing-glyph`  | The fonts do not have all letters of a text                                                                                                         |
+| `invalid-use`    | The call is not possible now, or not with these arguments                                                                                           |
+| `standard`       | The document does not follow a [standard](#standards)                                                                                               |
+| `tags`           | A [tag](accessibility.md) is in a place where the standard does not allow it                                                                        |
+| `foreign-object` | Something belongs to another document, or to another page                                                                                           |
+| `too-large`      | Something is larger than allowed, such as unpacked data                                                                                             |
+| `network`        | A server did not answer as expected                                                                                                                 |
 
 If you use `switch` with a `code`, add a `default`, because a new version can have more codes. The same is true for the
 `problems` of a signature, and for other values that say what Kradat found.
@@ -601,14 +601,14 @@ links in comments, most wrong values, and all errors of `saveImage()`. `loadPdf(
 
 Guide: [Signatures](signatures.md). All details: [Signing](https://vimutti77.github.io/kradat/api/signing.html)
 
-|                                                        | What it does                                                                                                                                                                                       |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sign(pdf, signer, options)`                           | Sign the document, and get the bytes of the file. Options: `field`, `reason`, `location`, `contact`, `date`, `timestamp`, [`level`](signatures.md#long-term-signatures), `allowedChanges`, `fetch` |
-| `timestampPdf(pdf, timestamp)`                         | Add a timestamp, which proves that the document existed at this time, and get the bytes of the file                                                                                                |
-| `extendSignatures(file, trustedCertificates, options)` | Keep signatures [valid for years](signatures.md#long-term-signatures). Options: `timestamp`, `level`, `date`, `password`, `fetch`, `onWarning`                                                     |
-| `loadP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                         |
-| `createSigner({ key, certificates })`                  | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                          |
-| `parseCertificates(file)`                              | Read the certificates in a file                                                                                                                                                                    |
+|                                                        | What it does                                                                                                                                                                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sign(pdf, signer, options)`                           | Sign the document, and get the bytes of the file. Options: `field`, `reason`, `location`, `contact`, `date`, `timestamp`, [`level`](signatures.md#long-term-signatures), `allowedChanges`, `fetch`, and those of `savePdf()` |
+| `timestampPdf(pdf, timestamp, options)`                | Add a timestamp, which proves that the document existed at this time, and get the bytes of the file. Options: those of `savePdf()`                                                                                           |
+| `extendSignatures(file, trustedCertificates, options)` | Keep signatures [valid for years](signatures.md#long-term-signatures). Options: `timestamp`, `level`, `date`, `password`, `fetch`, `onWarning`                                                                               |
+| `loadP12(file, password)`                              | Make a signer from a `.p12` or `.pfx` file                                                                                                                                                                                   |
+| `createSigner({ key, certificates })`                  | Make a signer from a key of Web Crypto, or from its bytes                                                                                                                                                                    |
+| `parseCertificates(file)`                              | Read the certificates in a file                                                                                                                                                                                              |
 
 A `Certificate` has `name`, `issuerName`, `validFrom`, `validTo`, `serialNumber` and `bytes`.
 `isSameCertificate(one, other)` compares two of them. A `Signer` has `certificates`, an `algorithm` and `sign(data)`, so

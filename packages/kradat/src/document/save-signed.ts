@@ -18,7 +18,8 @@ import {
 } from "../syntax/values";
 import type { WrittenFile } from "../syntax/writer";
 import type { PdfDocument } from "./document";
-import { checkSigning, writePdf } from "./save";
+import { tellRefusedChanges } from "./refused-changes";
+import { checkSigning, isUpdated, type SavePdfOptions, tellWhatIsLeft, writePdf } from "./save";
 
 /** The changes that a certified document allows */
 export type AllowedChanges = "nothing" | "forms" | "comments";
@@ -42,7 +43,7 @@ export interface SignatureParts {
   sign: SignBytes;
 }
 
-export interface SaveSignedPdfOptions {
+export interface SaveSignedPdfOptions extends SavePdfOptions {
   /**
    * The name of the field to sign. If the document has no field with this name, Kradat adds one
    * that is not visible. Defaults to a new name.
@@ -91,15 +92,19 @@ export async function saveSignedPdf(
   }
 
   const { objects } = pdf.context;
-  // Something in front of the file would be signed as well, and some viewers count without it
-  const incremental =
-    pdf.canSaveIncrementally && (pdf.isSigned || objects.source?.prefix.length === 0);
+  const { incremental = isUpdated(pdf), objectStreams } = options;
 
   if (pdf.isSigned && !incremental) {
     throw new PdfError(
       "invalid-use",
-      "Kradat would have to save the whole document as a new file, which would make its signatures invalid",
+      pdf.canSaveIncrementally
+        ? "The document already has signatures, and a new file would make them invalid. Sign it without `incremental: false`"
+        : "Kradat would have to save the whole document as a new file, which would make its signatures invalid",
     );
+  }
+
+  if (incremental) {
+    tellWhatIsLeft(pdf);
   }
 
   const undo: Array<() => void> = [];
@@ -108,7 +113,12 @@ export async function saveSignedPdf(
 
   try {
     const signature = prepare(pdf, { ...parts, ...options }, undo);
-    const file = writePdf(pdf, incremental);
+    const file = writePdf(pdf, incremental, objectStreams);
+
+    if (incremental) {
+      tellRefusedChanges(pdf, file.source);
+    }
+
     const start = file.source.prefix.length;
     const entry = file.source.entries.get(objects.refOf(signature)?.num ?? 0);
     const from = start + (entry?.type === "plain" ? entry.pos : 0);
@@ -149,7 +159,7 @@ export async function saveSignedPdf(
 
     // As it is in the file, so that nothing differs from it
     signature.set("ByteRange", range).set("Contents", new PdfString(contents, true));
-    goOnFrom(pdf, file);
+    goOnFrom(pdf, file, incremental);
 
     return bytes;
   } catch (error) {
@@ -164,13 +174,20 @@ export async function saveSignedPdf(
 }
 
 /** Go on with the file, so that what changes from now on comes behind it. */
-function goOnFrom({ context, security }: PdfDocument, { source }: WrittenFile): void {
+function goOnFrom(pdf: PdfDocument, { source }: WrittenFile, incremental: boolean): void {
+  const { context, security } = pdf;
   const { objects } = context;
+
+  if (!incremental) {
+    objects.leaveSource(source);
+    context.leftInFile.clear();
+  }
 
   objects.security = security;
   objects.trailer.set("ID", source.trailer.raw("ID"));
   objects.rebase(source);
   context.isCleaned = false;
+  pdf.tellRefusedChanges = tellRefusedChanges;
 }
 
 /** Put a signature into the document whose bytes are not known yet. */

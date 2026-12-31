@@ -239,6 +239,8 @@ export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
     return;
   }
 
+  pdf.context.noteRemoval("bookmark", dict);
+
   const shown = 1 + Math.max(0, dict.number("Count") || countBelow(levelOf(bookmark)));
   const { previous } = place;
   const next = dict.dict("Next");

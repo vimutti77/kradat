@@ -8,7 +8,7 @@ import { addAttachment } from "../document/attachments";
 import { addBookmark } from "../document/bookmarks";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
-import { loadPdf } from "../document/load";
+import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
@@ -56,8 +56,8 @@ const OBJECTS: Record<number, string> = {
 const place = { x: 10, y: 10, width: 80, height: 20 };
 
 /** A form that one person has to fill in, and two have to sign */
-function makeForm(objects = OBJECTS): PdfDocument {
-  const pdf = loadPdf(makePdf({ objects }));
+function makeForm(objects = OBJECTS, options: LoadPdfOptions = {}): PdfDocument {
+  const pdf = loadPdf(makePdf({ objects }), options);
   const [page] = pdf.pages;
 
   addTextField(pdf, { name: "name", page, ...place });
@@ -72,18 +72,28 @@ function makeForm(objects = OBJECTS): PdfDocument {
 interface Scenario {
   document?: PdfDocument;
   allowedChanges?: AllowedChanges;
+  /** Whether the first signature leaves the file as it is */
+  incremental?: boolean;
 }
 
 /** Sign, change something in the signed file, and see what the first signature says to that. */
 async function changed(
   change: (pdf: PdfDocument) => unknown,
-  { document = makeForm(), allowedChanges }: Scenario = {},
+  { document = makeForm(), ...options }: Scenario = {},
 ): Promise<SignatureCheck & { list: string[] }> {
-  const pdf = loadPdf(await sign(document, signer, { field: "seller", allowedChanges }));
+  const told: string[] = [];
+  const pdf = loadPdf(await sign(document, signer, { field: "seller", ...options }), {
+    onError: ({ message }) => told.push(message),
+  });
 
   await change(pdf);
 
   const [first] = await checkSignatures(savePdf(pdf));
+
+  // Whoever saves the file hears of the same changes
+  expect(told.some(message => message.includes("not allow these changes"))).toBe(
+    first.problems.includes("later-changes"),
+  );
 
   return { ...first, list: first.laterChanges.map(item => Object.values(item).join(" ")).sort() };
 }
@@ -157,7 +167,8 @@ describe("later changes", () => {
     ];
 
     for (const [expected, change] of cases) {
-      const { list, problems } = await changed(change);
+      // In a new file, nothing leads to an object that is missing
+      const { list, problems } = await changed(change, { incremental: true });
 
       expect(list).toEqual(expected);
       expect(problems).toEqual(["later-changes"]);
@@ -294,7 +305,8 @@ describe("later changes", () => {
     }
 
     // Kradat itself refuses to sign what allows nothing, but only if the catalog says so as well
-    const document = makeForm();
+    const told: string[] = [];
+    const document = makeForm(OBJECTS, { onError: ({ message }) => told.push(message) });
     const params = new PdfDict({ P: 1 });
     const reference = new PdfDict({
       TransformMethod: PdfName.of("DocMDP"),
@@ -311,6 +323,9 @@ describe("later changes", () => {
       { field: "seller" },
     );
     await signAs(document, "buyer");
+    expect(told).toEqual([
+      'The signature "seller" does not allow these changes: the signature "buyer". Make these changes before the document is signed',
+    ]);
 
     const [first] = await checkSignatures(savePdf(document));
 

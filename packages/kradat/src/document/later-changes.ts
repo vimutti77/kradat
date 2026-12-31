@@ -7,8 +7,8 @@
  * ("1 Trillion Dollar Refund", ACM CCS 2019, and "Shadow Attacks", NDSS 2021).
  */
 
-import type { PdfDocument } from "../document/document";
 import { type PdfArray, PdfDict, PdfStream } from "../syntax/values";
+import type { PdfDocument } from "./document";
 import { isReadTheSame, pairTags } from "./later-tags";
 import { dictsIn, match, valueOf, Versions } from "./versions";
 

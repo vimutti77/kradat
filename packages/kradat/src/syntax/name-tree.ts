@@ -102,6 +102,50 @@ function order(value: PdfValue | undefined, name: Uint8Array): number {
   return other instanceof PdfString ? compareBytes(other.bytes, name) : NaN;
 }
 
+/**
+ * Remove entries by their values. All others stay as they are, also with names that are no text, which `writeNameTree()`
+ * would write in another way.
+ *
+ * @returns Whether anything is left
+ */
+export function removeFromNameTree(
+  node: PdfDict,
+  isGone: (value: PdfValue) => boolean,
+  depth = 0,
+): boolean {
+  const names = node.array("Names");
+  const kids = node.array("Kids");
+  const left = names?.filter((_, i) => !isGone(names[i | 1] ?? null));
+  // Damaged files can have nodes that contain themselves
+  const leftKids = kids?.filter(kid => {
+    const dict = toDict(kid);
+
+    return !dict || depth > MAX_DEPTH || removeFromNameTree(dict, isGone, depth + 1);
+  });
+
+  if (left && left.length !== names?.length) {
+    node.set("Names", left);
+  }
+
+  if (leftKids && leftKids.length !== kids?.length) {
+    node.set("Kids", leftKids);
+  }
+
+  // The first and the last name. A node above has them from those below it
+  if (node.has("Limits")) {
+    const [first, last] = [leftKids?.[0], leftKids?.at(-1)].map(
+      (kid, i) => toDict(kid)?.array("Limits")?.[i],
+    );
+    const limits = left && left.length > 0 ? [left[0], left[left.length - 2]] : [first, last];
+
+    if (limits.every(limit => limit !== undefined)) {
+      node.set("Limits", limits);
+    }
+  }
+
+  return (left?.length ?? 0) > 0 || (leftKids?.length ?? 0) > 0;
+}
+
 /** Make a tree. Gives undefined if there is nothing to put into it. */
 export function writeNameTree(
   objects: ObjectStore,

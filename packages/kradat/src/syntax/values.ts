@@ -6,6 +6,7 @@
  */
 
 import { formatDate, parseDate } from "./date";
+import { PdfError } from "./errors";
 import { decodeText, encodeText } from "./text-string";
 
 /**
@@ -309,6 +310,11 @@ export class PdfDict {
 
 /** A dictionary with data. `decodeStream()` decodes the data. */
 export class PdfStream {
+  /**
+   * @internal Only there while the data is still encrypted, because the file could be opened without the password that
+   * it needs. The key also depends on the generation of the object (7.6.2)
+   */
+  lock: { generation: number } | undefined;
   private bytes: Uint8Array;
 
   /** @param data The data, encoded with the filters that the dictionary names, if any */
@@ -320,8 +326,21 @@ export class PdfStream {
     this.bytes = data;
   }
 
-  /** The data as it is in the file: with its filters, but without encryption. Do not change it. */
+  /**
+   * The data as it is in the file: with its filters, but without encryption. Do not change it. If only the attachments
+   * of a file are encrypted, and it was opened without the password, reading their data is an error with the code
+   * `password`
+   */
   get data(): Uint8Array {
+    if (this.lock) {
+      throw passwordNeeded();
+    }
+
+    return this.bytes;
+  }
+
+  /** @internal The data for whoever compares or writes it. It can still be encrypted */
+  get rawData(): Uint8Array {
     return this.bytes;
   }
 
@@ -333,10 +352,18 @@ export class PdfStream {
    */
   setData(data: Uint8Array, filter?: string): void {
     this.bytes = data;
+    this.lock = undefined;
     this.dict.set("Filter", filter === undefined ? undefined : PdfName.of(filter));
     this.dict.delete("DecodeParms");
   }
 }
+
+/** Files can have everything but their attachments open for everybody (ISO 32000-1, 7.6.5) */
+export const passwordNeeded = (): PdfError =>
+  new PdfError(
+    "password",
+    "The attachments of the document are encrypted. Open the document with its password: loadPdf(file, { password })",
+  );
 
 export const toDict = (value: PdfValue | undefined): PdfDict | undefined => {
   const target = deref(value);

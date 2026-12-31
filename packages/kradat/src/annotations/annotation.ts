@@ -259,8 +259,13 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
 /**
  * Take annotations off a page, with the answers to them. All at once, because each time takes a
  * look at everything that is there.
+ *
+ * @returns All that are gone
  */
-export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
+export function removeAll(
+  page: PdfPage,
+  annotations: readonly PdfAnnotation[],
+): ReadonlySet<PdfDict> {
   const { context } = page;
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
   const gone = new Set<PdfDict>(
@@ -299,6 +304,8 @@ export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]):
       (context.removedAnnotations ??= new RemovedAnnotations(context)).add(ref, page.dict);
     }
   }
+
+  return gone;
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
@@ -321,6 +328,7 @@ export const getAnnotations = (page: PdfPage): AnyAnnotation[] =>
  */
 export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void {
   if (isOnPage(page, annotation)) {
+    page.context.noteRemoval("annotation", annotation.dict);
     removeAll(page, [annotation]);
   }
 }
