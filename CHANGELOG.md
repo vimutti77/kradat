@@ -7,6 +7,14 @@ still change, and this says what you have to change then.
 
 ### Security
 
+**If your app checks signatures** with a `date`: `checkSignatures()` trusted certificates that had expired or were revoked, if the
+`date` was invalid. For example, `new Date(undefined)` is an invalid date, which can come from an empty column of a database. Now an
+invalid `date` is always an error, also in production. This applies to all functions for signatures.
+
+**If your app uses `redact()`** and changes pages before that: if you changed the `rotation` or the `cropBox` of a page after `findText()`,
+the matches were at the wrong place. `redact()` removed something else, and the text that you wanted to remove was still in the file. Now
+the matches stay at the right place, also for `addMarkup()`, `addLink()` and `extractTextIn()`.
+
 **If your app opens files of others:** damaged files could keep Kradat busy for a long time, if they contain thousands of texts or streams
 without an end. For example, `loadPdf()` needed half a minute for a file of 300 KB. Now the time only grows with the size of the
 file. `parseFdf()` had the same problem.
@@ -16,6 +24,13 @@ file. `parseFdf()` had the same problem.
 - **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as colors with `oklch()`, lengths
   with `calc()`, `clip-path: circle()`, `vector-effect`, and style rules with selectors that Kradat does not support. Kradat left them
   out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
+
+- **Files that end too early**, such as after an interrupted upload: a PNG or SVG file without its end is now an error during development. In
+  production, there is a warning, and Kradat draws the part that is there. For a JPEG file, it is always a warning, because some programs
+  only forget to write the end. Kradat drew all these files without a warning.
+
+- **Areas without a size:** if the `width` or the `height` of an area is 0, `redact()` now throws an error, also in production. It removed
+  nothing, and did not say so.
 
 - **New warning for emoji:** if a font has several colors for a letter, there is a warning, because Kradat draws the letter in one color.
 
@@ -41,6 +56,7 @@ file. `parseFdf()` had the same problem.
 **SVG files**
 
 - **Clips and masks** no longer cut off parts of a `<symbol>` or of an `<svg>` inside the file, if it has a `viewBox`, a position or a size.
+- **Clips, masks and gradients** that depend on the size of a group no longer count a `<symbol>` in this group that is not drawn there.
 - **`<use>` with `x` and `y`** moves its clip and its mask too.
 - **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
 
@@ -67,6 +83,11 @@ file. `parseFdf()` had the same problem.
 - **Checking signatures:** `checkSignatures()` finds the right signature if a damaged file has two fields with the same name. It said that
   the file was damaged. A signature with thousands of nested parts no longer causes a `RangeError`.
 - **Removing a comment from a signed file** is also allowed if the tags of the document have names, as some programs write them.
+- **Metadata without a password:** `protectPdf()` with `plainMetadata: true` now adds metadata (XMP) that search engines can read, if the
+  document has none. The option had no effect in most documents that Kradat made. With `rc4-128`, which does not support this option,
+  there is an error during development, and a warning in production.
+- **Wrong arguments:** if you pass `undefined` or a name instead of a field, an annotation, a bookmark, a layer or a page, the message now
+  says what is wrong. It was a `TypeError` about the code of Kradat, for example if `getField()` found nothing.
 - **Files with an old protection** (RC4) that say that their metadata is not encrypted: Kradat now reads the metadata. Viewers do not
   use this entry in such files.
 

@@ -164,9 +164,13 @@ production.
 
 This is what happens to everything that belongs to the pages:
 
-- **Links, comments, form fields, layers and bookmarks** come along. A link to a page that you left out does nothing,
-  and there is a warning.
-- **[Tags](accessibility.md#merge-and-split)** for screen readers come along too, unless you set `keepTags: false`.
+- **Links, comments, form fields and layers** come along. A link to a page that you left out does nothing, and there is a
+  warning.
+- **Bookmarks** come along if they lead to one of the pages, together with the bookmarks above them. If you take all
+  pages, all bookmarks come along. To leave them out, set `keepBookmarks: false` in `addPagesFrom()`.
+- **[Tags](accessibility.md#merge-and-split)** for screen readers come along too. To leave them out, set
+  `keepTags: false` in `mergePdfs()` or `extractPages()`. `addPagesFrom()` copies them if the document that you add the
+  pages to has tags.
 - **Attachments** come along only if you take all pages, in any order. Otherwise, they are left out, and there is a
   warning.
 - **[Signatures](signatures.md)** are left out with a warning, because they are only valid in the document that was
@@ -309,7 +313,8 @@ Check the result before you send it to somebody, and keep these limits in mind:
 
 - **Other places:** `redact()` only changes the areas that you give it. The same name can also be in `pdf.info`, in
   `getBookmarks(pdf)`, in `getAttachments(pdf)`, in the alternative text of a picture, and in the name of the file.
-  `findText()` does not find text that is part of a picture.
+- **Text that is not on the page itself:** `findText()` does not find text in form fields, in comments, or in a picture.
+  Look for it in `getFormValues(pdf)` and `getAnnotations(page)`.
 - **Width of the gap:** the empty space shows how wide the text was, even if you write another `text` on it. With a list
   of names, people can find out which of them fit, as [a
   study](https://petsymposium.org/popets/2023/popets-2023-0069.pdf) shows. If that is a risk, make a new document with
@@ -318,8 +323,10 @@ Check the result before you send it to somebody, and keep these limits in mind:
   same.
 - **Unreadable pictures**, such as damaged ones, can only be removed as a whole. If a part of one is in the area, you
   get a `PdfError` during development, and nothing changes. In production, the whole picture is removed, with a warning.
-- **Invalid areas**, such as an `x` that is `NaN`, are always an error, also in production, and nothing is removed.
-  Otherwise, a name could stay in a file that you send away.
+- **Invalid areas**, such as an `x` that is `NaN` or a `width` of 0, are always an error, also in production, and nothing
+  is removed. Otherwise, a name could stay in a file that you send away.
+- **Rotated or cropped pages:** if you change the `rotation` or the `cropBox` of a page, the matches that you found before
+  are still at the right place. A box with your own numbers is not, because it always means the page as it is now.
 - **Alternative text:** in documents with [tags](accessibility.md), a picture loses its alternative text if a part of
   the picture is removed, because the text could reveal what was there.
   [`setTargetStandards()`](accessibility.md#check-a-document-for-pdfua) finds pictures without one.
@@ -530,6 +537,7 @@ Kradat does with a wrong value when it continues:
 | The path of an SVG                                                          | Draws as much of it as it can read        |
 | A `clip`                                                                    | Cuts nothing off                          |
 | A damaged image or [SVG file](drawing.md#svg-files)                         | Leaves an empty space                     |
+| A PNG or SVG file that ends too early, such as after an interrupted upload  | Draws the part that is there              |
 | The size of a [pattern](drawing.md#patterns)                                | Draws the area without the pattern        |
 | A position that is not a number, or a shape without enough points           | Leaves it out                             |
 | `pdf.pageLabels` from a page that does not exist, or two from the same page | Leaves them out                           |
@@ -564,7 +572,7 @@ Some mistakes are always an error, also in production, because nobody would noti
 - An invalid area for [`redact()`](#redact-black-out-names-and-numbers)
 - Passwords, `permissions` and the `algorithm` of `protectPdf()`
 - The `as` of [`flattenLayers()`](drawing.md#remove-hidden-layers)
-- What [signatures](signatures.md) allow, and how they are checked
+- What [signatures](signatures.md) allow, and how they are checked, such as an invalid `date`
 - Values for form fields
 - The `data` of an attachment that is not a file
 - Anything that a function cannot work without, such as the files of `mergePdfs()`, the options of a dropdown, or the

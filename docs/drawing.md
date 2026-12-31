@@ -454,7 +454,7 @@ k.drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
 `svg` can also be the bytes of a file. Without a `width` or a `height`, the drawing has the size that the file defines,
-where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes on the page.
+where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes on the page, before any `rotate`.
 
 - **To draw a file several times**, load it once with `loadSvg(file)`, and draw the result. For a drawing on every page,
   such as a letterhead, use [a stamp](#watermarks-logos-and-other-stamps). The document then stores the drawing only
@@ -479,7 +479,7 @@ leaves out:
 - Newer parts of CSS: colors such as `oklch()` and `lab()`, formulas such as `calc()`, `clip-path` with a shape such as
   `circle()`, `rotate`, `scale` and `translate` as properties, and the position or the size of a shape in a style sheet.
 - Lines that keep their width in a scaled drawing (`vector-effect`), lines above text (`overline`), and the background
-  of the file.
+  of the file, unless it is white or transparent.
 - Style rules with selectors or conditions that Kradat does not support, such as `:nth-of-type()` and
   `@media (min-width: 600px)`.
 
@@ -745,8 +745,8 @@ while (rest) {
 ```
 
 The `foot` appears once, below the last row. If it does not fit there, the last row moves to the next page with it, so
-that a total never stands alone. The only exception is a page with just one row. With `repeatFoot: true`, the foot
-appears at the end of each page.
+that a total never stands alone. The only exception is a page with just one row, or with rows that all share a cell. With
+`repeatFoot: true`, the foot appears at the end of each page.
 
 A row that does not fit moves to the next page as a whole, together with all rows that share a cell with it. Only rows
 that are too high for any page are split. With `splitRows: true`, Kradat splits rows wherever the page ends, which

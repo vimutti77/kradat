@@ -106,7 +106,7 @@ Most functions take a `PdfDocument` as `pdf`. Guide: [Documents and pages](docum
 | `mergePdfs(files, options)` | Merge several files or documents into one. Options: `continuePageLabels`, `mergeFields`, `keepTags`, `keepPieceInfo`, and those of `createPdf()` except `tagged` |
 | `savePdf(pdf, options)`     | Get the bytes of the file. Options: `incremental`, `objectStreams`                                                                                               |
 | `pdf.canSaveIncrementally`  | Whether changes can be added at the end of the original file                                                                                                     |
-| `protectPdf(pdf, options)`  | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata`                                                                                 |
+| `protectPdf(pdf, options)`  | Set `userPassword`, `ownerPassword`, `permissions`, `algorithm`, `plainMetadata` (not with `rc4-128`)                                                            |
 | `unprotectPdf(pdf)`         | Remove the password and the permissions                                                                                                                          |
 | `pdf.protection`            | The `permissions`, and `isOwner`. `undefined` without protection                                                                                                 |
 | `pdf.isSigned`              | Whether the document has a signature                                                                                                                             |
@@ -130,7 +130,7 @@ The `permissions` are `print`, `printHighQuality`, `modify`, `copy`, `annotate`,
 | `redact(pdf, areas, options)`         | [Remove](documents.md#redact-black-out-names-and-numbers) what `findText()` found, permanently. Options: `fill`, `text`, `font`, `fontSize`, `color`, `align`                                                                |
 | `layoutText(pdf, text, options)`      | Measure text before you draw it. Options: those of [text](#options-for-text)                                                                                                                                                 |
 | `createStamp(pdf, { width, height })` | Create a drawing that you can use many times. [Draw](#drawing) on it as on a page                                                                                                                                            |
-| `flattenPdf(pdf)`                     | Turn form fields and annotations into page content, except links and files. Returns what is left                                                                                                                             |
+| `flattenPdf(pdf)`                     | Turn form fields and annotations into page content, except links and files. Returns the comments that Kradat cannot draw                                                                                                     |
 
 `addPagesFrom()` returns the new `pages`, and everything that got another name: `renamedFields` and
 `renamedAttachments`, each with `from` and `to`. `mergePdfs()` and `extractPages()` give a warning instead. With
@@ -493,8 +493,8 @@ Each kind of field has its own type, and some have more properties:
 
 ### Change a field
 
-`updateField(field, changes)` changes the properties in the table above, and more. TypeScript only allows the changes
-that fit the type of the field:
+`updateField(field, changes)` changes the properties with ✎, and more. You can only choose the others, such as `maxLength` or
+`options`, when you add the field. TypeScript only allows the changes that fit the type of the field:
 
 |                        | For                        | What it can be                                                                                                                               |
 | ---------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -683,10 +683,10 @@ warning that says what happened instead, such as `". It is left out"`.
 
 Guide: [SVG files](drawing.md#svg-files)
 
-|                                           | What it does                                                                                 |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `drawSvg(canvas, { svg, x, y }, options)` | Draw an SVG file, or the result of `loadSvg()`. Returns the box that it takes on the page    |
-| `loadSvg(file)`                           | Load a file once, to draw it several times. An `Svg` has a `width` and a `height`, in points |
+|                                           | What it does                                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `drawSvg(canvas, { svg, x, y }, options)` | Draw an SVG file, or the result of `loadSvg()`. Returns the box that it takes on the page, before any `rotate` |
+| `loadSvg(file)`                           | Load a file once, to draw it several times. An `Svg` has a `width` and a `height`, in points                   |
 
 The options are the same as for images, including `alt` and `tag`. In addition, there are `font`, `fonts` with the names
 that the file uses, and `color` for icons without their own color.
