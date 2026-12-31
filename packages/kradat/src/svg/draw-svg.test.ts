@@ -11,7 +11,9 @@ import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawStamp } from "../graphics/draw-image";
 import { drawText } from "../graphics/draw-text";
+import { extractImages } from "../graphics/page-image";
 import { createStamp } from "../graphics/stamp";
+import type { PdfPlugin } from "../plugins/plugins";
 import type { PdfError } from "../syntax/errors";
 import { toDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
@@ -133,6 +135,29 @@ describe("Parts that cannot be drawn", () => {
       toldAbout(`${BLUR}<mask id="m"><g filter="url(#blur)">${RECT}</g></mask>
         <g mask="url(#m)">${RECT}</g>`),
     ).toEqual(['filter "url(#blur)"']);
+  });
+
+  it("are pictures that no plugin can read", () => {
+    const svg =
+      '<svg width="9" height="9"><image href="data:image/webp;base64,UklGRg==" width="9"/></svg>';
+    const warnings: string[] = [];
+    const draw = (plugins: PdfPlugin[]) => {
+      const pdf = createPdf({ plugins, onWarning: ({ message }) => warnings.push(message) });
+      const page = addPage(pdf);
+
+      drawSvg(page, { svg, x: 0, y: 0 });
+
+      return extractImages(page).length;
+    };
+    const imageDecoder = {
+      canDecode: ([first]: Uint8Array) => first === 0x52,
+      decode: () => ({ width: 1, height: 1, rgba: Uint8Array.of(1, 2, 3, 255) }),
+    };
+
+    expect(draw([{ name: "webp", imageDecoder }])).toBe(1);
+    expect(warnings).toEqual([]);
+    expect(draw([])).toBe(0);
+    expect(warnings).toHaveLength(1);
   });
 
   it("are pictures and copies that are not in the file", () => {

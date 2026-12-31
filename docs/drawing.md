@@ -387,8 +387,9 @@ k.drawImage(page, { image: logo, x: 40, y: 40 }, { width: 120 });
 k.drawImage(page, { image: logo, x: 40, y: 200 }, { width: 100, height: 100, fit: "cover" });
 ```
 
-`image` takes the bytes of a JPEG or PNG file. With only a `width` or a `height`, the image keeps its proportions. With
-both, `fit` decides how the image fits into them: `contain`, which is the default, `cover` or `stretch`.
+`image` takes the bytes of a JPEG or PNG file. For [WebP images](#webp-images), there is a plugin. With only a `width` or
+a `height`, the image keeps its proportions. With both, `fit` decides how the image fits into them: `contain`, which is the
+default, `cover` or `stretch`.
 
 <img src="images/fit.png" width="630" alt="The same image with each value of fit">
 
@@ -405,14 +406,34 @@ k.drawImage(page, { image: scan, x: 0, y: 0 }, { width: k.inch(scan.width / (sca
 
 `drawImage()` does not use this value by itself, because many programs write 72 into every file.
 
+### WebP images
+
+To draw WebP images, install the plugin [`@kradat/plugin-webp`](../packages/plugin-webp/README.md):
+
+```ts
+import { webp } from "@kradat/plugin-webp";
+import * as k from "kradat";
+
+const pdf = k.createPdf({ plugins: [await webp()] });
+
+k.drawImage(k.addPage(pdf), { image: webpFile, x: 40, y: 40 }, { width: 200 });
+```
+
+PDF files cannot contain WebP images, so the plugin converts them. Lossy images, such as most photos, become JPEG files with a
+quality of 80. Lossless images keep every pixel exactly, and transparency always stays as it is.
+
+To change the quality of photos, use `webp({ quality: 90 })`. With `webp({ lossless: true })`, photos keep every pixel too, but
+they take 7 to 10 times as much space as the WebP file. The plugin has [a table of qualities and
+sizes](../packages/plugin-webp/README.md#quality-and-file-size).
+
 ### Other formats
 
-Kradat cannot draw WebP, AVIF or HEIC files, because PDF files do not support these formats. In a browser, you can use a
-canvas to convert any image that the browser can show into a PNG file:
+Kradat cannot draw AVIF or HEIC files, because PDF files do not support these formats. In a browser, you can use a canvas
+to convert any image that the browser can show into a PNG file:
 
 ```ts
 // The file that somebody chose, or a Blob
-const bitmap = await createImageBitmap(webpFile);
+const bitmap = await createImageBitmap(avifFile);
 const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
 
 canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
@@ -423,7 +444,7 @@ k.drawImage(page, { image: await png.arrayBuffer(), x: 40, y: 40 }, { width: 120
 ```
 
 For photos, `{ type: "image/jpeg", quality: 0.9 }` makes much smaller files, but they cannot be transparent. In Bun and
-Node.js, use a package such as [sharp](https://sharp.pixelplumbing.com): `await sharp(webpFile).png().toBuffer()`.
+Node.js, use a package such as [sharp](https://sharp.pixelplumbing.com): `await sharp(avifFile).png().toBuffer()`.
 
 ## SVG files
 
@@ -479,8 +500,9 @@ too bright for normal screens, Kradat uses the color that these screens show ins
 `drawSvg()` leaves out:
 
 - Filters, such as shadows and blur. The shape itself is drawn without the filter.
-- Images that are not embedded in the file, and images in other formats, such as WebP. Kradat never loads anything from
-  the web, so SVG files from people that you do not know are safe to draw.
+- Images that are not embedded in the file. Kradat never loads anything from the web, so SVG files from people that you do
+  not know are safe to draw.
+- Embedded images in other formats. For WebP, use [the plugin](#webp-images).
 - HTML in the file (`foreignObject`), animations and scripts.
 - Letters with several colors, such as emoji.
 - Newer parts of CSS: mixed colors with `color-mix()`, formulas such as `calc()`, `clip-path` with a shape such as

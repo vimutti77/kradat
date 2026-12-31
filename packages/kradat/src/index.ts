@@ -264,7 +264,14 @@ export type {
   TextRun,
   TextStyle,
 } from "./graphics/text-layout";
-export type { DecodedImage, ImageDecoder, PdfPlugin } from "./plugins/plugins";
+export type {
+  DecodedImage,
+  DecodedImageInfo,
+  DecodedJpeg,
+  DecodedPixels,
+  ImageDecoder,
+  PdfPlugin,
+} from "./plugins/plugins";
 export type { HashName } from "./signatures/web-crypto";
 export type { SignatureAlgorithm } from "./signatures/algorithms";
 export { type Certificate, isSameCertificate, parseCertificates } from "./signatures/certificate";

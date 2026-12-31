@@ -20,6 +20,15 @@ images, comments and form fields that you read before.
 without an end. For example, `loadPdf()` needed half a minute for a file of 300 KB. Now the time only grows with the size of the
 file. `parseFdf()` had the same problem. So had files with thousands of objects that are not where the file says.
 
+### Added
+
+- **WebP images:** the new package `@kradat/plugin-webp` draws WebP images in browsers, Node.js and Bun:
+  `createPdf({ plugins: [await webp()] })`. Photos become JPEG files in the document, with a `quality` of 80 if you do not choose
+  another one. With `lossless: true`, every pixel stays exactly as it is. See [WebP images](docs/drawing.md#webp-images).
+- **Plugins for images:** `decode()` can return a `jpeg` file instead of pixels, with the transparency in `alpha`. It can also return
+  the `colorProfile` and the `orientation` of the image.
+- **SVG files:** `drawSvg()` also draws embedded images that a plugin can read, such as WebP images.
+
 ### Changed
 
 - **Faster in browsers:** Kradat now compresses and decompresses data with WebAssembly. Before, it used JavaScript. In Chrome,
@@ -164,6 +173,7 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
   says what is wrong. It was a `TypeError` about the code of Kradat, for example if `getField()` found nothing.
 - **Files with an old protection** (RC4) that say that their metadata is not encrypted: Kradat now reads the metadata. Viewers do not
   use this entry in such files.
+- **Plugins for images:** if two documents drew the same bytes with different plugins, both documents got the image of the first plugin.
 
 ## 0.6.0
 

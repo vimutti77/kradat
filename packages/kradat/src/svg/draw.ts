@@ -6,7 +6,7 @@ import type { BlendMode } from "../graphics/content";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage } from "../graphics/draw-image";
 import { drawPath, drawRectangle } from "../graphics/draw-shapes";
-import { loadImage, type PdfImage } from "../graphics/image";
+import { imageFrom, type PdfImage } from "../graphics/image";
 import { type Box, Matrix } from "../graphics/matrix";
 import { PdfError } from "../syntax/errors";
 import { splitAt } from "./css";
@@ -1344,7 +1344,9 @@ export class Painter {
           : new TextEncoder().encode(text);
 
         image =
-          type.includes("svg") || bytes[0] === 0x3c /* < */ ? loadSvg(bytes) : loadImage(bytes);
+          type.includes("svg") || bytes[0] === 0x3c /* < */
+            ? loadSvg(bytes)
+            : imageFrom(bytes, this.canvas.context.plugins);
       } catch {
         // Browsers leave out pictures that they cannot read as well
       }
