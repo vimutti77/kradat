@@ -253,7 +253,26 @@ describe("Parts that cannot be drawn", () => {
         <rect style="width: 9px; height: 9" width="9" height="9"/></g>
         <text y="9" text-decoration="underline">Hello</text>`),
     ).toEqual([]);
-    expect(toldAbout(RECT, `${NS} style="background: none"`)).toEqual([]);
+    // Browsers and programs that make files smaller write these
+    expect(
+      toldAbout(`<g style="rotate: 0deg; scale: 1; translate: 0px" clip-path="">${RECT}</g>
+        <style>:host { fill: red } rect { width: auto } circle { cx: 0 }</style><circle r="3"/>`),
+    ).toEqual([]);
+
+    // Many programs write a white one, and paper is white
+    for (const background of [
+      "none",
+      "0 0",
+      "white",
+      "#FFF",
+      "rgb(255, 255, 255)",
+      "rgba(0, 0, 0, 0)",
+    ]) {
+      expect(toldAbout(RECT, `${NS} style="background: ${background}"`)).toEqual([]);
+      expect(toldAbout(RECT, `${NS} style="background-color: ${background}"`)).toEqual([]);
+    }
+
+    expect(toldAbout(RECT, `${NS} style="background: #fe0"`)).toEqual(['background "#fe0"']);
 
     const warnings: PdfError[] = [];
     const pdf = createPdf({ onWarning: warning => warnings.push(warning) });

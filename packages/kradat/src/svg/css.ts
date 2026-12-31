@@ -29,9 +29,9 @@ interface Rule {
 /** How often to compare an element with a part of a selector. Large maps need a million of them */
 const MAX_TESTS = 20_000_000;
 
-/** What people do with a page, or how they like it. A document on paper has nothing of that */
+/** What people do with a page, how they like it, or for a file inside of an HTML element. A document has nothing of that */
 const FOR_USERS =
-  /\(prefers-|::|:(?:active|any-link|focus|focus-visible|focus-within|hover|link|target|visited)\b/i;
+  /\(prefers-|::|:(?:active|any-link|focus|focus-visible|focus-within|host|hover|link|target|visited)\b/i;
 
 /** Of blocks in blocks. Each is read once more for every one around it */
 const MAX_DEPTH = 10;

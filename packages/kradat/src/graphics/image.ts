@@ -25,6 +25,11 @@ export interface ImageData {
   orientation?: number;
   /** Pixels per inch, if the file says so */
   dpi?: number;
+  /**
+   * That the file ends too early. `some` pixels are missing, or `perhaps`: only somebody who reads the pixels of a
+   * JPEG file would know
+   */
+  missing?: "some" | "perhaps";
 }
 
 /**

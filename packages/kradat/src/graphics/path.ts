@@ -26,6 +26,7 @@ export class PathWriter implements PathOutput {
   private isAtStart = true;
   /** Whether the last part is a dot that was closed, so that a line has to go back to its start */
   private isDotClosed = false;
+  private isClosed = false;
 
   /**
    * @param dot How long to make lines without a length. With round or square ends, they are dots, but
@@ -51,6 +52,7 @@ export class PathWriter implements PathOutput {
     this.start = { x, y };
     this.isAtStart = true;
     this.isDotClosed = false;
+    this.isClosed = false;
     this.points.push(this.start);
 
     return this;
@@ -76,6 +78,8 @@ export class PathWriter implements PathOutput {
   }
 
   private goBack(): void {
+    this.isClosed = false;
+
     if (this.isDotClosed) {
       this.isDotClosed = false;
       this.out.op("m", this.start.x, this.start.y);
@@ -109,6 +113,12 @@ export class PathWriter implements PathOutput {
   }
 
   close(): this {
+    // The part after a closed one is no dot before something is in it
+    if (this.isClosed) {
+      return this;
+    }
+
+    this.isClosed = true;
     this.goTo(this.start.x, this.start.y);
 
     // A dot that is closed would have corners instead of ends

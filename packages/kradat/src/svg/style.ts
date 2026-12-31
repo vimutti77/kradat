@@ -29,18 +29,24 @@ const OWN = /* @__PURE__ */ (() =>
     ).split(" "),
   ))();
 
-const NOTHING = "none|auto|normal|inherit|initial|unset|revert|var\\(";
-
 /** What styles can ask for that Kradat cannot draw, by the names of the properties */
-const NOT_DRAWN: ReadonlyArray<[name: string, value: RegExp]> = /* @__PURE__ */ (() => [
-  ["clip-path", new RegExp(`^(?!${NOTHING}|url\\()`, "i")],
-  ["mask", new RegExp(`^(?!${NOTHING}|url\\()`, "i")],
-  ...["mask-image", "rotate", "scale", "translate", "vector-effect"].map(
-    (name): [string, RegExp] => [name, new RegExp(`^(?!${NOTHING})`, "i")],
-  ),
-  ["text-decoration", /\boverline\b/i],
-  ["text-decoration-line", /\boverline\b/i],
-])();
+const NOT_DRAWN: ReadonlyArray<[name: string, value: RegExp]> = /* @__PURE__ */ (() => {
+  /** Everything but values that change nothing */
+  const allBut = (values: string): RegExp =>
+    new RegExp(`^(?!$|none|auto|normal|inherit|initial|unset|revert|var\\(|${values})`, "i");
+
+  return [
+    ["clip-path", allBut("url\\(")],
+    ["mask", allBut("url\\(")],
+    ["mask-image", allBut("$")],
+    ["rotate", allBut("0(?:deg|grad|rad|turn)?$")],
+    ["scale", allBut("(?:(?:1|100%)\\s*)+$")],
+    ["translate", allBut("(?:0(?:px|%)?\\s*)+$")],
+    ["vector-effect", allBut("$")],
+    ["text-decoration", /\boverline\b/i],
+    ["text-decoration-line", /\boverline\b/i],
+  ] satisfies Array<[string, RegExp]>;
+})();
 
 /** What style sheets can say about the place and the size of elements. Kradat reads only their attributes */
 const PLACES: Record<string, string> = {
@@ -257,7 +263,9 @@ export class Styles {
     for (const name of element.parent ? (PLACES[element.name]?.split(" ") ?? []) : []) {
       const value = declared.get(name);
 
-      if (value && value.replace(/px$/, "") !== element.attributes.get(name)) {
+      const usual = element.attributes.get(name) ?? "0";
+
+      if (value && value !== "auto" && value.replace(/px$/, "") !== usual) {
         unknown.set(name, value);
       }
     }

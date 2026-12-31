@@ -7,7 +7,7 @@ import type { FontChoice } from "../graphics/text-layout";
 import { checkPlace, fitOf } from "../graphics/values";
 import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
-import { isTooLarge, Painter } from "./draw";
+import { isTooLarge, Painter, tellCut } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
 
 type NamedFonts = NonNullable<DrawSvgOptions["fonts"]>;
@@ -51,7 +51,7 @@ export interface DrawSvgOptions extends PictureOptions {
 
 /**
  * Draw an SVG file. Without a size, it has the size that the file defines, where 96 pixels are an
- * inch. Returns the box that it takes. If Kradat cannot read a file, it is left out in production,
+ * inch. Returns the box that it takes, before any `rotate`. If Kradat cannot read a file, it is left out in production,
  * as with `drawImage()`. For parts that Kradat cannot draw, such as shadows, there is a warning.
  *
  * @param canvas A page, a stamp, or the canvas of `drawGroup()`
@@ -76,6 +76,8 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
     // The space for it stays as empty as it can be known
     return { x, y, width: width ?? height ?? 0, height: height ?? width ?? 0 };
   }
+
+  tellCut(canvas, file);
 
   const leftOut = new Map<string, string>();
   const fit = fitOf(canvas, options.fit);

@@ -41,6 +41,8 @@ describe("Paths", () => {
     // Not of a move alone, and not of lines that come back
     expect(dots("M20 20M30 30")).toEqual(["20 20 m", "30 30 m"]);
     expect(dots("M20 20h5h-5z")).toEqual(["20 20 m", "25 20 l", "20 20 l", "h"]);
+    // Closing twice made a dot at the start
+    expect(dots("M20 20h5v5zz")).toEqual(["20 20 m", "25 20 l", "25 25 l", "h"]);
     expect(dots("M20 20C30 30 10 30 20 20")).toHaveLength(2);
     // With flat ends, there is nothing to see
     expect(svg("M20 20z")).toEqual(["20 20 m", "h"]);

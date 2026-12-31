@@ -49,6 +49,8 @@ export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOp
 
   const { width, height, toUnit } = loaded;
 
+  tellMissing(canvas, loaded);
+
   return drawObject(
     canvas,
     { ref: canvas.context.images.get(loaded), width, height, toUnit },
@@ -57,7 +59,7 @@ export function drawImage(canvas: Canvas, image: PlacedImage, options: PictureOp
   );
 }
 
-/** Draw a stamp of this document. Returns the box that it takes. */
+/** Draw a stamp of this document. Returns the box that it takes, before any `rotate`. */
 export function drawStamp(canvas: Canvas, stamp: PlacedStamp, options: PictureOptions = {}): Box {
   needKind(stamp.stamp, "object", "stamp");
 
@@ -76,6 +78,25 @@ function tryToLoad({ context }: Canvas, file: Uint8Array | ArrayBuffer): PdfImag
     context.report(error, [error.message], ". Kradat leaves the image out");
 
     return undefined;
+  }
+}
+
+/** Tell about a file that ends too early, such as after an upload that was interrupted. */
+function tellMissing({ context }: Canvas, { image: { missing } }: PdfImage): void {
+  const outcome = ". Kradat draws the part that is there";
+
+  if (missing === "some") {
+    const error = new PdfError("invalid-file", "The PNG file ends too early");
+
+    context.report(error, [error.message], outcome);
+  } else if (missing === "perhaps") {
+    // Some programs only forget the marker for the end
+    const error = new PdfError(
+      "invalid-file",
+      "The JPEG file has no end, so a part of the image can be missing",
+    );
+
+    context.warn(error, [error.message], outcome);
   }
 }
 

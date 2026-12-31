@@ -31,7 +31,11 @@ export class Svg {
   private readonly ids = new Map<string, XmlElement>();
 
   /** @internal */
-  constructor(root: XmlElement) {
+  constructor(
+    root: XmlElement,
+    /** @internal Whether the file ends too early, such as after an upload that was interrupted */
+    readonly isCut: boolean,
+  ) {
     const sheet = new StyleSheet();
 
     this.root = root;
@@ -104,7 +108,10 @@ export class Svg {
  */
 export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
   const text = typeof file === "string" ? file : decode(file);
-  const root = parseXml(text);
+  let isCut = false;
+  const root = parseXml(text, () => {
+    isCut = true;
+  });
 
   if (root?.name !== "svg") {
     throw new PdfError(
@@ -113,7 +120,7 @@ export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
     );
   }
 
-  return new Svg(root);
+  return new Svg(root, isCut);
 }
 
 function decode(file: Uint8Array | ArrayBuffer): string {

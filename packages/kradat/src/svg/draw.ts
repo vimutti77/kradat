@@ -1,7 +1,7 @@
 /** Draws the elements of an SVG file. */
 
 import type { Canvas, DrawGroupOptions, StrokeOptions } from "../graphics/canvas";
-import type { Color } from "../graphics/color";
+import { type Color, componentsOf, toRgb } from "../graphics/color";
 import type { BlendMode } from "../graphics/content";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage } from "../graphics/draw-image";
@@ -66,6 +66,16 @@ const MAX_COPIED = 1_000_000;
 /** Whether there is too much in a file. What was drawn before that stays. */
 export const isTooLarge = (error: unknown): error is PdfError =>
   error instanceof PdfError && error.code === "too-large";
+
+/** Tell about a file that ends too early, before anything of it is drawn. */
+export function tellCut({ context }: Canvas, { isCut }: Svg): void {
+  if (isCut) {
+    const error = new PdfError("invalid-file", "The SVG file ends too early");
+
+    context.report(error, [error.message], ". Kradat draws the part that is there");
+  }
+}
+
 /** How much a warning shows of an address */
 const MAX_SHOWN = 100;
 
@@ -126,10 +136,16 @@ export class Painter {
     const { root } = this.svg;
     const style = this.svg.styles.of(root);
     const background = style.get("background") ?? style.get("background-color") ?? "none";
+    const paint = colorOf(background);
+    // Many programs write it. On paper, white is as if there were none
+    const isWhite =
+      paint?.opacity === 0 ||
+      (paint && toRgb(componentsOf(paint.color, this.canvas.context)).every(part => part === 1));
 
     this.tellUnknown(style);
 
-    if (!/^(?:none|transparent)$/i.test(background)) {
+    // Programs that make files smaller write "0 0" for "none"
+    if (!isWhite && !/^(?:none|0 0)$/i.test(background)) {
       this.leaveOut("background", background);
     }
 
@@ -1138,6 +1154,7 @@ export class Painter {
     this.count(1);
     this.group({ transform: matrix, clip: matrix.inverse?.applyToBox(area) }, () => {
       if (image instanceof Svg) {
+        tellCut(this.canvas, image);
         new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
       } else {
         drawImage(this.canvas, { image, x: 0, y: 0 });
@@ -1277,7 +1294,10 @@ export class Painter {
 
     for (const element of elements) {
       const style = this.svg.styles.of(element, parent);
-      const box = style.choice("display", "none")
+      // A symbol is only drawn where it is used
+      const isHidden =
+        style.choice("display", "none") !== undefined || (element.name === "symbol" && !areaIn);
+      const box = isHidden
         ? undefined
         : areaIn && hasSize(element)
           ? this.boxInside(element, style, areaIn(style))

@@ -349,6 +349,13 @@ describe("Clips", () => {
     expect(cut(clip, `<g clip-path="url(#a)"><use href="#s" ${place}/></g>`)[0]).toBe(
       "[50 40 70 50] W",
     );
+    // The symbol itself is not drawn, but it made the box larger
+    expect(
+      cut(
+        clip,
+        `<g clip-path="url(#a)"><symbol id="b"><rect width="99" height="99"/></symbol><use href="#s" ${place}/></g>`,
+      )[0],
+    ).toBe("[50 40 70 50] W");
     // In the units of the copy, which are moved
     expect(cut(clip, `<use href="#s" ${place} clip-path="url(#a)"/>`).slice(0, 2)).toEqual([
       ...["1 0 0 1 50 40 cm", "[0 0 20 10] W"],
