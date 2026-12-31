@@ -2,10 +2,10 @@
 
 import { actionsIn } from "../annotations/actions";
 import { readDefaultAppearance } from "../annotations/default-appearance";
-import { changeForm, drawCopied, redrawAll } from "../forms/draw-field";
+import { changeForm, drawCopied } from "../forms/draw-field";
 import { separate } from "../forms/field-place";
 import { type AnyField, toField } from "../forms/fields";
-import { type Form, type Lookup, lookupOf, nodesAt } from "../forms/form";
+import { type Form, type Lookup, lookupOf, nodesAt, placesOf } from "../forms/form";
 import {
   chainOf,
   dictsIn,
@@ -388,13 +388,8 @@ class AnnotationCopier {
 
     if (isLeftToViewer && isFirst) {
       target.objects.isLeftToViewer = true;
-    } else if (isLeftToViewer && !target.objects.isLeftToViewer) {
-      drawCopied(target, () =>
-        redrawAll(
-          target,
-          nodes.map(node => this.copyOf(node)),
-        ),
-      );
+    } else if (isLeftToViewer && !target.isLeftToViewer) {
+      drawCopied(target, placesOf(nodes.map(node => this.copyOf(node))));
     }
   }
 

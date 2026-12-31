@@ -353,6 +353,7 @@ function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): ()
 
       // The text is not shown then, and there again without the drawing
       setOn(widget, { CA: text, I: setLook(context, widget, stamp, drawFrame), TP: 1 });
+      form.takeFromViewer(widget);
     }
   };
 }

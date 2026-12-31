@@ -1,8 +1,9 @@
 /** Fields with the same name that become one, when their documents become one. */
 
-import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { loadFont } from "../fonts/font";
 import {
   addButton,
   addCheckbox,
@@ -15,9 +16,11 @@ import {
 import type { PdfField } from "../forms/field";
 import { addFieldPlace } from "../forms/field-place";
 import { fillForm, getFormValues } from "../forms/fill-form";
+import { setFormFonts } from "../forms/form-fonts";
 import { getButton, getField, getFields, getRadioGroup, getTextField } from "../forms/get-fields";
 import type { AddTextFieldOptions, PlacedField } from "../forms/new-field";
 import { updateField } from "../forms/update-field";
+import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -32,6 +35,12 @@ import { savePdf } from "./save";
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
 const mergeFields = true;
+const thai = loadFont(
+  makeTrueType([
+    { name: ".notdef", width: 500 },
+    { chars: "ก", width: 600 },
+  ]),
+);
 
 /** A document with one page, on which something puts fields */
 function form(draw: (pdf: PdfDocument, page: PdfPage) => void, tagged = false): PdfDocument {
@@ -471,8 +480,11 @@ describe("files of other programs", () => {
     addPagesFrom(pdf, pdf, { pages: [0], mergeFields });
     expect(shownBy(getField(pdf, "a"))).toEqual(["old", "old"]);
 
-    // The first one is empty, so that both have to show the value of the second one
-    expect(shownBy(getField(merge(outdated("()"), outdated("(1)")).pdf, "a"))).toEqual(["1", "1"]);
+    // The first one is empty, so that it has to show the value of the second one, which shows it already
+    expect(shownBy(getField(merge(outdated("()"), outdated("(1)")).pdf, "a"))).toEqual([
+      "1",
+      "old",
+    ]);
   });
 
   it("are drawn if one of them leaves that to the viewer", () => {
@@ -489,17 +501,27 @@ describe("files of other programs", () => {
   });
 
   it("are left to the viewer if there are letters without a font", () => {
-    for (const [one, other] of [
-      [outdated("()"), outdated("<FEFF0E01>")],
-      [outdated("<FEFF0E01>"), outdated("()")],
-      [outdated("<FEFF0E01>"), outdated("<FEFF0E01>", LEFT)],
+    for (const [one, other, isOld] of [
+      [outdated("()"), outdated("<FEFF0E01>"), [false, true]],
+      [outdated("<FEFF0E01>"), outdated("()"), [true, false]],
+      [outdated("<FEFF0E01>"), outdated("<FEFF0E01>", LEFT), [true, false]],
     ] as const) {
-      const { pdf, warnings } = merge(one, other);
+      const warnings: string[] = [];
+      const onWarning = ({ message }: PdfError) => warnings.push(message);
+      const pdf = mergePdfs([one, other], { mergeFields, onWarning });
 
-      expect(warnings).toEqual([]);
+      // It was silent, although viewers draw all fields again then, and this can look different
+      expect(warnings).toEqual([
+        'The field "a" has letters that its font does not have, so viewers draw all fields of the form themselves. ' +
+          "To draw them with Kradat, use setFormFonts()",
+      ]);
       expect(getFormValues(pdf)).toEqual({ a: "ก" });
       expect(getField(pdf, "a")?.places).toHaveLength(2);
       expect(isLeft(pdf)).toBe(true);
+
+      setFormFonts(pdf, [thai]);
+      expect(shownBy(getField(pdf, "a")).map(text => text === "old")).toEqual([...isOld]);
+      expect(isLeft(pdf)).toBe(false);
     }
   });
 

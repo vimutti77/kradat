@@ -18,8 +18,8 @@ import {
   USUAL,
 } from "./field-text";
 import { type AnyField, toField } from "./fields";
-import type { Form } from "./form";
-import { type FieldNode, valueIn } from "./form-objects";
+import type { Form, PlaceOfField } from "./form";
+import { valueIn } from "./form-objects";
 import { type Frame, readFrame } from "./frame";
 import { drawButton, type MarkLook, markOfCode } from "./marks";
 import { formatNumber } from "./number-format";
@@ -38,79 +38,82 @@ const ALIGNS = ["left", "center", "right"] as const satisfies readonly FieldAlig
 
 /** Called before anything changes in a form. If the file leaves the look of the fields to viewers, it says it itself then. */
 export function changeForm(form: Form): void {
-  form.change(() => {
-    form.isOutdated = true;
-    form.objects.isLeftToViewer = false;
-    drawForViewer(form, () => redrawAll(form, form.nodes));
-  });
+  form.change(places => drawForViewer(form, places));
 }
 
 /**
  * Draw fields that come from a document that leaves this to the viewer. If this one said so as well,
  * the viewer would draw all of its other fields again.
  */
-export function drawCopied(form: Form, draw: () => void): void {
+export function drawCopied(form: Form, places: readonly PlaceOfField[]): void {
   const { isOutdated } = form;
 
   // Only these are. The others keep what the file draws, also if they are changed later
   form.isOutdated = true;
-  drawForViewer(form, draw);
+  drawAdded(form, places);
   form.isOutdated = isOutdated;
 }
 
-export function redrawAll(form: Form, nodes: readonly FieldNode[]): void {
-  for (const node of nodes) {
-    redraw(toField(form, node));
+/** Draw fields that have something new, and tell if this makes the viewer draw the form. */
+export function drawAdded(form: Form, places: readonly PlaceOfField[]): void {
+  const { context, isLeftToViewer } = form.objects;
+  const [wrong] = drawForViewer(form, places);
+
+  if (wrong && !isLeftToViewer) {
+    const { name, error } = wrong;
+    const message =
+      `The field "${name}" has letters that its font does not have, so viewers draw all fields of the form ` +
+      "themselves. To draw them with Kradat, use setFormFonts()";
+
+    context.warn(
+      error.code === "missing-glyph"
+        ? new PdfError("missing-glyph", message, { text: error.text })
+        : error,
+      [message],
+    );
   }
 }
 
-/** Draw fields for the viewer, or leave all to it if there are letters that no font has. */
-export function drawForViewer(form: Form, draw: () => void): void {
-  const { objects } = form;
-  const { context } = objects;
+/**
+ * Draw fields for the viewer, one place after the other. If some have letters that no font has, the file leaves the form to
+ * the viewer. Returns these fields, with what is wrong.
+ */
+function drawForViewer(
+  form: Form,
+  places: readonly PlaceOfField[],
+): Array<{ name: string; error: PdfError }> {
+  const { context } = form.objects;
+  const wrong: Array<{ name: string; error: PdfError }> = [];
 
   form.isRedrawing = true;
   // The viewer may know the letters that the fonts do not have
   context.isStrict = true;
 
   try {
-    draw();
-  } catch (error) {
-    if (!(error instanceof PdfError)) {
-      throw error;
-    }
+    for (const [node, widget] of places) {
+      try {
+        drawAt(toField(form, node), widget);
+      } catch (error) {
+        if (!(error instanceof PdfError)) {
+          throw error;
+        }
 
-    objects.isLeftToViewer = true;
+        wrong.push({ name: node.name, error });
+        form.leaveToViewer(widget);
+      }
+    }
   } finally {
     context.isStrict = false;
     form.isRedrawing = false;
   }
+
+  return wrong;
 }
 
 /** All fields are one of these. The class only has what they share. */
 const anyFieldOf = (field: PdfField): AnyField => field as AnyField;
 
-/** Draw a field with the value that it has. */
-export function redraw(field: PdfField): void {
-  const known = anyFieldOf(field);
-
-  switch (known.type) {
-    case "text":
-    case "dropdown":
-    case "list":
-      return prepareWrite(known, known.entry("V"), contentOf(known))();
-    case "checkbox":
-    case "radio":
-      return setState(known, known.state);
-    case "button":
-      // The others can show more than what the file says about them
-      return prepareText(known, { widgets: known.node.widgets.filter(isWithoutLook) })();
-    default:
-    // The look of a signature is all that there is
-  }
-}
-
-/** The same at one place only, which the field does not have to know yet. */
+/** Draw a field with the value that it has at one place, which the field does not have to know yet. */
 export function drawAt(field: PdfField, widget: PdfDict): void {
   const known = anyFieldOf(field);
 
@@ -124,10 +127,10 @@ export function drawAt(field: PdfField, widget: PdfDict): void {
       changeForm(known.form);
       return show(known, widget, known.state);
     case "button":
-      // It has a picture otherwise
+      // The others can show more than what the file says about them, such as a picture
       return isWithoutLook(widget) ? prepareText(known, { widgets: [widget] })() : undefined;
     default:
-    // A signature has no other places
+    // The look of a signature is all that there is
   }
 }
 
@@ -170,7 +173,8 @@ export function prepareDrawing(
     change?.();
 
     for (const { widget, frame, content } of drawings) {
-      setContent(form.objects.context, widget, frame, content, !form.isOutdated);
+      setContent(form.objects.context, widget, frame, content, !form.isOutdatedAt(widget));
+      form.takeFromViewer(widget);
     }
   };
 }
@@ -370,6 +374,7 @@ function show(
 
   drawStates(field, widget, own, isNew);
   widget.set("AS", PdfName.of(own === state ? own : "Off"));
+  field.form.takeFromViewer(widget);
 }
 
 /** Draw both states, if the file does not have them. */
@@ -384,7 +389,7 @@ function drawStates(
   const colors = widget.dict("MK");
   // Files of TCPDF have only the mark there, and leave the box around it to the viewer
   const lacksFrame =
-    form.isOutdated &&
+    form.isOutdatedAt(widget) &&
     !looks?.stream("Off") &&
     (colors?.has("BC") === true || colors?.has("BG") === true);
 

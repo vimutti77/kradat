@@ -10,7 +10,6 @@ import {
   type NewLook,
   optionContent,
   prepareWrite,
-  redraw,
   setState,
   textContent,
 } from "./draw-field";
@@ -272,7 +271,7 @@ function setNumbers(field: PdfDropdown | PdfListBox, chosen: readonly number[]):
   setEntry(field, "I", numbers.length > 0 ? numbers : undefined, []);
 }
 
-/** Take the value of another field, also if it is none that somebody could choose here. */
+/** Take the value of another field, also if it is none that somebody could choose here. A text is not drawn yet. */
 export function takeValue(
   field: AnyField,
   other: AnyField,
@@ -290,7 +289,7 @@ export function takeValue(
     return;
   }
 
-  for (const key of ["V", "I"]) {
+  for (const key of ["V", "I", "RV"]) {
     const value = valueIn(other.node.chain, key);
 
     setEntry(
@@ -300,6 +299,4 @@ export function takeValue(
       field.type === "text" ? PdfString.ofText("") : [],
     );
   }
-
-  redraw(field);
 }

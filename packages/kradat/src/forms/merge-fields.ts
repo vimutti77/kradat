@@ -1,11 +1,12 @@
 /** Makes one field of two with the same name, one of which comes from another document. */
 
 import { type PdfDict, type PdfRef, type PdfValue, toDict } from "../syntax/values";
-import { drawAt, drawCopied, drawForViewer } from "./draw-field";
+import { drawAdded, drawCopied } from "./draw-field";
 import { type FieldValue, Flag, type PdfField, textOf } from "./field";
 import { addState, addWidget, VALUE_SCRIPTS, withoutField } from "./field-place";
 import { takeValue } from "./field-value";
 import type { AnyField } from "./fields";
+import { placesOf } from "./form";
 import { renameState, valueIn } from "./form-objects";
 import { ToggleField } from "./toggle-fields";
 
@@ -86,6 +87,8 @@ export function mergeFields(
   const isNew = isEmpty(field.value) && !isEmpty(other.value);
   const isReset = takesResetValue(field, other);
   const hasOld = isEmpty(other.value) && !isEmpty(field.value);
+  const added = places.map(({ dict }) => [node, dict] as const);
+  const before = placesOf([node]);
 
   for (const { from, dict, ref } of places) {
     withoutField(dict);
@@ -97,14 +100,9 @@ export function mergeFields(
     addWidget(form, node, dict, ref);
   }
 
-  const drawPlaces = () => {
-    for (const { dict } of places) {
-      drawAt(field, dict);
-    }
-  };
-
   if (isNew) {
-    drawForViewer(form, () => takeValue(field, other, copy));
+    takeValue(field, other, copy);
+    drawAdded(form, before);
   }
 
   if (isReset) {
@@ -112,9 +110,9 @@ export function mergeFields(
   }
 
   if (!isDrawn) {
-    drawCopied(form, drawPlaces);
+    drawCopied(form, added);
   } else if (hasOld) {
-    drawForViewer(form, drawPlaces);
+    drawAdded(form, added);
   }
 }
 

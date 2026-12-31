@@ -184,11 +184,72 @@ function backgroundOf(
     BBox: [box.x, box.y, box.x + box.width, box.y + box.height],
     Resources: old.dict.raw("Resources"),
   });
+  let drawing = new PdfStream(dict, rest.finish());
+  const seen = new Set<PdfStream>();
+
+  // From the second change on, it is the drawing that this function made before. One more around it each time would be too
+  // many for viewers
+  for (
+    let inner = onlyDrawingIn(drawing);
+    inner && !seen.has(inner);
+    inner = onlyDrawingIn(inner)
+  ) {
+    seen.add(inner);
+    drawing = inner;
+  }
 
   return {
-    ref: context.objects.add(new PdfStream(dict, rest.finish())),
+    ref: context.objects.refOf(drawing) ?? context.objects.add(drawing),
     width: frame.width,
     height: frame.height,
-    toUnit: toUnitOf(box),
+    toUnit: toUnitOf(boxFromArray(drawing.dict.numbers("BBox")) ?? box),
   };
+}
+
+/** The drawing in another one that has nothing else, and is as large. */
+function onlyDrawingIn({ dict, data }: PdfStream): PdfStream | undefined {
+  const [names, others]: [PdfName[], string[]] = [[], []];
+  let place = Matrix.identity;
+
+  if (["Matrix", "Group", "OC"].some(key => dict.has(key))) {
+    return undefined;
+  }
+
+  readContent(decodeStream(new PdfStream(dict, data)).data, (operator, operands) => {
+    const [first] = operands;
+
+    if (operator === "Do" && first instanceof PdfName) {
+      names.push(first);
+    } else if (operator === "cm") {
+      place = (Matrix.from(operands.filter(value => typeof value === "number")) ?? place).andThen(
+        place,
+      );
+    } else if (operator !== "q" && operator !== "Q") {
+      others.push(operator);
+    }
+  });
+
+  const outer = boxFromArray(dict.numbers("BBox"));
+  const inner = dict
+    .dict("Resources")
+    ?.dict("XObject")
+    ?.stream(names[0]?.text ?? "");
+  const box = inner && boxFromArray(inner.dict.numbers("BBox"));
+
+  if (names.length !== 1 || others.length > 0 || !outer || !box || inner.dict.has("Matrix")) {
+    return undefined;
+  }
+
+  const [from, to] = [
+    place.apply({ x: box.x, y: box.y }),
+    place.apply({ x: box.x + box.width, y: box.y + box.height }),
+  ];
+  const isSame = [
+    from.x - outer.x,
+    from.y - outer.y,
+    to.x - outer.x - outer.width,
+    to.y - outer.y - outer.height,
+  ].every(distance => Math.abs(distance) < 0.5);
+
+  return isSame ? inner : undefined;
 }

@@ -1,9 +1,6 @@
 import type { DocumentContext } from "../document/context";
-import type { PdfDocument } from "../document/document";
-import { type Font, fontFrom } from "../fonts/font";
-import type { FontChoice } from "../graphics/text-layout";
+import type { Font } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
-import { listFrom } from "../syntax/options";
 import { deref, PdfDict } from "../syntax/values";
 import type { AnyField } from "./fields";
 import { chainOf, type FieldNode, FormObjects, keepPlaces, nameOf, valueIn } from "./form-objects";
@@ -32,6 +29,12 @@ export interface Lookup {
   places: ReadonlyMap<PdfDict, FieldNode>;
 }
 
+/** A field, and one of the places where it is */
+export type PlaceOfField = readonly [node: FieldNode, widget: PdfDict];
+
+export const placesOf = (nodes: readonly FieldNode[]): PlaceOfField[] =>
+  nodes.flatMap(node => node.widgets.map(widget => [node, widget] as const));
+
 /** Fields by their names, and by those of the fields above them, which stand for all below them */
 export type FieldsByName = ReadonlyMap<string, readonly FieldNode[]>;
 
@@ -45,6 +48,13 @@ export class Form {
   fonts: readonly Font[] = [];
   /** Whether the file says that its fields do not look as they should */
   isOutdated = false;
+  /**
+   * The places with letters that no font here has, if the file leaves the form to the viewer only because of them. With
+   * each of them, whether the file said that it does not look as it should.
+   */
+  private readonly undrawn = new Map<PdfDict, boolean>();
+  /** The fonts of the form when these places were tried */
+  private triedFonts: readonly Font[] | undefined;
   /** The fields as callers have them, so that a field is always the same object */
   readonly fields = new WeakMap<FieldNode, AnyField>();
   /** Whether fields are drawn for the viewer, which changes them */
@@ -145,15 +155,64 @@ export class Form {
   /**
    * What `changeForm()` does, which everything calls before it changes something.
    *
-   * @param redraw Draws all fields again. The form does not know how
+   * @param redraw Draws fields at some of their places. The form does not know how
    */
-  change(redraw: () => void): void {
+  change(redraw: (places: readonly PlaceOfField[]) => void): void {
     this.objects.dropXfa();
 
-    // Viewers would draw all fields again, with fonts of their own
-    if (!this.isRedrawing && this.objects.isLeftToViewer) {
-      redraw();
+    if (this.isRedrawing || !this.objects.isLeftToViewer) {
+      return;
     }
+
+    // Viewers would draw all fields again, with fonts of their own
+    if (this.isLeftToViewer) {
+      this.isOutdated = true;
+      this.objects.isLeftToViewer = false;
+      this.triedFonts = this.fonts;
+      redraw(placesOf(this.nodes));
+    } else if (this.triedFonts !== this.fonts) {
+      const { places } = this.index;
+
+      this.triedFonts = this.fonts;
+      redraw(
+        [...this.undrawn.keys()].flatMap(widget => {
+          const node = places.get(widget);
+
+          return node ? [[node, widget] as const] : [];
+        }),
+      );
+    }
+  }
+
+  /** Whether the file leaves all fields to the viewer, and not only some that cannot be drawn here. */
+  get isLeftToViewer(): boolean {
+    return this.objects.isLeftToViewer && this.undrawn.size === 0;
+  }
+
+  /** Leave a place to the viewer, which may know the letters that the fonts here do not have. */
+  leaveToViewer(widget: PdfDict): void {
+    if (!this.isLeftToViewer) {
+      this.undrawn.set(widget, this.isOutdatedAt(widget));
+      this.objects.isLeftToViewer = true;
+      this.triedFonts ??= this.fonts;
+    }
+  }
+
+  /** Called when a place is drawn, or gone. The last one takes the form back from the viewer. */
+  takeFromViewer(widget: PdfDict): void {
+    if (this.undrawn.delete(widget) && this.undrawn.size === 0) {
+      this.objects.isLeftToViewer = false;
+    }
+  }
+
+  /** Whether what the file draws at a place is not what the field has. */
+  isUndrawn(widget: PdfDict): boolean {
+    return !widget.dict("AP") || this.undrawn.has(widget);
+  }
+
+  /** Whether the file says that a place does not look as it should. */
+  isOutdatedAt(widget: PdfDict): boolean {
+    return this.isOutdated || this.undrawn.get(widget) === true;
   }
 
   /** Forget what is known, after changes that can be anywhere in the form. */
@@ -167,6 +226,8 @@ export class Form {
     const { known } = this;
     const { name, chain, widgets } = node;
     const kids = chain[0].array("Kids") ?? [];
+
+    widgets.forEach(widget => this.takeFromViewer(widget));
 
     if (!known?.nodes.has(node)) {
       return;
@@ -224,7 +285,10 @@ export class Form {
           }),
         );
         node.widgets = left;
-        gone.forEach(widget => this.known?.places.delete(widget));
+        gone.forEach(widget => {
+          this.known?.places.delete(widget);
+          this.takeFromViewer(widget);
+        });
         this.forgetLookup();
       }
     }
@@ -307,17 +371,3 @@ function isAsBefore(widget: PdfDict, node: FieldNode | undefined): boolean {
 
 /** The form of a document. It is only read when something needs it. */
 export const formOf = (context: DocumentContext): Form => (context.form ??= new Form(context));
-
-/**
- * Set fonts for letters that the font of a field does not have. Call this before you fill in a
- * form, for example with Thai text if its fields only have Latin letters.
- *
- * @param fonts The fonts, in the order that Kradat tries them
- */
-export function setFormFonts(pdf: PdfDocument, fonts: readonly FontChoice[]): void {
-  const { context } = pdf;
-
-  formOf(context).fonts = listFrom(fonts, "fonts of a form", context).flatMap(
-    font => fontFrom(font, context, ". Kradat uses the others") ?? [],
-  );
-}

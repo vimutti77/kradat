@@ -3,7 +3,7 @@ import type { PdfDocument } from "../document/document";
 import type { PdfPage } from "../document/page";
 import type { Tag } from "../graphics/tags";
 import { deref, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
-import { changeForm, redraw } from "./draw-field";
+import { changeForm, drawAt } from "./draw-field";
 import type { FieldPlace, PdfField } from "./field";
 import type { AnyField } from "./fields";
 import { formOf } from "./form";
@@ -78,10 +78,8 @@ function finish(field: PdfField): readonly FieldPlace[] {
 
   changeForm(form);
 
-  // Some files leave it to the viewer how they look
-  if (node.widgets.some(widget => !widget.dict("AP"))) {
-    redraw(field);
-  }
+  // Some files leave it to the viewer how they look, and there is nothing that it could draw after this
+  node.widgets.filter(widget => form.isUndrawn(widget)).forEach(widget => drawAt(field, widget));
 
   const resources = form.objects.dict?.raw("DR");
   const { places } = field;

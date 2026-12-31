@@ -143,7 +143,7 @@ export {
 } from "./forms/field-place";
 export { fillForm, getFormValues } from "./forms/fill-form";
 export { flattenField, flattenForm } from "./forms/flatten-form";
-export { setFormFonts } from "./forms/form";
+export { setFormFonts } from "./forms/form-fonts";
 export {
   getButton,
   getCheckbox,
