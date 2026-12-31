@@ -47,6 +47,18 @@ the new password too, so everybody could read the metadata, such as the title. N
 - **Merging forms:** with `mergeFields`, fields of a group keep their names, such as `customer.name`, if you add the pages of a
   document one by one. Kradat renamed them to `customer (2).name` if the form sets a font for all fields, as most forms from
   Acrobat do.
+- **Annotations and fields on two pages:** some damaged files use one annotation or one field on several pages. If you removed or flattened it
+  on one page, it was missing on the other pages too. Now each page keeps its own.
+- **Drawing after an error:** if a drawing function throws an error, the page stays as it was. The page kept a part of the drawing, or an
+  empty content stream.
+- **Tables for screen readers:** `removePage()` corrects the tags of a table that continues on another page. Each row still has the same
+  number of cells, and no cell names a header that was removed. `extractPages()` already did most of this.
+- **Tagged images:** if you copy the same page twice, the tags of both pages lead to their own image. The tag of the second page led to the
+  image of the first one.
+- **Pages without a size:** if a damaged file has a page without a `MediaBox`, the page stays as large as viewers show it after
+  `movePage()` or `addPagesFrom()`. It could get the size of another page.
+- **Invalid colors:** a color that contains itself, or a `BigInt`, is now a `PdfError` as other invalid colors are. It was a `TypeError`,
+  also in production.
 - **Alignment of copied fields:** text at the left stays there if you copy a field into a form that aligns all of its text at the
   center or at the right.
 - **Buttons that hide a field:** if a field is in several places and a button hides one of them, the button of a copied page now

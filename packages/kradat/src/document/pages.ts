@@ -8,6 +8,7 @@ import { moveTags } from "./order-tags";
 import { isRotation, PdfPage, type Rotation } from "./page";
 import { checkIndex } from "./page-list";
 import { type PageSize, sizeOf } from "./page-size";
+import { keepColumns } from "./tag-tables";
 
 export interface AddPageOptions {
   /**
@@ -94,7 +95,12 @@ export function removePage(pdf: PdfDocument, page: PdfPage): void {
   // Bookmarks and links can still refer to it, and would keep all of it in the file
   if (isLast) {
     objects.remove(ref);
-    tags?.removed();
+
+    if (tags) {
+      tags.keepColumns = keepColumns;
+      tags.removed();
+    }
+
     pdf.removedPages.set(ref, page);
     pdf.finishRemoval = finishRemoval;
   }

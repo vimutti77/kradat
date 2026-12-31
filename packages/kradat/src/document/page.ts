@@ -229,6 +229,10 @@ export class PdfPage extends Canvas {
 
     this.checkThere();
 
+    if (this.content?.isUndone) {
+      this.restart();
+    }
+
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }
 

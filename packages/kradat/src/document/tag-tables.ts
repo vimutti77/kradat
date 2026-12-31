@@ -1,7 +1,8 @@
 /** Finds the cells of tables that take several rows, for tables that are divided (ISO 32000-1, 14.8.5.7). */
 
 import { attributeSetsOf, kidsOf, type TagTree } from "../graphics/tags";
-import { deref, type PdfDict, type PdfValue, toDict } from "../syntax/values";
+import { firstIndex } from "../syntax/name-tree";
+import { deref, PdfDict, PdfName, type PdfValue, toDict } from "../syntax/values";
 
 /** Rows are in these */
 export const ROW_GROUPS = new Set<string | undefined>(["Table", "THead", "TBody", "TFoot"]);
@@ -63,6 +64,125 @@ export function readTable(table: PdfDict, tree: TagTree): TableRows {
   }
 
   return { numbers: new Map(rows.map((row, i) => [row, i])), columns, tall };
+}
+
+/**
+ * Find out what the cells that take several rows become if only some of these rows are left. The rows would not have the
+ * same number of cells without them.
+ *
+ * @param rows Those that are left
+ */
+export function divideRows(
+  rows: readonly PdfDict[],
+  { numbers, tall }: TableRows,
+): {
+  /** How many rows a cell takes now, if that is not as before */
+  heights: Map<PdfDict, number>;
+  /** The cells that rows need from one above that is not left */
+  added: Map<PdfDict, PdfDict[]>;
+} {
+  const heights = new Map<PdfDict, number>();
+  const added = new Map<PdfDict, PdfDict[]>();
+  const indexOf = (number: number) =>
+    firstIndex(rows.length, i => (numbers.get(rows[i]) ?? 0) >= number);
+
+  for (const { cell, first, last } of tall) {
+    const from = indexOf(first);
+    const height = indexOf(last + 1) - from;
+
+    if (height > 0 && height <= last - first) {
+      heights.set(cell, height);
+    }
+
+    if (height > 0 && numbers.get(rows[from]) !== first) {
+      const cells = added.get(rows[from]) ?? [];
+
+      cells.push(cell);
+      added.set(rows[from], cells);
+    }
+  }
+
+  return { heights, added };
+}
+
+/** The cells of a row, from left to right. */
+export const inOrder = (cells: readonly PdfDict[], { columns }: TableRows): PdfDict[] =>
+  [...cells].sort((a, b) => (columns.get(a) ?? 0) - (columns.get(b) ?? 0));
+
+/**
+ * Keep the columns of tables right when some of their rows go, together with their page.
+ *
+ * @param elements All elements, before some of them go
+ * @returns What to call after that
+ */
+export function keepColumns(tree: TagTree, elements: Iterable<PdfDict>): () => void {
+  const tables = [...elements]
+    .filter(element => tree.typeOf(element) === "Table")
+    .map(table => [table, readTable(table, tree)] as const)
+    .filter(([, { tall }]) => tall.length > 0);
+
+  return () => {
+    for (const [table, before] of tables) {
+      const { heights, added } = divideRows(rowsOf(table, tree, kidsOf), before);
+
+      for (const [row, cells] of added) {
+        const own = kidsOf(row).flatMap(kid => toDict(kid) ?? []);
+        // What they say was on the page that is gone
+        const copies = new Map(cells.map(cell => [cell, emptyCell(cell, tree, row)]));
+
+        for (const [cell, copy] of copies) {
+          setHeight(copy, heights.get(cell), tree);
+        }
+
+        row.set(
+          "K",
+          inOrder([...own, ...cells], before).map(cell => {
+            const copy = copies.get(cell);
+
+            return copy ? tree.objects.add(copy) : (tree.objects.refOf(cell) ?? cell);
+          }),
+        );
+      }
+
+      for (const [cell, height] of heights) {
+        setHeight(cell, height, tree);
+      }
+    }
+  };
+}
+
+/** A cell with nothing in it, which takes as much space as another one. */
+function emptyCell(cell: PdfDict, { objects }: TagTree, row: PdfDict): PdfDict {
+  const copy = new PdfDict({ Type: PdfName.of("StructElem"), P: objects.refOf(row) ?? row });
+
+  for (const key of ["S", "NS", "C", "A", "Lang"]) {
+    copy.set(key, cell.raw(key));
+  }
+
+  return copy;
+}
+
+/** Let a cell take fewer rows. Other cells can have the same attributes. */
+function setHeight(cell: PdfDict, height: number | undefined, tree: TagTree): void {
+  if (height === undefined) {
+    return;
+  }
+
+  const { own, ofClasses } = attributeSetsOf(cell, tree.dict);
+  const sets = own.map(set => set.clone());
+  let set = sets.find(item => item.has("RowSpan")) ?? sets.find(item => item.name("O") === "Table");
+
+  if (!set) {
+    set = new PdfDict({ O: PdfName.of("Table") });
+    sets.push(set);
+  }
+
+  // A class of the cell can still say how many there were
+  set.set(
+    "RowSpan",
+    height > 1 || ofClasses.some(item => item.has("RowSpan")) ? height : undefined,
+  );
+  cell.set("A", sets.length > 1 ? sets : sets[0]);
 }
 
 /** The rows of a table, with what `partsOf` gives of each element. */

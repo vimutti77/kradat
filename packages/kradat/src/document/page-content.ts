@@ -212,9 +212,15 @@ export class PageContent {
   /** What makes the content that was there leave no traces */
   private readonly guard: Guard;
   private readonly marks: TaggedContent | undefined;
+  private readonly names: Resources;
+  /** What the page had before, and has now */
+  private readonly before: { Contents: PdfValue | undefined; Resources: PdfValue | undefined };
+  private readonly contents: PdfValue[];
+  /** Whether the page is as it was, because all drawings had a mistake and were left out */
+  isUndone = false;
 
   constructor(
-    entry: PageEntry,
+    private readonly entry: PageEntry,
     private readonly context: DrawingContext,
   ) {
     const { dict } = entry;
@@ -225,6 +231,7 @@ export class PageContent {
 
     const resources = ownResources(entry);
 
+    this.before = { Contents: dict.raw("Contents"), Resources: dict.raw("Resources") };
     this.guard =
       streams.length > 0
         ? guardFor(pageContent(dict), resources)
@@ -234,15 +241,15 @@ export class PageContent {
 
     dict.set("Resources", resources);
 
-    const names = new Resources(resources, this.guard.names);
-
-    this.front = new Side(names);
-    this.back = new Side(names);
-    dict.set("Contents", [
+    this.names = new Resources(resources, this.guard.names);
+    this.front = new Side(this.names);
+    this.back = new Side(this.names);
+    this.contents = [
       context.objects.add(this.back.stream),
       ...streams,
       context.objects.add(this.front.stream),
-    ]);
+    ];
+    dict.set("Contents", this.contents);
   }
 
   /** Where to draw, with positions that a matrix turns into those of the file. */
@@ -258,8 +265,21 @@ export class PageContent {
   }
 
   write(): void {
-    this.back.write("", this.guard.before);
-    this.front.write(this.guard.after, "");
+    const { before, entry, guard, names } = this;
+    const { dict } = entry;
+    const isDrawn = this.back.isDrawn || this.front.isDrawn;
+
+    // Otherwise, a drawing that was left out would still be a change, such as for signatures. Callers have the dictionary
+    // as well, and can have changed it
+    if (!isDrawn && dict.raw("Contents") === this.contents && !names.isChanged) {
+      dict.set("Contents", before.Contents).set("Resources", before.Resources);
+      this.isUndone = true;
+
+      return;
+    }
+
+    this.back.write("", guard.before);
+    this.front.write(guard.after, "");
   }
 }
 
@@ -268,8 +288,15 @@ class Side {
   readonly stream = new PdfStream(new PdfDict(), new Uint8Array(0));
   private readonly out = new ContentWriter();
   private matrix: Matrix | undefined;
+  /** How much of it only says where the drawings are */
+  private around = 0;
 
   constructor(private readonly resources: Resources) {}
+
+  /** Whether there is a drawing. */
+  get isDrawn(): boolean {
+    return this.out.length > this.around;
+  }
 
   target(matrix: Matrix): DrawingTarget {
     const { out, resources } = this;
@@ -277,12 +304,15 @@ class Side {
 
     // The page can be turned or cropped between two drawings
     if (!last || matrix.toArray().some((value, i) => value !== last[i])) {
+      const { length } = out;
+
       if (last) {
         out.op("Q");
       }
 
       out.op("q").transform(matrix);
       this.matrix = matrix;
+      this.around += out.length - length;
     }
 
     return { out, resources, matrix };

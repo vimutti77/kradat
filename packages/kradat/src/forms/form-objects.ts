@@ -165,19 +165,32 @@ export class FormObjects {
     return this.widgetPages().get(widget);
   }
 
+  /** All pages that a widget is on. Damaged files can have one on several. */
+  pagesOf(widget: PdfDict): PdfPage[] {
+    const page = this.pageOf(widget);
+    const pages = new Map<PdfDict, PdfPage>();
+
+    // They can also have the same page twice
+    for (const other of this.shared.get(widget) ?? []) {
+      // Some of them can have been removed since then
+      if (other.dict !== page?.dict && this.isOn(other, widget)) {
+        pages.set(other.dict, other);
+      }
+    }
+
+    return page ? [...pages.values(), page] : [];
+  }
+
   /** What goes with a page: all on it that is on no other page as well. */
   onlyOn(page: PdfPage): Set<PdfDict> {
     const widgets = dictsIn(page.dict.array("Annots"));
 
     return new Set(
-      widgets.filter(
-        widget =>
-          this.pageOf(widget) === page &&
-          // Some of them can have been removed since then
-          ![...(this.shared.get(widget) ?? [])].some(
-            other => other !== page && this.isOn(other, widget),
-          ),
-      ),
+      widgets.filter(widget => {
+        const pages = this.pagesOf(widget);
+
+        return pages.length === 1 && pages[0] === page;
+      }),
     );
   }
 
@@ -206,7 +219,7 @@ export class FormObjects {
     );
   }
 
-  /** On which page every widget is. Files do not always say it in the widget, or say it wrong */
+  /** On which page every widget is, and the last one of several. Files do not always say it in the widget, or say it wrong */
   private widgetPages(): Map<PdfDict, PdfPage> {
     if (!this.places) {
       this.places = new Map();
@@ -359,9 +372,7 @@ export class FormObjects {
     [node.chain[0], ...node.widgets].forEach(add);
 
     for (const widget of node.widgets) {
-      const page = this.pageOf(widget);
-
-      if (page) {
+      for (const page of this.pagesOf(widget)) {
         const left = without(page.dict.array("Annots"));
 
         page.dict.set("Annots", left.length > 0 ? left : undefined);

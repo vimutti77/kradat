@@ -652,6 +652,8 @@ export class TagTree implements Pending {
   private readonly parentTree = new PdfDict();
   /** Whether pages or annotations were removed that elements can still have */
   private isOutdated = false;
+  /** Keeps tables right when rows go with their page. Only what removes pages brings it, so that apps without it are smaller */
+  keepColumns: ((tree: TagTree, elements: Iterable<PdfDict>) => () => void) | undefined;
   /**
    * Elements that are no longer in the tree, because nothing was left of them. The file does not have their objects, because
    * a bookmark or another element can still lead to them (12.3.3), and they say what was there. But a caller can add
@@ -1175,11 +1177,15 @@ export class TagTree implements Pending {
     const empty = new Set<PdfDict>();
     /** Those that are empty now, but stay for the others beside them */
     const kept = new Set<PdfDict>();
+    /** Cells that were on a page that is gone, in a row that goes on to another one */
+    const elsewhere = new Set<PdfDict>();
     const refs: PdfRef[] = [];
+    const elements = this.elements();
+    const finishTables = this.keepColumns?.(this, elements);
 
     // What is in an element comes behind it
-    for (const element of [...this.elements()].reverse()) {
-      const reason = this.tidyElement(element, reasons, empty, kept);
+    for (const element of [...elements].reverse()) {
+      const reason = this.tidyElement(element, reasons, { empty, kept, elsewhere });
 
       // Everything that is added later goes into the root
       if (reason && element !== this.lazyRoot?.dict) {
@@ -1202,6 +1208,12 @@ export class TagTree implements Pending {
 
     // Not before all of them are found, because they lead to each other
     refs.forEach(ref => this.objects.remove(ref));
+
+    for (const cell of elsewhere) {
+      [...WORDS, "T"].forEach(key => cell.delete(key));
+    }
+
+    finishTables?.();
   }
 
   /**
@@ -1211,8 +1223,7 @@ export class TagTree implements Pending {
   private tidyElement(
     element: PdfDict,
     reasons: ReadonlyMap<PdfDict, Reason>,
-    empty: Set<PdfDict>,
-    kept: Set<PdfDict>,
+    { empty, kept, elsewhere }: Record<"empty" | "kept" | "elsewhere", Set<PdfDict>>,
   ): Reason | undefined {
     const page = element.raw("Pg");
     const kids = kidsOf(element);
@@ -1268,11 +1279,25 @@ export class TagTree implements Pending {
 
     empty.add(element);
 
-    if (isPageGone) {
-      return "page";
+    const type = element.name("S") ?? "";
+
+    if (isPageGone && (type === "TD" || type === "TH")) {
+      kept.add(element);
+      elsewhere.add(element);
+
+      return undefined;
     }
 
-    const type = element.name("S") ?? "";
+    const cells = left.map(kid => toDict(kid)!);
+
+    // Such as a row. What is left of it was on that page too, or was always empty
+    if (
+      isPageGone ||
+      (cells.some(cell => elsewhere.has(cell)) &&
+        cells.every(cell => elsewhere.has(cell) || !kept.has(cell)))
+    ) {
+      return "page";
+    }
 
     if (isPartGone || left.some(kid => kept.has(toDict(kid)!))) {
       if (!TABLE_PARTS.has(type)) {
@@ -1309,10 +1334,29 @@ export class TagTree implements Pending {
       return !dict || this.gone.has(dict);
     };
 
+    const lostNames = new Set<string>();
+
     for (const [name, value] of this.names) {
       if (isGone(value)) {
         this.names.delete(name);
         this.hasNewNames = true;
+        lostNames.add(name);
+      }
+    }
+
+    // Cells name the titles of their rows and columns (14.8.5.7)
+    for (const element of lostNames.size > 0 ? this.elements() : []) {
+      for (const set of attributeSetsOf(element, this.dict).own) {
+        const headers = [set.get("Headers") ?? []].flat();
+        const left = headers.filter(id => {
+          const name = deref(id);
+
+          return !(name instanceof PdfString && lostNames.has(name.text));
+        });
+
+        if (left.length < headers.length) {
+          set.set("Headers", left.length > 0 ? left : undefined);
+        }
       }
     }
 

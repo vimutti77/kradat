@@ -241,6 +241,34 @@ describe("pages", () => {
     expect(added.dict.dict("Resources")?.size).toBe(0);
   });
 
+  it("keep the usual size without one in the file, wherever they go", () => {
+    // Viewers show such a page as Letter. Below another node, it took the size of that
+    for (const entry of ["/MediaBox[200 200 0 0]", "/CropBox[0 0 50 50]"]) {
+      const load = () =>
+        loadPdf(
+          makePdf({
+            objects: {
+              ...TREE,
+              3: TREE[3].replace("/Rotate 90", entry),
+              6: "<</Type/Page/Parent 2 0 R>>",
+            },
+          }),
+        );
+      const letter = { x: 0, y: 0, width: 612, height: 792 };
+      const moved = load();
+      const added = load();
+
+      movePage(moved, { page: moved.pages[2], to: 1 });
+      addPagesFrom(added, load(), { pages: [2], at: 1 });
+
+      for (const pdf of [moved, added]) {
+        const { mediaBox, cropBox } = reload(pdf).pages[1];
+
+        expect([mediaBox, cropBox]).toEqual([letter, letter]);
+      }
+    }
+  });
+
   it("have indexes that exist", () => {
     const pdf = loadTree();
     const removed = pdf.pages[2];

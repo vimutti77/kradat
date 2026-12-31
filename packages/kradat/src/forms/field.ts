@@ -35,24 +35,36 @@ export interface FieldPlace {
 }
 
 /** So that callers get the same object each time, and can look for one in the list */
-const known = new WeakMap<PdfDict, FieldPlace>();
+const known = new WeakMap<PdfDict, FieldPlace[]>();
 
-/** A place where a field is, with what the file says now: pages can be turned, and fields moved. */
-export function placeOf(objects: FormObjects, dict: PdfDict, page: PdfPage): FieldPlace {
-  let place = known.get(dict);
+/**
+ * A place where a field is, with what the file says now: pages can be turned, and fields moved.
+ *
+ * @param isShared Whether it is on other pages as well
+ */
+export function placeOf(
+  objects: FormObjects,
+  dict: PdfDict,
+  page: PdfPage,
+  isShared = false,
+): FieldPlace {
+  const places = known.get(dict) ?? [];
+  let place = isShared ? places.find(other => other.page === page) : places[0];
 
   if (!place) {
     place = {
       get page() {
+        const pages = objects.pagesOf(dict);
+
         // The last one that it was on, if it was removed since
-        return (page = objects.pageOf(dict) ?? page);
+        return (page = pages.includes(page) ? page : (pages.at(-1) ?? page));
       },
       get box() {
         return boxOn(this.page, dict) ?? { x: 0, y: 0, width: 0, height: 0 };
       },
       dict,
     };
-    known.set(dict, place);
+    known.set(dict, [...places, place]);
   }
 
   return place;
@@ -167,9 +179,11 @@ export abstract class PdfField {
     const { objects } = this.form;
 
     return this.node.widgets.flatMap(dict => {
-      const page = objects.pageOf(dict);
+      const pages = objects.pagesOf(dict);
 
-      return page && boxOn(page, dict) ? [placeOf(objects, dict, page)] : [];
+      return pages
+        .filter(page => boxOn(page, dict))
+        .map(page => placeOf(objects, dict, page, pages.length > 1));
     });
   }
 

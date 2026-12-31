@@ -9,7 +9,6 @@ import {
   type TagTree,
 } from "../graphics/tags";
 import type { ObjectCopier } from "../syntax/copy";
-import { firstIndex } from "../syntax/name-tree";
 import { sameValue } from "../syntax/store";
 import {
   deref,
@@ -26,7 +25,7 @@ import {
 import type { PageCopy } from "./copy-annotations";
 import { placeTags } from "./order-tags";
 import type { TagPlaces } from "./tag-places";
-import { ROW_GROUPS, rowsOf } from "./tag-tables";
+import { divideRows, inOrder, ROW_GROUPS, rowsOf } from "./tag-tables";
 
 /** What an element says about itself. The rest is about other elements, which can stay behind */
 const OWN_KEYS = new Set([
@@ -185,47 +184,26 @@ class TagCopier {
     return [...all].sort((a, b) => a - b).map(i => kids[i]);
   }
 
-  /**
-   * Find out what the cells that take several rows become if only some of these rows come along. The
-   * rows would not have the same number of cells without them.
-   */
+  /** Find out what the cells become that take several rows, if only some of these rows come along. */
   private divideCells(table: PdfDict): void {
     const { places } = this.source;
-    const { columns, numbers, tall } = places.table(table);
+    const before = places.table(table);
 
-    if (tall.length === 0) {
+    if (before.tall.length === 0) {
       return;
     }
 
-    const rows = rowsOf(table, places.tree, element => this.partsOf(element));
-    const indexOf = (number: number) =>
-      firstIndex(rows.length, i => (numbers.get(rows[i]) ?? 0) >= number);
-    const added = new Map<PdfDict, PdfDict[]>();
+    const { heights, added } = divideRows(
+      rowsOf(table, places.tree, element => this.partsOf(element)),
+      before,
+    );
 
-    for (const { cell, first, last } of tall) {
-      const from = indexOf(first);
-      const height = indexOf(last + 1) - from;
-
-      if (height > 0 && height <= last - first) {
-        this.heights.set(cell, height);
-      }
-
-      if (height > 0 && numbers.get(rows[from]) !== first) {
-        const cells = added.get(rows[from]) ?? [];
-
-        cells.push(cell);
-        added.set(rows[from], cells);
-      }
-    }
+    heights.forEach((height, cell) => this.heights.set(cell, height));
 
     for (const [row, cells] of added) {
       const own = this.partsOf(row).flatMap(part => toDict(part) ?? []);
-      const columnOf = (cell: PdfDict) => columns.get(cell) ?? 0;
 
-      this.cells.set(
-        row,
-        [...own, ...cells].sort((a, b) => columnOf(a) - columnOf(b)),
-      );
+      this.cells.set(row, inOrder([...own, ...cells], before));
     }
   }
 
@@ -241,8 +219,11 @@ class TagCopier {
     const isOwn =
       from.has("NS") && (known === undefined || isStandardType(own) || tree.addRole(own, known));
 
+    // Rows need all of their cells, also those on pages that do not come along. What these cells say stays there
+    const isEmpty = this.source.places.isOnOthers(from, this.wanted);
+
     for (const [key, value] of from.entries()) {
-      if (OWN_KEYS.has(key)) {
+      if (OWN_KEYS.has(key) && (key === "Lang" || !isEmpty)) {
         entries[key] = copier.copy(value);
       }
     }
@@ -334,6 +315,9 @@ class TagCopier {
   }
 }
 
+/** Whether an object on a page leads to tags, for its parts or as a whole */
+const hasTags = (dict: PdfDict): boolean => dict.has("StructParents") || dict.has("StructParent");
+
 /** Puts the parts of a page into tags, and says on the page which tags these are (14.7.4). */
 class PageParts {
   /** The tags of the parts, by what they were in: a page and an object on it can share a list */
@@ -395,7 +379,7 @@ class PageParts {
     const copy = this.copier.copyOf(old);
     const dict = toDict(copy);
 
-    if (dict?.has("StructParents") && !this.owners.has(dict) && !this.ownObjects) {
+    if (dict && hasTags(dict) && !this.owners.has(dict) && !this.ownObjects) {
       this.ownObjects = new Map();
       this.divideObjects(this.page.dict, this.ownObjects);
     }
@@ -418,8 +402,9 @@ class PageParts {
         // Damaged files can have objects that contain themselves
         copies.set(ref, undefined);
 
-        if (this.divideObjects(dict, copies) || dict.has("StructParents")) {
+        if (this.divideObjects(dict, copies) || hasTags(dict)) {
           dict.delete("StructParents");
+          dict.delete("StructParent");
           copies.set(ref, this.copier.to.add(new PdfStream(dict, object.data)));
         }
       }
@@ -448,12 +433,17 @@ class PageParts {
       from instanceof PdfDict
         ? annotations.get(from)
         : from instanceof PdfStream && old instanceof PdfRef
-          ? copier.copyOf(old)
+          ? this.ownCopyOf(old)
           : undefined;
+    const dict = toDict(copy);
 
     if (copy) {
       to.push(new PdfDict({ Type: PdfName.of("OBJR"), Pg: page.ref, Obj: copy }));
-      toDict(copy)?.set("StructParent", target.addParents(to.ref));
+    }
+
+    if (dict) {
+      dict.set("StructParent", target.addParents(to.ref));
+      this.owners.add(dict);
     }
   }
 

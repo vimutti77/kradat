@@ -1,6 +1,6 @@
 /** Finds out where a table has lines, and draws them. */
 
-import { type Reporter, reportValue, wordOrFalseOf, type Words } from "../syntax/errors";
+import { inFull, type Reporter, reportValue, wordOrFalseOf, type Words } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import type { Canvas, StrokeOptions } from "./canvas";
 import type { Color } from "./color";
@@ -80,7 +80,7 @@ export function linesOfCell(
   if (typeof given !== "boolean" && (typeof given !== "object" || given === null)) {
     reportValue(
       reporter,
-      `The lines of a cell have to be true, false, or an object such as { bottom: true }, and cannot be ${JSON.stringify(given)}`,
+      `The lines of a cell have to be true, false, or an object such as { bottom: true }, and cannot be ${inFull(given)}`,
       ". Kradat ignores them",
     );
 

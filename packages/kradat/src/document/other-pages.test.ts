@@ -3,20 +3,26 @@
 import { makePdf, streamSource } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
-import { getAnnotations } from "../annotations/annotation";
+import { getAnnotations, removeAnnotation } from "../annotations/annotation";
+import { flattenAnnotations } from "../annotations/flatten-annotations";
 import { getFormValues } from "../forms/fill-form";
-import { getFields, getTextField } from "../forms/get-fields";
+import { flattenField, flattenForm } from "../forms/flatten-form";
+import { getField, getFields, getTextField } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import { updateField } from "../forms/update-field";
 import { deref, PdfDict } from "../syntax/values";
+import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { getBookmarks } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
+import { flattenPdf } from "./flatten";
 import { loadPdf } from "./load";
 import { extractPages } from "./merge";
 import type { PdfPage } from "./page";
 import { addPage, movePage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 
 const ON_PAGE = "/Type/Annot/Rect[10 10 90 30]";
@@ -399,6 +405,96 @@ describe("a list of resources for all pages", () => {
       expect(textIn(extractPages(removed, [0, 1]))).not.toContain("SECRET");
     });
   }
+});
+
+describe("something that is on two pages of a damaged file", () => {
+  const look = (text: string) =>
+    streamSource(
+      `BT /F1 9 Tf (${text}) Tj ET`,
+      "/Type/XObject/Subtype/Form/BBox[0 0 80 20]/Resources<</Font<</F1 24 0 R>>>>",
+    );
+  const load = () =>
+    loadPdf(
+      withPages({
+        catalog: "/AcroForm<</Fields[21 0 R]>>",
+        pages: ["/Annots[20 0 R 21 0 R]", "/Annots[20 0 R 21 0 R]"],
+        objects: {
+          20: `<<${ON_PAGE}/Subtype/Stamp/Contents(PAID)/AP<</N 22 0 R>>>>`,
+          21: `<<${WIDGET}/FT/Tx/T(name)/V(Mali)/AP<</N 23 0 R>>>>`,
+          22: look("PAID"),
+          23: look("Mali"),
+          24: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+        },
+      }),
+    );
+  /** The text of each page, and what else is on it */
+  const shownIn = (pdf: PdfDocument) =>
+    loadPdf(savePdf(pdf)).pages.map(page => [
+      ...extractText(page).text.split("\n").filter(Boolean),
+      ...(page.dict.array("Annots") ?? []).map(item => (deref(item) as PdfDict).name("Subtype")),
+    ]);
+  const ALL = { x: 0, y: 0, width: 200, height: 100 };
+
+  // Its object was removed with the first page, so that nothing was left on the other one
+  for (const [name, change, expected] of [
+    ["flattenPdf()", flattenPdf, [["PAIDMali"], ["PAIDMali"]]],
+    [
+      "flattenForm()",
+      flattenForm,
+      [
+        ["Mali", "Stamp"],
+        ["Mali", "Stamp"],
+      ],
+    ],
+    [
+      "flattenField()",
+      pdf => flattenField(pdf, getField(pdf, "name")!),
+      [
+        ["Mali", "Stamp"],
+        ["Mali", "Stamp"],
+      ],
+    ],
+    ["removeField()", pdf => removeField(pdf, getField(pdf, "name")!), [["Stamp"], ["Stamp"]]],
+    [
+      "flattenAnnotations()",
+      pdf => void flattenAnnotations(pdf.pages[0]),
+      [
+        ["PAID", "Widget"],
+        ["Stamp", "Widget"],
+      ],
+    ],
+    [
+      "removeAnnotation()",
+      ({ pages: [page] }) => removeAnnotation(page, getAnnotations(page)[0]),
+      [["Widget"], ["Stamp", "Widget"]],
+    ],
+    // All places of a field show its value, so they are all removed
+    ["redact()", ({ pages: [page] }) => redact(page, ALL), [[], ["Stamp"]]],
+  ] as Array<[string, (pdf: PdfDocument) => void, string[][]]>) {
+    it(`is still right on both of them after ${name}`, () => {
+      const pdf = load();
+
+      change(pdf);
+      expect(shownIn(pdf)).toEqual(expected);
+    });
+  }
+
+  it("is a place on each of them", () => {
+    const pdf = load();
+    const { places } = getField(pdf, "name")!;
+
+    expect(places.map(({ page }) => page)).toEqual([...pdf.pages]);
+    expect(getField(pdf, "name")!.places).toEqual(places);
+    removePage(pdf, pdf.pages[0]);
+    expect(getField(pdf, "name")!.places.map(({ page }) => page)).toEqual([...pdf.pages]);
+  });
+
+  it("is removed when both of them lose it", () => {
+    const pdf = load();
+
+    pdf.pages.forEach(page => removeAnnotation(page, getAnnotations(page)[0]));
+    expect(textIn(pdf)).not.toContain("PAID");
+  });
 });
 
 describe("what several pages have together", () => {

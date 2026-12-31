@@ -1,3 +1,4 @@
+import type { RemovedAnnotations } from "../annotations/removed-annotations";
 import type { Form } from "../forms/form";
 import { chainOf, nameOf } from "../forms/form-objects";
 import { DrawingContext } from "../graphics/context";
@@ -60,6 +61,8 @@ export class DocumentContext extends DrawingContext {
   form: Form | undefined;
   /** Only there if something needs them, see `filesOf()` */
   files: AttachedFiles | undefined;
+  /** Only there if something removes annotations */
+  removedAnnotations: RemovedAnnotations | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
@@ -89,6 +92,12 @@ export class DocumentContext extends DrawingContext {
     }
 
     return this.readFonts.cache;
+  }
+
+  override settle(): void {
+    // Before the tags, which lose what is gone
+    this.removedAnnotations?.write();
+    super.settle();
   }
 
   /** Where the tags of the document have their content. Undefined if it has none. */

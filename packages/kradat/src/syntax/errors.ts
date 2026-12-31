@@ -68,6 +68,24 @@ export const whatIs = (given: unknown): string =>
       ? `"${given}"`
       : `of the type ${typeof given}`;
 
+/** The same with all that is in it, such as the parts of a color, if there is a short way to write that. */
+export function inFull(given: unknown): string {
+  try {
+    const text: string | undefined = JSON.stringify(given);
+
+    if (text !== undefined && text.length <= MAX_WRITTEN) {
+      return text;
+    }
+  } catch {
+    // It contains itself, such as a page, or is a bigint
+  }
+
+  return given === undefined ? "undefined" : `a value ${whatIs(given)}`;
+}
+
+/** So that a message does not have all bytes of a file */
+const MAX_WRITTEN = 100;
+
 /** All words that an option can be. As a record, so that TypeScript asks for a new one here too. */
 export type Words<T extends string> = Readonly<Record<T, unknown>>;
 

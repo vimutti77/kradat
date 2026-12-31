@@ -9,6 +9,7 @@ import { HIDDEN, NO_VIEW } from "./appearance";
 import { attachmentOf, type PdfAttachment } from "./attached-file";
 import { readGivenLook } from "./default-appearance";
 import { type MarkupStyle } from "./markup";
+import { RemovedAnnotations } from "./removed-annotations";
 import { innerBoxOf, lookOf } from "./shapes";
 import { type LinkTarget, targetIn } from "./target";
 
@@ -260,7 +261,7 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
  * look at everything that is there.
  */
 export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
-  const { objects, tags } = page.context;
+  const { context } = page;
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
   const gone = new Set<PdfDict>(
     annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
@@ -295,8 +296,7 @@ export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]):
 
   for (const ref of new Set([...annotations.map(({ ref }) => ref), ...all.filter(isGone)])) {
     if (ref instanceof PdfRef) {
-      objects.remove(ref);
-      tags?.removed();
+      (context.removedAnnotations ??= new RemovedAnnotations(context)).add(ref, page.dict);
     }
   }
 }

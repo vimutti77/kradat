@@ -43,6 +43,8 @@ const PREFIXES: Record<ResourceKind, string> = {
 export class Resources {
   /** For each kind, the names of all objects that are in the dictionary */
   private readonly names = new Map<ResourceKind, Map<PdfRef, string>>();
+  /** How many objects there have to be, if only this class has added some */
+  private count: number;
 
   /**
    * @param dict Its own dictionary, that nothing else uses
@@ -51,7 +53,14 @@ export class Resources {
   constructor(
     readonly dict: PdfDict,
     private readonly taken: ReadonlySet<string> = new Set(),
-  ) {}
+  ) {
+    this.count = countIn(dict);
+  }
+
+  /** Whether somebody else has changed the dictionary. */
+  get isChanged(): boolean {
+    return countIn(this.dict) !== this.count;
+  }
 
   /** The name of an object. It is added if it is not there yet. */
   nameOf(kind: ResourceKind, ref: PdfRef): string {
@@ -65,6 +74,7 @@ export class Resources {
       name = this.unusedName(entries, PREFIXES[kind]);
       entries.set(name, ref);
       names.set(ref, name);
+      this.count++;
     }
 
     return name;
@@ -98,6 +108,9 @@ export class Resources {
     return `${prefix}${number}`;
   }
 }
+
+const countIn = (dict: PdfDict): number =>
+  dict.keys().reduce((sum, key) => sum + (dict.dict(key)?.size ?? 0), 0);
 
 /** Collects operators. */
 export class ContentWriter {
