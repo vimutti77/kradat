@@ -73,6 +73,10 @@ k.drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", j
 - TTF, OTF, TTC and WOFF files work. WOFF2 files need [one more step](#woff2-fonts).
 - Bold and italic letters have their own files, such as `NotoSansJP-Bold.ttf`, or are [all in one
   file](#variable-fonts).
+- **Emoji** have one color. If the font has several colors for a letter, Kradat draws its outline, and there is a warning.
+  Some fonts only have colored pictures and no outlines, such as Apple Color Emoji and many versions of Noto Color Emoji.
+  Kradat cannot draw their letters. Use [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji), or draw the
+  emoji as [an image](#images).
 
 #### Variable fonts
 
@@ -481,7 +485,7 @@ leaves out:
 
 If a file has such parts, there is a warning that names them. The warning goes to the console, or to `onWarning` with
 the code `unsupported`. It is not an error, because Kradat draws everything else as usual. There is no warning for
-animations, scripts, letters with several colors, and rules that only matter on a screen, such as `:hover`.
+animations, scripts, and rules that only matter on a screen, such as `:hover`.
 
 Files with the ending `.svgz` are compressed. Unpack them first, for example with `gunzipSync()` from `node:zlib`.
 

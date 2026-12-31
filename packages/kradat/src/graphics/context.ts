@@ -1,13 +1,15 @@
 import { DocumentFonts } from "../fonts/document-font";
+import type { Font } from "../fonts/font";
+import { TrueTypeFont } from "../fonts/truetype";
 import { type PdfPlugin, PluginSet, pluginsOf } from "../plugins/plugins";
-import { isDevelopment, type PdfError } from "../syntax/errors";
+import { isDevelopment, PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
 import type { PdfDict } from "../syntax/values";
 import { DrawingStates } from "./content";
 import { DocumentGradients } from "./gradient";
 import { DocumentImages } from "./image";
 import { type TagContext, TagTree } from "./tags";
-import type { TextContext, TextLayout, TextLinkStyle } from "./text-layout";
+import type { TextContext, TextFragment, TextLayout, TextLinkStyle } from "./text-layout";
 import { linkStyleOf } from "./values";
 
 /** Something that still has to be put into the objects of the document */
@@ -43,6 +45,8 @@ export class DrawingContext implements TextContext, TagContext {
   private readonly told = new Set<string>();
   /** Texts whose missing letters the caller knows, and goes on without them */
   private readonly accepted = new WeakSet<TextLayout>();
+  /** Fonts with letters in several colors that the caller knows about */
+  private readonly colored = new WeakSet<Font>();
   private readonly pending = new Set<Pending>();
   private tagTree: { of: PdfDict; tree: TagTree } | undefined;
   /** Goes up whenever objects are changed that could be in use already */
@@ -140,6 +144,28 @@ export class DrawingContext implements TextContext, TagContext {
 
     if (!this.isTrial) {
       this.accepted.add(layout);
+    }
+  }
+
+  /** Tell about letters with several colors, once for each font: Kradat draws text in one color. */
+  tellColors({ font, glyphs }: Pick<TextFragment, "font" | "glyphs">): void {
+    const { file } = font;
+
+    if (this.isTrial || this.colored.has(font) || !(file instanceof TrueTypeFont)) {
+      return;
+    }
+
+    const letter = glyphs.find(({ glyph }) => file.isColored(glyph));
+
+    if (letter) {
+      const message = `Kradat cannot draw the colors that the font ${font.name} has for ${letter.text}`;
+
+      this.colored.add(font);
+      this.warn(
+        new PdfError("unsupported", message),
+        [message],
+        ". Kradat draws the letters of this font in one color",
+      );
     }
   }
 

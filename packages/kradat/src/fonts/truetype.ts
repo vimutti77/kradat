@@ -7,6 +7,7 @@ import { PdfError } from "../syntax/errors";
 import { Binary } from "./binary";
 import { CffFont } from "./cff";
 import { CmapTable } from "./cmap-table";
+import { coloredGlyphs, colorTables } from "./color-glyphs";
 import { macGlyphOrder } from "./encodings";
 import type { FontFile } from "./font-file";
 import { GlyphIndex } from "./glyph-index";
@@ -29,6 +30,7 @@ export class TrueTypeFont implements FontFile {
   private lazyMetrics?: FileMetrics;
   private lazyGlyphs?: GlyphIndex;
   private lazyTexts?: Map<number, string>;
+  private lazyColors?: { has: ((glyph: number) => boolean) | undefined };
 
   constructor(readonly tables: Tables) {
     const head = this.table("head");
@@ -67,6 +69,14 @@ export class TrueTypeFont implements FontFile {
         "unsupported",
         "This is a variable font in the format CFF2. Choose one of its styles first, " +
           "as in loadFont(extractStaticFont(file, { wght: 700 }))",
+      );
+    }
+
+    if (missing.includes("glyf") && colorTables(this.tables).length > 0) {
+      throw new PdfError(
+        "unsupported",
+        "This font only has colored pictures for its letters, and no outlines. Kradat cannot draw it. " +
+          "Use a font for emoji in one color instead, such as Noto Emoji",
       );
     }
 
@@ -163,7 +173,28 @@ export class TrueTypeFont implements FontFile {
     return new Binary(this.glyphData(this.glyphOf(char.codePointAt(0)!))).i16(8);
   }
 
+  /** Whether the font has several colors for the glyph, as for emoji. */
+  isColored(glyph: number): boolean {
+    this.lazyColors ??= { has: coloredGlyphs(this.tables) };
+
+    return this.lazyColors.has?.(glyph) ?? false;
+  }
+
+  /** Many fonts for emoji only have the colored picture. Nobody would see such a glyph */
   glyphOf(codePoint: number): number {
+    const glyph = this.mappedGlyph(codePoint);
+
+    return this.isColored(glyph) && !this.hasOutline(glyph) ? 0 : glyph;
+  }
+
+  private hasOutline(glyph: number): boolean {
+    return this.cff
+      ? // A width of 5 bytes and the end are no outline yet
+        this.cff.outline(glyph).data.length > 6
+      : new Binary(this.glyphData(glyph)).i16(0) !== 0;
+  }
+
+  private mappedGlyph(codePoint: number): number {
     const map = this.cmap.unicode;
 
     if (map) {

@@ -1,4 +1,13 @@
-import { bytesOf, makeJpeg, makePdf, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
+import {
+  bytesOf,
+  joinTables,
+  makeJpeg,
+  makePdf,
+  makeTrueType,
+  streamSource,
+  textOf,
+  trueTypeTables,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
@@ -113,6 +122,31 @@ function endsOf(draw: (canvas: Canvas) => void): number[] {
 
   return endsIn(page.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 100));
 }
+
+describe("Letters with several colors", () => {
+  // They were drawn in one color, and nobody heard of it
+  it("are a warning, once for each font", () => {
+    const glyphs = [
+      { name: ".notdef", width: 500 },
+      { chars: "a", width: 500, box: [0, 0, 500, 500] as [number, number, number, number] },
+      { chars: "😀", width: 900, box: [0, 0, 900, 900] as [number, number, number, number] },
+    ];
+    // One glyph with one layer: number 2
+    const COLR = [0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1];
+    const font = loadFont(joinTables({ ...trueTypeTables(glyphs), COLR }));
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ code, message }) => told.push(`${code}: ${message}`) });
+    const page = addPage(pdf);
+
+    drawText(page, { text: "a", x: 0, y: 0 }, { font });
+    expect(told).toEqual([]);
+    drawText(page, { text: "a 😀", x: 0, y: 20 }, { font: [font, "Helvetica"] });
+    drawText(page, { text: "😀", x: 0, y: 40 }, { font });
+    expect(told).toEqual([
+      "unsupported: Kradat cannot draw the colors that the font TestFont has for 😀",
+    ]);
+  });
+});
 
 describe("Shapes", () => {
   it("are black without a color", () => {

@@ -17,10 +17,15 @@ file. `parseFdf()` had the same problem.
   with `calc()`, `clip-path: circle()`, `vector-effect`, and style rules with selectors that Kradat does not support. Kradat left them
   out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
 
+- **New warning for emoji:** if a font has several colors for a letter, there is a warning, because Kradat draws the letter in one color.
+
 ### Fixed
 
 **Drawing**
 
+- **Fonts with colored pictures:** some fonts for emoji have no outlines, only pictures. Kradat drew nothing for such a letter. Now the next font in
+  the list is used, or the letter counts as [missing](docs/drawing.md#letters-that-are-missing). If the font has no outlines at all, the
+  error of `loadFont()` says so.
 - **Text after a raised part** is at the right height again. If a part with a `rise` had an outline or an `opacity` too, all text after it was
   also raised. The same happened in some Thai fonts, which raise the signs above other signs.
 - **Tables with a `width` and a title over all columns:** if only the title has text in the columns without a fixed width, these columns are

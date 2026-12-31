@@ -144,6 +144,8 @@ export function drawLayout(
     for (const fragment of line.fragments) {
       const ink = inkOf(canvas, fragment.style, gradients);
 
+      canvas.context.tellColors(fragment);
+
       if (!writer || fragment.style.outline !== outline || ink.fade !== fade) {
         writer?.endRise();
         end();
