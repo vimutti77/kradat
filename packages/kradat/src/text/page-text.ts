@@ -1,7 +1,7 @@
 import type { PdfPage } from "../document/page";
 import type { PdfFont } from "../fonts/read-font";
-import { type Box, boxAround, type Point, toBox } from "../graphics/matrix";
-import { PdfError, reportValue } from "../syntax/errors";
+import { type Box, boxAround, type Matrix, type Point, toBox } from "../graphics/matrix";
+import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { reporterOf } from "../syntax/options";
 import { findInLines, type FindTextOptions } from "./find-text";
 import { cleanText, clustersOf, isBlank, joinText } from "./letters";
@@ -32,25 +32,67 @@ const isQuads = (given: unknown): given is readonly Quad[] =>
       quad.every(point => typeof point?.x === "number" && typeof point.y === "number"),
   );
 
-/** The corners of an area. One that is none has a place that is none, which its caller tells about. */
-export const quadsOf = (area: Area): readonly Quad[] => {
+/** How a page was turned and cropped when somebody read its text: from the shown page to its content */
+interface View {
+  /** Weak, because apps keep the texts of many files, which would keep all of these files in memory */
+  page: WeakRef<PdfPage>;
+  matrix: Matrix;
+  /** Who hears of what is wrong, also when the page is not in memory anymore */
+  reporter: Reporter;
+}
+
+/** Where matches are from. By their boxes and corners, because apps copy matches */
+const views = new WeakMap<object, View>();
+
+/**
+ * The corners of an area. One that is none has a place that is none, which its caller tells about.
+ *
+ * @param page Where the area is. If it was turned or cropped since a match was found, the text is somewhere else now
+ */
+export const quadsOf = (area: Area, page?: PdfPage, now = page?.matrix): readonly Quad[] => {
   const isBox = typeof area !== "object" || area === null || !("quads" in area);
+  const move = moveOf(isBox ? area : area.quads, page, now);
 
   if (!isBox && isQuads(area.quads)) {
-    return area.quads;
+    return move ? area.quads.map(quad => moved(quad, move)) : area.quads;
   }
 
   const { x, y, width, height } = toBox(isBox ? area : NOWHERE);
-
-  return [
-    [
-      { x, y },
-      { x: x + width, y },
-      { x: x + width, y: y + height },
-      { x, y: y + height },
-    ],
+  const corners: Quad = [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
   ];
+
+  return [move ? moved(corners, move) : corners];
 };
+
+const moved = ([a, b, c, d]: Quad, move: Matrix): Quad => [
+  move.apply(a),
+  move.apply(b),
+  move.apply(c),
+  move.apply(d),
+];
+
+/** From where a match was on its page to where it is now. Undefined if it is in the same place */
+function moveOf(
+  place: unknown,
+  page: PdfPage | undefined,
+  now: Matrix | undefined,
+): Matrix | undefined {
+  const before = place instanceof Object ? views.get(place) : undefined;
+
+  if (!before || !page || before.page.deref() !== page || !now?.inverse) {
+    return undefined;
+  }
+
+  const numbers = now.toArray();
+  const isSame = before.matrix.toArray().every((value, i) => value === numbers[i]);
+
+  // Without a change, the numbers stay exactly as they are
+  return isSame ? undefined : before.matrix.andThen(now.inverse);
+}
 
 /** Make sure that an area is not from another page, such as what `findText()` has found there. */
 export function checkArea(page: PdfPage | undefined, area: Area): void {
@@ -108,11 +150,8 @@ interface Letter {
   readonly middle: Point | undefined;
 }
 
-/**
- * The pages that texts are from. Not a property, and weak: apps keep the texts of many files, which would keep all of
- * these files in memory
- */
-const pages = new WeakMap<PageText, WeakRef<PdfPage>>();
+/** Where texts are from. Not a property, because that would show in the console */
+const pages = new WeakMap<PageText, View>();
 
 /** The text that a page shows, in reading order */
 export class PageText {
@@ -124,7 +163,9 @@ export class PageText {
   /** @internal */
   constructor(page: PdfPage, glyphs: readonly PlacedGlyph[], options: LinesOptions) {
     this.glyphLines = linesOf(glyphs, options);
-    pages.set(this, new WeakRef(page));
+    const { context, matrix } = page;
+
+    pages.set(this, { page: new WeakRef(page), matrix, reporter: reporterOf(context.given) });
   }
 
   /** The whole text, with a line break between the lines */
@@ -161,13 +202,20 @@ export class PageText {
  * @param area A box, a match of `findText()`, or the `quads` of a highlight
  */
 export function extractTextIn(text: PageText, area: Area): string {
-  checkArea(pages.get(text)?.deref(), area);
+  const view = pages.get(text);
+  const page = view?.page.deref();
 
-  const quads = quadsOf(area);
+  checkArea(page, area);
+
+  const quads = quadsOf(area, page, view?.matrix);
   const isNowhere = quads.flat().some(({ x, y }) => Number.isNaN(x + y));
 
   if (isNowhere) {
-    reportValue(reporterOf(), "This is not an area of a page", ". There is no text in it");
+    reportValue(
+      view?.reporter ?? reporterOf(),
+      "This is not an area of a page",
+      ". There is no text in it",
+    );
   }
 
   return text.letterLines
@@ -183,17 +231,30 @@ export function extractTextIn(text: PageText, area: Area): string {
     .join("\n");
 }
 
-/** Find something in the text of a page, see `findText()`. */
-export const matchesIn = (
+/**
+ * Find something in the text of a page, see `findText()`.
+ *
+ * @param more What else each match has
+ */
+export function matchesIn<T extends object>(
   text: PageText,
   query: string | RegExp,
-  options: FindTextOptions = {},
-): TextMatch[] =>
-  findInLines(text.glyphLines, query, options).map(parts => ({
-    text: parts.map(textOf).join("\n"),
-    box: boxAround(parts.flatMap(part => quadOf(part))),
-    quads: parts.map(quadOf),
-  }));
+  options: FindTextOptions,
+  more: T,
+): Array<TextMatch & T> {
+  const view = pages.get(text);
+
+  return findInLines(text.glyphLines, query, options).map(parts => {
+    const box = boxAround(parts.flatMap(part => quadOf(part)));
+    const quads = parts.map(quadOf);
+
+    if (view) {
+      views.set(box, view).set(quads, view);
+    }
+
+    return { text: parts.map(textOf).join("\n"), box, quads, ...more };
+  });
+}
 
 const textOf = (glyphs: readonly LineGlyph[]): string => cleanText(joinText(glyphs)).trim();
 

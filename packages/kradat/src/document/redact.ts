@@ -116,7 +116,7 @@ export function redact(
   // Without an area, nothing was found
   for (const area of areas === undefined ? [] : [areas].flat()) {
     const page = pageOf(target, area);
-    const place = placeOf(area);
+    const place = placeOf(area, page);
     // All this is before anything is removed, so that nothing is left half done if there is an error
     const cover =
       area instanceof PdfAnnotation && area.type === "Redact"
@@ -272,8 +272,15 @@ function tagIn({ context }: PdfPage, place: Place, changes: AreaChanges): PdfTag
 }
 
 /** Where an area is. If it is nowhere, nobody knows what to remove. */
-function placeOf(area: Area): Place {
-  const quads = quadsOf(area);
+function placeOf(area: Area, page: PdfPage): Place {
+  const quads = quadsOf(area, page);
+
+  if ("width" in area && (area.width === 0 || area.height === 0)) {
+    throw new PdfError(
+      "invalid-use",
+      `The area cannot be ${area.width} × ${area.height} large. Nothing was removed`,
+    );
+  }
 
   for (const quad of quads) {
     const numbers = quad.flatMap(({ x, y }) => [x, y]);

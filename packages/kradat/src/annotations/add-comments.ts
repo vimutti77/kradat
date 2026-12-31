@@ -123,7 +123,7 @@ export function addMarkup(
   const { context } = page;
   const style = markupStyleOf(options.style, context);
   const { color = markupColor(style) } = options;
-  const quads = quadsOf(area);
+  const quads = quadsOf(area, page);
   const box = boxAround(quads.flat());
 
   return addComment(

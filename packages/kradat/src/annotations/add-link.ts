@@ -44,7 +44,7 @@ export function addLink(page: PdfPage, link: LinkOnPage, options: AddLinkOptions
 
   checkArea(page, area);
 
-  const quads = quadsOf(area);
+  const quads = quadsOf(area, page);
 
   return addAnnotation(page, PdfLink, "Link", boxAround(quads.flat()), tag, ({ dict }) => {
     prepareTarget(target, context)?.(dict);
