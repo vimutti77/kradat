@@ -3,6 +3,68 @@
 What is new in each version, for all packages. They always have the same version. Until version 1.0, the API can
 still change, and this says what you have to change then.
 
+## Unreleased
+
+### Security
+
+**If your app opens files of others:** damaged files could keep Kradat busy for a long time, if they contain thousands of texts or streams
+without an end. For example, `loadPdf()` needed half a minute for a file of 300 KB. Now the time only grows with the size of the
+file. `parseFdf()` had the same problem.
+
+### Changed
+
+- **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as colors with `oklch()`, lengths
+  with `calc()`, `clip-path: circle()`, `vector-effect`, and style rules with selectors that Kradat does not support. Kradat left them
+  out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
+
+### Fixed
+
+**Drawing**
+
+- **Text after a raised part** is at the right height again. If a part with a `rise` had an outline or an `opacity` too, all text after it was
+  also raised. The same happened in some Thai fonts, which raise the signs above other signs.
+- **Tables with a `width` and a title over all columns:** if only the title has text in the columns without a fixed width, these columns are
+  now equally wide. The table was an error during development, and incomplete in production.
+- **Soft hyphens:** a line that ends with a hyphen no longer is wider than the `width`. Columns of tables are wide enough for the hyphens too.
+- **Numbers in brackets from right to left:** in a line or a cell without Hebrew or Arabic letters, `(1,234.50)` is now also correct in the
+  text that programs copy and search. They read `)1,234.50(`.
+- **Emoji that are made of several ones**, such as a family, are one emoji again if you extract the text.
+- **Lines without a length** with round or square ends are now dots in all viewers, as in SVG. Chrome and Firefox did not show them.
+- **Color profiles of images:** Kradat only embeds profiles that PDF allows. Some images have a profile for the conversion between two
+  devices.
+
+**SVG files**
+
+- **Clips and masks** no longer cut off parts of a `<symbol>` or of an `<svg>` inside the file, if it has a `viewBox`, a position or a size.
+- **`<use>` with `x` and `y`** moves its clip and its mask too.
+- **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
+
+**Reading text**
+
+- **Spaces in short lines:** lines such as `A or B` and `5 x 10` keep their spaces, if the file has gaps instead of space characters. In
+  titles with a gap between all letters, there are still no spaces.
+- **Justified columns** with wide gaps between the words are read column by column in more cases. Kradat read them row by row.
+- **Brackets in text from right to left** are at the right place, and have the right direction. `(12)` was `)12(`.
+
+**Other changes**
+
+- **Attachments from old programs:** `getAttachments()` also finds the data if the file only has it for one system, such as `DOS`. The
+  attachment was empty.
+- **Texts with escape characters**, such as lines that somebody copied from a terminal: titles, form fields and comments no longer lose the
+  text between two of these characters. Kradat now leaves the characters out.
+- **Texts that begin with `ï»¿`** keep these characters.
+- **Check boxes:** in some files, only the drawing of the checked state has the box. This box now stays if you change the field.
+- **Adding pages to two documents in turn:** the list of layers has each heading once. It had some headings twice.
+- **PDF/UA:** if you remove the title or the language of a document, it no longer follows PDF/UA. This is an error during development. In
+  production, there is a warning, and the file does not say anymore that it follows the standard. Kradat did not notice it.
+- **PDF/A:** Kradat now finds invisible text that the font has no glyphs for, colors with more than 32 inks, and color profiles that are damaged
+  or for other colors. The number -2147483648 is allowed.
+- **Checking signatures:** `checkSignatures()` finds the right signature if a damaged file has two fields with the same name. It said that
+  the file was damaged. A signature with thousands of nested parts no longer causes a `RangeError`.
+- **Removing a comment from a signed file** is also allowed if the tags of the document have names, as some programs write them.
+- **Files with an old protection** (RC4) that say that their metadata is not encrypted: Kradat now reads the metadata. Viewers do not
+  use this entry in such files.
+
 ## 0.6.0
 
 This version changes no names, but there are new defaults and new errors. See "Changed".
@@ -46,7 +108,8 @@ install this version. Version 0.5.0 did not fix everything. The new file could s
 no viewer shows them:
 
 - **Images, drawings and names of layers**, if all pages of the file share one list of images and fonts. Files from jsPDF and some
-  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages.
+  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages. `removePage()` still keeps
+  all layers in the list that viewers show, with their names.
 - **Words of tags**, such as alternative text, if a link, a bookmark or another tag leads to the tag of a removed page.
 - **Names of other parts of the document**, such as the customers in a file for printing (PDF/VT), and titles of articles.
 
@@ -147,7 +210,7 @@ end. Now the time only grows with the size of the metadata.
 - **Copied layers** keep the headings above them in the list of the viewer, and the groups in which only one layer can be visible. They
   are also visible, locked and printed in the same cases as before.
 - **Links and bookmarks with several actions:** if you change the `target`, the actions after the first one stay. If you remove the
-  `target`, Kradat removes all actions, and there is a warning.
+  `target` of a bookmark, Kradat removes all actions, and there is a warning.
 - **Text boxes without a border:** `updateAnnotation()` no longer adds a border if the file does not mention one.
 - **`updateXmpProperties()`** no longer accepts the namespaces that Kradat writes itself with another prefix. The title in the metadata
   could be different from the title of the document. The error now names the function to use instead.
