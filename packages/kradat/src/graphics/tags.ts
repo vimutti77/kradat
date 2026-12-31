@@ -1104,7 +1104,8 @@ export class TagTree implements Pending {
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
 
       const others = kidsOf(parent).slice(0, -1);
-      const index = siblings.indexOf(ref);
+      // Some files have elements that are no objects of their own
+      const index = siblings.findIndex(kid => toDict(kid) === dict);
       const before = siblings.slice(0, index).findLast(kid => others.includes(kid));
       const after = siblings.slice(index).find(kid => others.includes(kid));
 
