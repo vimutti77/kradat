@@ -141,6 +141,8 @@ describe("later changes", () => {
       ],
       // What comes last is on top
       [["page 0"], pdf => pdf.pages[0].dict.array("Annots")?.reverse()],
+      // One that was covered can be on top as well, if it is there again. Nobody heard of that
+      [["page 0"], ({ pages: [{ dict }] }) => dict.array("Annots")?.push(dict.array("Annots")![0])],
     ];
 
     for (const [expected, change] of cases) {

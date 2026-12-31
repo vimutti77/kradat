@@ -1,7 +1,7 @@
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { PdfName, type PdfRef } from "../syntax/values";
-import type { Canvas, DrawGroupOptions } from "./canvas";
+import type { Canvas, DrawGroupOptions, PlacedLink } from "./canvas";
 import { ContentWriter, findNoPlace, PlaceError } from "./content";
 import { hasLayer } from "./layer-rules";
 import { type Box, Matrix, toBox } from "./matrix";
@@ -110,6 +110,10 @@ function drawAs(
     !extent &&
     (isolate || (opacity ?? 1) !== 1 || (blend ?? "Normal") !== "Normal" || mask !== undefined);
 
+  /** What there was before it, because nothing of it may be left if there is an error in the middle */
+  const { length } = out;
+  const marks = target.marks?.count;
+
   if (layer) {
     out.op("BDC", "/OC", `/${resources.nameOf("Properties", layer.ref)}`);
   }
@@ -131,7 +135,7 @@ function drawAs(
     ? { ...newTarget(), marks: target.marks?.inside() }
     : { ...target, matrix: matrix.andThen(target.matrix) };
 
-  const links = isMixed ? [] : above?.links;
+  const links: PlacedLink[] = [];
 
   canvas.group = {
     target: inside,
@@ -168,23 +172,21 @@ function drawAs(
       out.op("Do", `/${resources.nameOf("XObject", group)}`);
     }
   } catch (error) {
-    if (isMixed) {
-      inside.marks?.discard();
-    }
+    target.marks?.discard(marks);
+    out.cut(length);
 
     throw error;
   } finally {
     canvas.group = above;
-    out.op("Q");
-
-    if (layer) {
-      out.op("EMC");
-    }
   }
 
-  if (isMixed) {
-    links?.forEach(link => keepLink(canvas, link));
+  out.op("Q");
+
+  if (layer) {
+    out.op("EMC");
   }
+
+  links.forEach(link => keepLink(canvas, link));
 }
 
 /** A list of six numbers looks right as well, because PDF files have it like that. */

@@ -3,11 +3,12 @@ import { describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
+import { getAnnotations } from "../annotations/annotation";
 import { updateAnnotation } from "../annotations/update-annotation";
 import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { addSignatureField, addTextField } from "../forms/add-field";
-import type { Canvas } from "../graphics/canvas";
+import type { Canvas, DrawGroupOptions } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
@@ -22,6 +23,7 @@ import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { flattenPdf } from "./flatten";
 import { addLayer, updateLayer } from "./layers";
@@ -1259,17 +1261,40 @@ describe("Groups", () => {
     );
   });
 
-  it("end properly after an error", () => {
-    const page = newPage();
+  it("leave nothing on the page after an error, and what comes next is as without them", () => {
+    /** The page with a text, after a group that fails */
+    const pageAfter = (pdf: PdfDocument, fail?: DrawGroupOptions): PdfPage => {
+      const page = addPage(pdf);
 
-    expect(() =>
-      drawGroup(page, { x: 1 }, () => {
-        throw new Error("mine");
-      }),
-    ).toThrow("mine");
-    drawText(page, { text: "after", x: 5, y: 5 }, { baseline: true });
+      if (fail) {
+        expect(() =>
+          drawGroup(page, fail, () => {
+            drawText(page, {
+              text: ["before ", { text: "link", link: { url: "https://a.b" } }],
+              x: 5,
+              y: 5,
+            });
+            throw new Error("mine");
+          }),
+        ).toThrow("mine");
+      }
 
-    expect(contentOf(page).slice(2, 6)).toEqual(["q", "1 0 0 1 1 0 cm", "Q", "q"]);
+      drawText(page, { text: "after", x: 5, y: 5 });
+
+      return page;
+    };
+    const withoutNumbers = (page: PdfPage) =>
+      contentOf(page).map(line => line.replace(/MCID \d+/, "MCID"));
+
+    // What came before the error stayed, with its tags, and with the link on the page
+    for (const fail of [{ x: 1 }, { x: 1, opacity: 0.5 }]) {
+      const pdf = createPdf({ tagged: true });
+      const page = pageAfter(pdf, fail);
+
+      expect(withoutNumbers(page)).toEqual(withoutNumbers(pageAfter(createPdf({ tagged: true }))));
+      expect(getAnnotations(page)).toEqual([]);
+      expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toMatch(/a\.b|MCID 0/);
+    }
   });
 });
 

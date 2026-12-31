@@ -32,7 +32,15 @@ import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
-import { deref, type PdfArray, type PdfDict, PdfStream, PdfString, toDict } from "../syntax/values";
+import {
+  deref,
+  type PdfArray,
+  PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  toDict,
+} from "../syntax/values";
 import { extractText, findText } from "../text/extract-text";
 import type { Area } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -326,6 +334,69 @@ describe("Taking text out of a page", () => {
     redact(pdf.pages[0], at(20, 48, 14, 10));
 
     expect(contentOf(pdf)).toBe("BT /N 10 Tf 20 50 Td [0] TJ 8 0 Td [0] TJ 50 0 Td (A) Tj ET");
+  });
+});
+
+describe("Taking text out of content with mistakes that viewers put right", () => {
+  const gone = (content: string, resources?: string, more?: Record<number, string>): string => {
+    const pdf = load(content, resources, more);
+
+    expect(findText(pdf, "SECRET")).toHaveLength(1);
+    redact(pdf, findText(pdf, "SECRET"));
+
+    return everythingIn(pdf);
+  };
+
+  // Each of these was visible in Firefox or Chrome, and was still in the file
+  it("finds text behind an image whose data has no white space at the end", () => {
+    const file = gone(
+      "BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 00>EI BT /F 10 Tf 9 50 Td (SECRET) Tj ( stays) Tj ET",
+    );
+
+    expect(file).not.toContain("SECRET");
+    expect(file).toContain("stays");
+  });
+
+  it("finds text with too many operands, or with those of another operator", () => {
+    for (const content of [
+      "BT 5 /F 10 Tf 3 9 50 Td 7 (SECRET) Tj ( stays) Tj ET",
+      "BT /F 10 Tf (SECRET) 9 50 Td Tj ( stays) Tj ET",
+      "BT /F 10 Tf 9 50 Td (SECRET) unknown Tj ( stays) Tj ET",
+      "BT/F 10 Tf 9 50 Td(SECRET)Tj( stays)TjET",
+      "(SECRET) BI /W 1 /H 1 /BPC 8 /CS /G ID x EI BT /F 10 Tf 9 50 Td Tj ( stays) Tj ET",
+    ]) {
+      const file = gone(content);
+
+      expect(file).not.toContain("SECRET");
+      expect(file).toContain("stays");
+    }
+  });
+
+  it("finds text in a form whose own list has no fonts", () => {
+    const file = gone("/X Do", "/XObject<</X 9 0 R>>", {
+      9: streamSource(
+        "BT /F 10 Tf 9 50 Td (SECRET) Tj ( stays) Tj ET",
+        "/Subtype/Form/BBox[0 0 200 100]/Resources<</ProcSet[/PDF]>>",
+      ),
+    });
+
+    expect(file).not.toContain("SECRET");
+    expect(file).toContain("stays");
+  });
+
+  it("leaves the fonts for annotations that have no list of their own", () => {
+    const pdf = load("BT /F 10 Tf 9 50 Td (SECRET) Tj ET");
+    const look = new PdfStream(
+      new PdfDict({ Subtype: PdfName.of("Form"), BBox: [0, 0, 9, 9] }),
+      bytesOf("BT /Wide 9 Tf (a) Tj ET"),
+    );
+
+    pdf.pages[0].dict.set("Annots", [
+      new PdfDict({ Rect: [150, 0, 159, 9], AP: new PdfDict({ N: pdf.objects.add(look) }) }),
+    ]);
+    redact(pdf, findText(pdf, "SECRET"));
+
+    expect(pdf.pages[0].dict.dict("Resources")?.dict("Font")?.has("Wide")).toBe(true);
   });
 });
 

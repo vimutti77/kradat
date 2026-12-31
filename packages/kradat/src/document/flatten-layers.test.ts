@@ -596,7 +596,12 @@ describe("Flattening layers", () => {
 
     flattenLayers(pdf);
 
-    expect(pdf.pages[0].dict.dict("Resources")?.dict("Font")?.keys()).toEqual(["F", "G", "H", "T"]);
+    expect(pdf.pages[0].dict.dict("Resources")?.dict("Font")?.keys().sort()).toEqual([
+      "F",
+      "G",
+      "H",
+      "T",
+    ]);
   });
 
   it("does the same for pages that scripts can add, and for drawings that are on no page", () => {

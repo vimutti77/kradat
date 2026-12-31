@@ -69,7 +69,7 @@ function scopeOf({ attributes }: XmlElement, outer: Scope): Scope {
   const scope = new Map(outer);
 
   for (const [name, value] of attributes) {
-    if (name.startsWith("xmlns:")) {
+    if (name === "xmlns" || name.startsWith("xmlns:")) {
       scope.set(name.slice(6), value);
     }
   }
@@ -77,17 +77,25 @@ function scopeOf({ attributes }: XmlElement, outer: Scope): Scope {
   return scope;
 }
 
-/** Whether Kradat writes these properties itself, so that nobody else should. Another prefix makes no difference */
-export const isOurs = ({ prefix, namespace }: PropertySet): boolean =>
-  prefix in NAMESPACES ||
-  ["rdf", "x", "xml", "xmlns"].includes(prefix) ||
+/** The prefix of a name, which can be empty, and what comes after it. */
+const partsOf = (name: string): [prefix: string, local: string] => {
+  const at = name.indexOf(":");
+
+  return [name.slice(0, Math.max(at, 0)), name.slice(at + 1)];
+};
+
+/** Whether Kradat writes the properties of a namespace itself, so that nobody else should, also not with another prefix */
+export const isOurNamespace = (namespace: string): boolean =>
   [RDF, ...Object.values(NAMESPACES)].includes(namespace);
+
+export const isOurPrefix = (prefix: string): boolean =>
+  Object.hasOwn(NAMESPACES, prefix) || ["rdf", "x", "xml", "xmlns"].includes(prefix);
 
 const namespaceOf = (prefix: string): string => (prefix === "rdf" ? RDF : NAMESPACES[prefix]);
 
 /** What a name in the file means, whatever prefix the file uses. */
 function meaningOf(name: string, scope: Scope): string {
-  const [prefix, local] = name.split(":");
+  const [prefix, local] = partsOf(name);
 
   return `${scope.get(prefix) ?? NAMESPACES[prefix]} ${local}`;
 }
@@ -321,16 +329,16 @@ export class Xmp {
   private contentsIn(namespace: string): Map<string, Content> {
     const found = new Map<string, Content>();
     const add = (name: string, content: Content) => {
-      const [, local] = name.split(":");
+      const [, local] = partsOf(name);
 
-      if (local && !found.has(local)) {
+      if (!found.has(local)) {
         found.set(local, content);
       }
     };
 
     for (const { node, scope } of this.descriptions()) {
       const isOwn = (name: string, inner: Scope) => {
-        const [prefix] = name.split(":");
+        const [prefix] = partsOf(name);
 
         return (inner.get(prefix) ?? NAMESPACES[prefix]) === namespace;
       };

@@ -1,7 +1,7 @@
 /** Name trees: sorted maps from strings to objects (ISO 32000-1, 7.9.6). */
 
 import type { ObjectStore } from "./store";
-import { deref, PdfDict, PdfString, type PdfValue, toDict } from "./values";
+import { deref, PdfDict, PdfName, PdfString, type PdfValue, toDict } from "./values";
 
 /** Entries in one node */
 const NODE_SIZE = 64;
@@ -11,6 +11,18 @@ const MAX_DEPTH = 32;
 /** All entries, by the text of their names. The first one counts if there are several. */
 export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
   const entries = new Map<string, PdfValue>();
+
+  for (const [name, value] of nameTreeEntries(root)) {
+    if (!entries.has(name)) {
+      entries.set(name, value);
+    }
+  }
+
+  return entries;
+}
+
+/** All entries, also several with the same name, which damaged files have. */
+export function* nameTreeEntries(root: PdfDict | undefined): Generator<[string, PdfValue]> {
   const seen = new Set<PdfDict>();
   const queue = root ? [root] : [];
 
@@ -26,8 +38,8 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
     for (let i = 0; i + 1 < names.length; i += 2) {
       const name = deref(names[i]);
 
-      if (name instanceof PdfString && !entries.has(name.text)) {
-        entries.set(name.text, names[i + 1]);
+      if (name instanceof PdfString || name instanceof PdfName) {
+        yield [name.text, names[i + 1]];
       }
     }
 
@@ -39,8 +51,6 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
       }
     }
   }
-
-  return entries;
 }
 
 /**

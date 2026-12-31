@@ -10,7 +10,8 @@ import { flattenField, flattenForm } from "../forms/flatten-form";
 import { getField, getFields, getTextField } from "../forms/get-fields";
 import { removeField } from "../forms/remove-field";
 import { updateField } from "../forms/update-field";
-import { deref, PdfDict } from "../syntax/values";
+import { drawText } from "../graphics/draw-text";
+import { deref, PdfDict, toDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { getBookmarks } from "./bookmarks";
@@ -392,6 +393,26 @@ describe("a list of resources for all pages", () => {
       expect(textIn(extractPages(source, [2]))).not.toMatch(/SECRET|LOGO/);
     });
 
+    it(`${name} stays right for a page that is drawn on again after saving`, () => {
+      const pdf = loadPdf(file);
+      const [page] = pdf.pages;
+
+      drawText(page, { text: "First", x: 9, y: 9 });
+      removePage(pdf, pdf.pages[1]);
+      removePage(pdf, pdf.pages[2]);
+      savePdf(pdf);
+      // Its font got a name in the list that the page had before, and so the text was not there
+      drawText(page, { text: "Second", x: 9, y: 30 }, { font: "Times-Roman" });
+
+      const fonts = loadPdf(savePdf(pdf)).pages[0].dict.dict("Resources")?.dict("Font");
+
+      expect(fonts?.entries().flatMap(([, font]) => toDict(font)?.name("BaseFont") ?? [])).toEqual([
+        "Helvetica",
+        "Times-Roman",
+      ]);
+      expect(textIn(pdf)).not.toContain("SECRET");
+    });
+
     it(`${name} stays as it is if all pages stay`, () => {
       const [pdf, removed] = [loadPdf(file), loadPdf(file)];
 
@@ -405,6 +426,62 @@ describe("a list of resources for all pages", () => {
       expect(textIn(extractPages(removed, [0, 1]))).not.toContain("SECRET");
     });
   }
+});
+
+describe("a list of resources that lacks something", () => {
+  const image = (data: string): string => streamSource(data, "/Subtype/Image/Width 1/Height 1");
+  const parts = {
+    above: "/Resources<</XObject<</I 20 0 R/X 21 0 R/S 22 0 R>>/Font<</F 23 0 R/G 24 0 R>>>>",
+    objects: {
+      20: image("LOGO"),
+      22: image("SECRET"),
+      23: "<</Type/Font/Subtype/Type1/BaseFont/Courier>>",
+      24: "<</Type/Font/Subtype/Type1/BaseFont/SECRET>>",
+      30: streamSource("/X Do"),
+      31: streamSource("/S Do /G 9 Tf"),
+    },
+  };
+
+  // Chrome takes a kind from the page that is not in the list of a form. The image was not there anymore
+  it("keeps what a form takes from the page", () => {
+    const file = withPages({
+      ...parts,
+      pages: ["/Contents 30 0 R", "/Contents 31 0 R"],
+      objects: {
+        ...parts.objects,
+        21: streamSource(
+          "/Inner Do /F 9 Tf",
+          "/Subtype/Form/BBox[0 0 9 9]/Resources<</XObject<</Inner 25 0 R>>>>",
+        ),
+        25: streamSource("/I Do /F 9 Tf", "/Subtype/Form/BBox[0 0 9 9]/Resources<</Font<<>>>>"),
+      },
+    });
+    const left = loadPdf(file);
+
+    removePage(left, left.pages[1]);
+
+    for (const pdf of [left, extractPages(loadPdf(file), [0])]) {
+      const saved = loadPdf(savePdf(pdf));
+      const list = saved.pages[0].dict.dict("Resources");
+
+      expect([list?.dict("Font")?.keys(), list?.dict("XObject")?.has("X")]).toEqual([["F"], true]);
+      expect(textIn(pdf)).not.toContain("SECRET");
+    }
+  });
+
+  it("keeps nothing for a page without content", () => {
+    const pdf = loadPdf(
+      withPages({
+        ...parts,
+        pages: ["", "/Contents 31 0 R"],
+        objects: { ...parts.objects, 21: image("LOGO") },
+      }),
+    );
+
+    removePage(pdf, pdf.pages[1]);
+    // The names of fonts stayed
+    expect(textIn(pdf)).not.toMatch(/SECRET|LOGO/);
+  });
 });
 
 describe("something that is on two pages of a damaged file", () => {

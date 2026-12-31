@@ -183,10 +183,31 @@ export abstract class ContentWalker<State extends { matrix: Matrix }> {
 
     this.depth++;
     this.formBytes += Math.max(data.length, MIN_FORM_BYTES);
-    // Old files have forms that use what the page has (7.8.3)
-    this.read(data, stream.dict.dict("Resources") ?? resources, matrix);
+    this.read(data, resourcesOf(stream.dict, resources), matrix);
     this.depth--;
   }
+}
+
+/** The kinds of resources that have names (table 33) */
+const KINDS = ["ColorSpace", "ExtGState", "Font", "Pattern", "Properties", "Shading", "XObject"];
+
+/**
+ * The resources that a form, a pattern or a font draws with. Old files have some that use what the page has (7.8.3). In
+ * damaged ones, the list lacks a kind, such as all fonts, and Chrome and Poppler take that from the page too.
+ */
+export function resourcesOf(dict: PdfDict, outer: PdfDict): PdfDict {
+  const own = dict.dict("Resources");
+  const missing = own ? KINDS.filter(kind => !own.dict(kind) && outer.dict(kind)) : [];
+
+  if (!own || missing.length === 0) {
+    return own ?? outer;
+  }
+
+  const all = own.clone();
+
+  missing.forEach(kind => all.set(kind, outer.raw(kind)));
+
+  return all;
 }
 
 /** From the coordinates of a form or a pattern to those around it. */

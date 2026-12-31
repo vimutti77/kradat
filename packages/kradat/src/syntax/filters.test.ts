@@ -204,6 +204,22 @@ describe("predictors", () => {
     );
   });
 
+  it("of PNG, with pixels that end in the middle of a byte", () => {
+    // The pixel to the left is as many bytes away as it needs, and that was one less
+    const params = { Columns: 2, Colors: 3, BitsPerComponent: 4 };
+
+    expect(png("01 010203", params)).toEqual(hex("010204"));
+    expect(png("01 0102030405", { ...params, Columns: 2, Colors: 5 })).toEqual(hex("0102030507"));
+  });
+
+  it("of PNG and TIFF, with rows that are longer than the memory", () => {
+    const params = { Columns: 1 << 26, Colors: 256, BitsPerComponent: 16 };
+
+    // It was a RangeError, also in production
+    expect(png("00 0102", params)).toEqual(hex("0102"));
+    expect(png("00 0102", { ...params, Predictor: 2 })).toEqual(hex("000102"));
+  });
+
   it("of PNG, with a last row that is too short", () => {
     expect(png("00 010203 02 01", { Columns: 3 })).toEqual(hex("01020302"));
   });

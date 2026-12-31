@@ -3,7 +3,7 @@
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { PdfPage } from "./page";
 import { pageResources } from "./page-content";
-import { contentOf, looksOn, maskOf, shapeOf, usedResources } from "./used-resources";
+import { type Drawing, drawingOf, looksOn, maskOf, shapeOf, usedResources } from "./used-resources";
 
 /**
  * What is in the lists of removed pages and of others, but no other page draws. Many programs write one list for all
@@ -21,7 +21,7 @@ export function drawnOnlyBy(removed: Iterable<PdfPage>, others: readonly PdfPage
     }
 
     for (const { dict, stream, resources } of drawersOf(page)) {
-      findUsed(contentOf(dict, stream), resources, used);
+      findUsed(drawingOf(dict, stream), resources, used);
     }
   }
 
@@ -43,8 +43,16 @@ const drawersOf = ({
 /** All that the lists of pages have, and the lists of what is in them. */
 function listedFor(pages: Iterable<PdfPage>): Set<PdfDict> {
   const found = new Set<PdfDict>();
+  const lists = new Set<PdfDict>();
   const add = (resources: PdfDict | undefined): void => {
-    for (const [kind, value] of resources ? entriesOf(resources) : []) {
+    // All pages can have the same one, with something for each of them
+    if (!resources || lists.has(resources)) {
+      return;
+    }
+
+    lists.add(resources);
+
+    for (const [kind, value] of entriesOf(resources)) {
       const dict = kind === "ExtGState" ? maskOf(value) : toDict(value);
 
       // Nearly all pages share their fonts. Only fonts of type 3 can show something else than letters
@@ -71,19 +79,19 @@ const entriesOf = (resources: PdfDict): Array<[kind: string, value: PdfValue]> =
 
 /** Find all objects that content draws, or draws with, also through others. */
 function findUsed(
-  content: Uint8Array | undefined,
+  drawing: Drawing | undefined,
   resources: PdfDict | undefined,
   found: Set<PdfDict>,
 ): void {
-  for (const [kind, value] of content && resources
-    ? entriesOf(usedResources(content, resources))
+  for (const [kind, value] of drawing && resources
+    ? entriesOf(usedResources(drawing, resources))
     : []) {
     const object = kind === "ExtGState" ? shapeOf(value) : deref(value);
     const [dict, stream] = object instanceof PdfStream ? [object.dict, object] : [toDict(object)];
 
     if (dict && !found.has(dict)) {
       found.add(dict);
-      findUsed(contentOf(dict, stream), dict.dict("Resources"), found);
+      findUsed(drawingOf(dict, stream), dict.dict("Resources"), found);
     }
   }
 }

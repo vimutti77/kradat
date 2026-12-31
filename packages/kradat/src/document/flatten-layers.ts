@@ -6,7 +6,7 @@ import { ContentWriter } from "../graphics/content";
 import { hasLayer, LayerRules, type LayerState } from "../graphics/layer-rules";
 import { Matrix } from "../graphics/matrix";
 import { WORDS } from "../graphics/tags";
-import { nameOf } from "../graphics/walk-content";
+import { nameOf, resourcesOf } from "../graphics/walk-content";
 import { needWord, type Words } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { needKind, strictOptionsOf } from "../syntax/options";
@@ -29,7 +29,7 @@ import type { PdfDocument } from "./document";
 import { eachDict, forgetCopies, forgetObjects } from "./forget-objects";
 import { getLayers, type PdfLayer } from "./layers";
 import { joinContent, markOf, pageContent, pageResources } from "./page-content";
-import { drawnBy, maskOf, usedResources } from "./used-resources";
+import { drawnBy, looksOn, maskOf, usedResources } from "./used-resources";
 
 export interface FlattenLayersOptions {
   /**
@@ -262,7 +262,7 @@ class LayerFlattener {
 
       page
         .set("Contents", this.objects.add(new PdfStream(new PdfDict(), content)))
-        .set("Resources", usedResources(content, resources));
+        .set("Resources", usedResources({ content, parts: looksOn(page) }, resources));
     }
 
     this.flattenObjects(page.dict("Resources") ?? resources);
@@ -347,7 +347,7 @@ class LayerFlattener {
     }
 
     const own = dict.dict("Resources");
-    const resources = own ?? outer;
+    const resources = resourcesOf(dict, outer);
 
     if (this.hasLayers(resources)) {
       const content = this.edit(decodeStream(object).data, resources, dict);
@@ -355,7 +355,7 @@ class LayerFlattener {
       object.setData(content);
 
       if (own) {
-        dict.set("Resources", usedResources(content, own));
+        dict.set("Resources", usedResources({ content }, own));
       }
     }
 
@@ -402,7 +402,7 @@ class LayerFlattener {
   /** The glyphs of a font can be drawings too (9.6.5). */
   private flattenGlyphs(font: PdfDict | undefined, outer: PdfDict): void {
     for (const [, glyph] of font?.dict("CharProcs")?.entries() ?? []) {
-      this.flattenObject(deref(glyph), font?.dict("Resources") ?? outer);
+      this.flattenObject(deref(glyph), font ? resourcesOf(font, outer) : outer);
     }
   }
 

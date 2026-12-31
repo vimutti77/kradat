@@ -230,7 +230,7 @@ export class PdfPage extends Canvas {
 
     this.checkThere();
 
-    if (this.content?.isUndone) {
+    if (this.content?.isUndone || this.content?.isReplaced) {
       this.restart();
     }
 

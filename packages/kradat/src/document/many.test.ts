@@ -26,7 +26,7 @@ import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { flattenPdf } from "./flatten";
 import { loadPdf } from "./load";
-import { mergePdfs } from "./merge";
+import { extractPages, mergePdfs } from "./merge";
 import { addPage, removePage } from "./pages";
 import { redact } from "./redact";
 import { savePdf } from "./save";
@@ -93,6 +93,37 @@ describe("many", () => {
 
     expect(pdf.pages).toHaveLength(100_000);
     expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(100_000);
+  });
+
+  it("pages with one list for all of their images, of which some are removed or extracted", () => {
+    const count = 6000;
+    const list = numbers(count).map(i => `/I${i} ${2 * count + i} 0 R`);
+    const file = makePdf({
+      objects: {
+        ...ONE_PAGE,
+        2: `<</Type/Pages/Count ${count}/Kids[${numbers(count)
+          .map(i => `${10 + i} 0 R`)
+          .join(" ")}]/Resources 4 0 R>>`,
+        4: `<</XObject<<${list.join("")}>>>>`,
+        ...Object.fromEntries(
+          numbers(count).flatMap(i => [
+            [10 + i, `<</Type/Page/Parent 2 0 R/Contents ${4 * count + i} 0 R>>`],
+            [2 * count + i, streamSource("1", "/Subtype/Image/Width 1/Height 1")],
+            [4 * count + i, streamSource(`/I${i} Do`)],
+          ]),
+        ),
+      },
+    });
+    const pdf = loadPdf(file);
+
+    removePage(pdf, pdf.pages[0]);
+
+    // Each page looked through the images of all pages
+    for (const left of [pdf, extractPages(loadPdf(file), numbers(count - 1))]) {
+      const { pages } = loadPdf(savePdf(left));
+
+      expect(pages[9].dict.dict("Resources")?.dict("XObject")?.size).toBe(1);
+    }
   });
 
   it("pages with numbers of their own", () => {

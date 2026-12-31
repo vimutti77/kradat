@@ -434,7 +434,9 @@ describe("info", () => {
 
     expect(() => updateXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
     expect(() => updateXmpProperties(pdf, { ...properties, values: { "<a>": "" } })).toThrow("<a>");
-    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow("updateInfo()");
+    expect(() => updateXmpProperties(pdf, { ...properties, prefix: "dc" })).toThrow(
+      "Use another prefix for the namespace a:b",
+    );
     expect(() => updateXmpProperties(pdf, { ...properties, namespace: "" })).toThrow("a namespace");
   });
 
@@ -493,6 +495,97 @@ describe("info", () => {
     });
 
     expect(reads).toBe(1);
+  });
+});
+
+describe("XMP metadata of other programs", () => {
+  const withMetadata = (xml: string): PdfDocument =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Metadata 4 0 R>>",
+          4: streamSource(textOf(new TextEncoder().encode(xml)), "/Type/Metadata/Subtype/XML"),
+        },
+      }),
+    );
+  const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  const DC = "http://purl.org/dc/elements/1.1/";
+
+  // With 1000 comments that have no end, the title came after minutes
+  it("takes no longer if something in it has no end", () => {
+    for (const start of [
+      "<!--",
+      "<?",
+      "<!",
+      "<![CDATA[",
+      "<a ",
+      '<a "',
+      "<a b='",
+      "</a ",
+      "<",
+      "&",
+    ]) {
+      const pdf = withMetadata(`${XMP}${start.repeat(20_000)}`);
+
+      expect(pdf.info.title).toBe("Title <1>");
+      updateInfo(pdf, { title: "New" });
+      expect(reload(pdf).info.title).toBe("New");
+    }
+
+    // As many levels as this were too many for the memory of functions
+    expect(withMetadata("<a>".repeat(50_000)).info.title).toBeUndefined();
+    expect(reload(withMetadata("<a>".repeat(50_000))).info.title).toBeUndefined();
+  });
+
+  it("can have names without a prefix, and signs that somebody forgot to write in another way", () => {
+    const pdf = withMetadata(
+      `<RDF xmlns="${RDF}"><Description about=""><title xmlns="${DC}">a < b</title></Description></RDF>`,
+    );
+
+    expect(pdf.info.title).toBe("a < b");
+    updateInfo(pdf, { subject: "Sub" });
+    expect([reload(pdf).info.title, reload(pdf).info.subject]).toEqual(["a < b", "Sub"]);
+  });
+
+  it("has dates in UTC if they do not say where, on every computer", () => {
+    const { TZ } = process.env;
+
+    try {
+      for (const zone of ["Asia/Bangkok", "America/New_York"]) {
+        process.env.TZ = zone;
+
+        for (const [text, date] of Object.entries({
+          "2020-01-02T03:04:05": "2020-01-02T03:04:05.000Z",
+          "2020-01-02T03:04": "2020-01-02T03:04:00.000Z",
+          "2020-01-02": "2020-01-02T00:00:00.000Z",
+          "2020-01-02T03:04:05-05:00": "2020-01-02T08:04:05.000Z",
+        })) {
+          const { created } = withMetadata(XMP.replace("2020-01-02T03:04:05+07:00", text)).info;
+
+          expect(created?.toISOString()).toBe(date);
+        }
+      }
+    } finally {
+      process.env.TZ = TZ;
+
+      if (TZ === undefined) {
+        delete process.env.TZ;
+      }
+    }
+  });
+
+  // Word processors put them into titles, and then no program could read the metadata
+  it("has no signs that XML cannot have", () => {
+    const pdf = withXmp();
+    const values = { Text: "one\u000btwo\0\u0001\ufffe", List: ["a\rb", "a\tb\nc"] };
+
+    updateXmpProperties(pdf, { namespace: "a:b", prefix: "p", description: 'x\n"y"', values });
+
+    expect(xmpOf(reload(pdf))).not.toMatch(/[^\t\n\x20-\xff]/);
+    expect(getXmpProperties(reload(pdf), "a:b")).toEqual({
+      ...{ Text: "one two", List: ["a\rb", "a\tb\nc"] },
+    });
   });
 });
 

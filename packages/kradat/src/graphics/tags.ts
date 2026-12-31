@@ -491,8 +491,8 @@ export class TaggedContent {
   matrix = Matrix.identity;
   /** The elements that the numbers of the parts lead to */
   private lazyParents: PdfArray | undefined;
-  /** What elements have for the parts of an object */
-  private readonly parts: Array<{ tag: PdfTag; part: PdfDict; number: number }> = [];
+  /** What elements have for the parts */
+  private readonly parts: Array<{ tag: PdfTag; part: PdfDict | number; number: number }> = [];
   private readonly objects: TaggedContent[] = [];
 
   /**
@@ -540,13 +540,20 @@ export class TaggedContent {
     }
 
     for (const { part } of this.parts) {
-      part.set("Stm", ref);
+      if (part instanceof PdfDict) {
+        part.set("Stm", ref);
+      }
     }
   }
 
-  /** Forget the parts of an object that is not drawn after all. */
-  discard(): void {
-    for (const { tag, part, number } of this.parts) {
+  /** How much there is, to forget what comes after it if it is not drawn after all. */
+  get count(): { parts: number; objects: number } {
+    return { parts: this.parts.length, objects: this.objects.length };
+  }
+
+  /** Forget the parts of something that is not drawn after all. */
+  discard({ parts, objects } = { parts: 0, objects: 0 }): void {
+    for (const { tag, part, number } of this.parts.splice(parts)) {
       tag.dict.set(
         "K",
         kidsOf(tag.dict).filter(kid => kid !== part),
@@ -554,7 +561,7 @@ export class TaggedContent {
       this.parents[number] = null;
     }
 
-    this.objects.forEach(object => object.discard());
+    this.objects.splice(objects).forEach(object => object.discard());
   }
 
   /**
@@ -576,17 +583,13 @@ export class TaggedContent {
       tag.dict.set("Pg", page.ref);
     }
 
-    if (!above && tag.dict.raw("Pg") === page.ref) {
-      tag.push(number);
-    } else {
-      const part = new PdfDict({ Type: PdfName.of("MCR"), Pg: page.ref, MCID: number });
+    const part =
+      !above && tag.dict.raw("Pg") === page.ref
+        ? number
+        : new PdfDict({ Type: PdfName.of("MCR"), Pg: page.ref, MCID: number });
 
-      tag.push(part);
-
-      if (above) {
-        this.parts.push({ tag, part, number });
-      }
-    }
+    tag.push(part);
+    this.parts.push({ tag, part, number });
 
     return number;
   }

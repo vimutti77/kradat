@@ -8,7 +8,7 @@ import { cutPath, type PathStep } from "../graphics/cut-path";
 import { type Box, boxAround, boxFromArray, Matrix, type Point } from "../graphics/matrix";
 import type { Region } from "../graphics/region";
 import { type TaggedPart, WORDS } from "../graphics/tags";
-import { nameOf } from "../graphics/walk-content";
+import { nameOf, resourcesOf } from "../graphics/walk-content";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import {
@@ -27,7 +27,7 @@ import { isBlank, isMark } from "../text/letters";
 import type { Quad } from "../text/page-text";
 import { type FontCache, type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
 import { countMarks, markOf } from "./page-content";
-import { usedResources } from "./used-resources";
+import { looksOn, usedResources } from "./used-resources";
 
 /** What was taken out of a page */
 export interface AreaChanges {
@@ -269,7 +269,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
 
     return {
       content: written,
-      resources: usedResources(written, this.own),
+      resources: usedResources({ content: written, parts: looksOn(owner) }, this.own),
       last: this.lastPart,
     };
   }
@@ -848,7 +848,7 @@ export class AreaEditor extends ContentEditor<AreaMark> {
 
     const edited = this.lookInto(pattern, data => {
       let content = data;
-      let own = dict.dict("Resources") ?? resources;
+      let own = resourcesOf(dict, resources);
 
       for (const [dx, dy] of tiles) {
         // What is drawn with it says where it is read
@@ -1247,11 +1247,10 @@ export class AreaEditor extends ContentEditor<AreaMark> {
       box !== undefined && !area.region.touches(cornersOf(box).map(corner => matrix.apply(corner)));
     const edit = (data: Uint8Array): AreaContent | "same" | "empty" => {
       const editor = new AreaEditor(
-        // Old files have forms that use what the page has (7.8.3)
         {
           ...area,
           part: this.part,
-          resources: dict.dict("Resources") ?? resources,
+          resources: resourcesOf(dict, resources),
           // What a soft mask is for says where it is read
           labels: canGo ? area.labels : undefined,
         },

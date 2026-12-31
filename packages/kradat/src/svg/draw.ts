@@ -62,6 +62,10 @@ type Cut = Pick<DrawGroupOptions, "clip" | "clipRule"> | { mask: () => void };
  * billions of them, with copies of copies.
  */
 const MAX_COPIED = 1_000_000;
+
+/** Whether there is too much in a file. What was drawn before that stays. */
+export const isTooLarge = (error: unknown): error is PdfError =>
+  error instanceof PdfError && error.code === "too-large";
 /** How much a warning shows of an address */
 const MAX_SHOWN = 100;
 
@@ -344,7 +348,24 @@ export class Painter {
     this.place = isMoved && transform ? transform.andThen(place) : place;
 
     if (isMoved || (opacity ?? 1) !== 1 || blend || clip !== undefined || mask || isolate) {
-      drawGroup(this.canvas, options, draw);
+      let end: PdfError | undefined;
+
+      drawGroup(this.canvas, options, () => {
+        try {
+          draw();
+        } catch (error) {
+          if (!isTooLarge(error)) {
+            throw error;
+          }
+
+          // The group stays with what is in it until here
+          end = error;
+        }
+      });
+
+      if (end) {
+        throw end;
+      }
     } else {
       draw();
     }

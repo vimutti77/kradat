@@ -252,6 +252,11 @@ export class PageContent {
     dict.set("Contents", this.contents);
   }
 
+  /** Whether the page has another list of resources now, because something was removed from it. */
+  get isReplaced(): boolean {
+    return this.entry.dict.dict("Resources") !== this.names.dict;
+  }
+
   /** Where to draw, with positions that a matrix turns into those of the file. */
   target(side: "front" | "back", matrix: Matrix): DrawingTarget {
     this.context.changed(this);

@@ -122,6 +122,25 @@ describe("attachments", () => {
     expect(getAttachments(again)).toHaveLength(3);
   });
 
+  // The first one was the only one, and the others were gone after a change
+  it("can have the same key in a damaged file, or a key that is no text", () => {
+    const spec = (name: string) => `<</UF(${name}.txt)/EF<</F 4 0 R>>>>`;
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(a)${spec("one")}(a)${spec("two")}/b ${spec("three")}]>>>>>>`,
+          4: streamSource("1"),
+        },
+      }),
+    );
+    const names = (from: PdfDocument) => getAttachments(from).map(({ name }) => name);
+
+    expect(names(pdf)).toEqual(["one.txt", "two.txt", "three.txt"]);
+    removeAttachment(pdf, "one.txt");
+    expect(names(loadPdf(savePdf(pdf)))).toEqual(["two.txt", "three.txt"]);
+  });
+
   it("can be removed by what the list of them has, also if several have one name", () => {
     const pdf = loadPdf(
       makePdf({

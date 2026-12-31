@@ -696,6 +696,8 @@ describe("PDF/A", () => {
         "- Page 1: a font without a name does not say which letters its glyphs are. PDF/A-3b allows that":
           withPage(FONT, "BT /F 9 Tf (a) Tj ET", type3("g1x")),
         "- Page 1: its content has an unknown operator, foo": withPage("", "BX 1 foo EX"),
+        // Firefox finds two operators in it, but the standard does not
+        "- Page 1: its content has an unknown operator, qQ": withPage("", "qQ"),
         "- Page 1: it has text without a font": withPage("", "BT (a) Tj ET"),
         "- Page 1: it is 2 × 100 points large. Each side can have 3 to 14400":
           withPage("/CropBox[0 0 2 100]"),

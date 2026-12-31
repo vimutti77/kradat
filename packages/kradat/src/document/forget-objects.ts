@@ -4,7 +4,7 @@ import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PageTree } from "./page-tree";
-import { contentOf, drawnBy, maskOf, usedResources } from "./used-resources";
+import { drawingOf, drawnBy, maskOf, NOTHING, usedResources } from "./used-resources";
 
 interface Options {
   gone: ReadonlySet<PdfDict>;
@@ -78,6 +78,7 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
     users.get(object)?.forEach(user => leading.add(user));
   }
 
+  const pages = new Set(tree.entries.map(({ dict }) => dict));
   /** Lists for which nobody knows what is used. They wait until those of the others are ready */
   const unknown: Array<[owner: PdfDict, key: string, list: PdfDict]> = [];
 
@@ -85,10 +86,10 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
     const [resources, defaults] = [dict.dict("Resources"), dict.dict("DR")];
 
     if (resources && leading.has(resources)) {
-      const content = contentOf(dict, stream);
+      const drawing = drawingOf(dict, stream) ?? (pages.has(dict) ? NOTHING : undefined);
 
-      if (content) {
-        dict.set("Resources", usedResources(content, resources));
+      if (drawing) {
+        dict.set("Resources", usedResources(drawing, resources));
       } else {
         unknown.push([dict, "Resources", resources]);
       }

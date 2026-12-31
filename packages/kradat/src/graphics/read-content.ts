@@ -3,23 +3,88 @@
 import { END, Keyword, Reader } from "../syntax/reader";
 import { deref, PdfDict, PdfName, PdfStream, type PdfValue } from "../syntax/values";
 
+/** How many operands each operator has (annex A) */
+const OPERANDS = new Map<string, number>(
+  [
+    [
+      "b",
+      "B",
+      "b*",
+      "B*",
+      "BI",
+      "BT",
+      "BX",
+      "EI",
+      "EMC",
+      "ET",
+      "EX",
+      "f",
+      "F",
+      "f*",
+      "h",
+      "ID",
+      "n",
+    ],
+    [
+      "BMC",
+      "cs",
+      "CS",
+      "Do",
+      "g",
+      "G",
+      "gs",
+      "i",
+      "j",
+      "J",
+      "M",
+      "MP",
+      "ri",
+      "sh",
+      "Tc",
+      "Tj",
+      "TJ",
+    ],
+    ["BDC", "d", "d0", "DP", "l", "m", "Td", "TD", "Tf"],
+    ["rg", "RG", '"'],
+    ["k", "K", "re", "v", "y"],
+    [],
+    ["c", "cm", "d1", "Tm"],
+  ].flatMap((names, count) => names.map(name => [name, count] as const)),
+);
+
+["q", "Q", "s", "S", "T*", "W", "W*"].forEach(name => OPERANDS.set(name, 0));
+["TL", "Tr", "Ts", "Tw", "Tz", "w", "'"].forEach(name => OPERANDS.set(name, 1));
+
+/** Those whose number depends on the color space */
+const COLORS = new Set(["sc", "SC", "scn", "SCN"]);
+
 /**
  * Give each operator with its operands, and with its place: where the one before it ends, and
  * where it ends itself. An image inside of the content comes as the operator `BI` with a stream.
+ *
+ * Viewers take the last operands if there are too many, and leave out an operator that has too few. Firefox keeps those
+ * that nothing has used for an operator that has too few. This does the same, because nothing that a viewer shows may be
+ * missed when an area is redacted.
+ *
+ * @returns Whether each operator has just its own operands in front of it. If not, its place in the content does not say
+ *   everything about it
  */
 export function readContent(
   bytes: Uint8Array,
   each: (operator: string, operands: PdfValue[], start: number, end: number) => void,
-): void {
+): boolean {
   const reader = new Reader(bytes);
+  /** What no operator has used until now */
+  const unused: PdfValue[] = [];
   let operands: PdfValue[] = [];
   let start = 0;
+  let isTidy = true;
 
   for (;;) {
     const token = reader.next();
 
     if (token === END) {
-      return;
+      return isTidy && operands.length === 0;
     }
 
     if (!(token instanceof Keyword)) {
@@ -27,16 +92,72 @@ export function readContent(
       continue;
     }
 
-    if (token.text === "BI") {
-      each("BI", [readInlineImage(reader)], start, reader.pos);
-    } else {
-      each(token.text, operands, start, reader.pos);
+    const operator = operatorIn(token.text);
+    const count = OPERANDS.get(operator);
+
+    // Some programs forget the white space between two operators
+    reader.pos -= token.text.length - operator.length;
+
+    if (count === undefined) {
+      each(operator, operands, start, reader.pos);
+      start = reader.pos;
+
+      if (COLORS.has(operator)) {
+        operands = [];
+      } else {
+        // Nobody knows this one. In Firefox, the next one that has too few gets its operands
+        isTidy &&= operands.length === 0;
+      }
+
+      continue;
+    }
+
+    if (operands.length !== count) {
+      isTidy = false;
+
+      for (const operand of operands.splice(0, operands.length - count)) {
+        unused.push(operand);
+      }
+
+      while (operands.length < count && unused.length > 0) {
+        operands.unshift(unused.pop()!);
+      }
+    }
+
+    if (operator === "BI") {
+      if (!isTidy) {
+        // What was in front of it is not a part of the image
+        start = reader.pos - 2;
+      }
+
+      operands = [readInlineImage(reader)];
+    }
+
+    // A mark counts also without its operands, because something ends it
+    if (operands.length >= count || operator === "BMC" || operator === "BDC") {
+      each(operator, operands, start, reader.pos);
+      start = reader.pos;
     }
 
     operands = [];
-    start = reader.pos;
   }
 }
+
+/** The operator at the start of a word: `Q` in `Qq`. All of the word if there is none. */
+function operatorIn(word: string): string {
+  // The reader does not give all of a longer one, which can only be damaged data
+  for (let { length } = word; length > 0 && word.length < 32; length--) {
+    const start = word.slice(0, length);
+
+    if (isOperator(start)) {
+      return start;
+    }
+  }
+
+  return word;
+}
+
+export const isOperator = (word: string): boolean => OPERANDS.has(word) || COLORS.has(word);
 
 /** Short names for entries of images inside of content (8.9.7, tables 93 and 94) */
 const KEYS: Record<string, string> = {
@@ -149,37 +270,97 @@ function findImageEnd(
   start: number,
   dict: PdfDict,
 ): { data: number; next: number } {
-  const size = dict.number("Length") ?? rawSize(dict);
-
-  if (size !== undefined) {
-    let at = start + size;
+  for (const data of [
+    start + (dict.number("Length") ?? NaN),
+    start + (rawSize(dict) ?? NaN),
+    filterEnd(bytes, start, dict),
+  ]) {
+    let at = data;
 
     while (at < bytes.length && isSpace(bytes[at])) {
       at++;
     }
 
     if (isEnd(bytes, at)) {
-      return { data: start + size, next: at + 2 };
+      return { data, next: at + 2 };
     }
   }
 
-  let first: number | undefined;
+  // Only somebody who unpacks the data knows where it ends, and the same letters can be in it. Then there is more of
+  // it behind them, and not the next operator. Most programs write white space in front of the letters, but not all
+  let [first, next]: Array<number | undefined> = [];
 
   for (let at = bytes.indexOf(0x45, start); at >= 0; at = bytes.indexOf(0x45, at + 1)) {
-    if (isEnd(bytes, at) && (at === start || isSpace(bytes[at - 1]))) {
-      first ??= at;
+    if (isEnd(bytes, at)) {
+      const hasSpace = at === start || isSpace(bytes[at - 1]);
 
-      // The same letters can be in the data. Then there is more of it behind them
-      if (bytes.subarray(at + 2, at + 22).every(byte => isSpace(byte) || isPrintable(byte))) {
-        first = at;
-        break;
+      if (isContent(bytes.subarray(at + 2, at + 100))) {
+        return { data: Math.max(start, at - Number(hasSpace)), next: at + 2 };
       }
+
+      first ??= hasSpace ? at : undefined;
+      next ??= at;
     }
   }
 
-  return first === undefined
+  const end = first ?? next;
+
+  return end === undefined
     ? { data: bytes.length, next: bytes.length }
-    : { data: Math.max(start, first - 1), next: first + 2 };
+    : { data: Math.max(start, end - Number(end === first)), next: end + 2 };
+}
+
+/** Whether these bytes can be the start of content, and not more data of an image. */
+function isContent(bytes: Uint8Array): boolean {
+  const reader = new Reader(bytes);
+  const isText = (end: number): boolean =>
+    bytes.subarray(0, end).every(byte => isSpace(byte) || isPrintable(byte));
+
+  for (;;) {
+    const token = reader.next();
+
+    if (token === END) {
+      return isText(bytes.length);
+    }
+
+    // The data of another image can come very soon
+    if (token instanceof Keyword && token.text !== "BI") {
+      return isOperator(operatorIn(token.text)) && isText(token.text === "ID" ? reader.pos : 20);
+    }
+  }
+}
+
+/** Where the data of a filter ends that says so itself. */
+function filterEnd(bytes: Uint8Array, start: number, dict: PdfDict): number {
+  const filter = deref(dict.array("Filter")?.[0] ?? dict.get("Filter"));
+
+  switch (filter instanceof PdfName ? filter.text : "") {
+    case "ASCIIHexDecode":
+      return bytes.indexOf(0x3e, start) + 1 || NaN;
+    case "ASCII85Decode": {
+      // The first of the two signs of the end can be at the start as well, and white space can be between them
+      for (let at = bytes.indexOf(0x7e, start); at >= 0; at = bytes.indexOf(0x7e, at)) {
+        while (isSpace(bytes[++at]) && at < bytes.length) {}
+
+        if (bytes[at] === 0x3e) {
+          return at + 1;
+        }
+      }
+
+      return NaN;
+    }
+    case "RunLengthDecode": {
+      let at = start;
+
+      while (at < bytes.length && bytes[at] !== 128) {
+        at += bytes[at] < 128 ? bytes[at] + 2 : 2;
+      }
+
+      return at + 1;
+    }
+    default:
+      return NaN;
+  }
 }
 
 const isPrintable = (byte: number): boolean => byte > 0x20 && byte < 0x7f;

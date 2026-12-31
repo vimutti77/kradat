@@ -303,8 +303,12 @@ function undoPredictor(data: Uint8Array, params: PdfDict | undefined): Uint8Arra
   const colors = clamp(params.number("Colors"), 1, 256);
   const bitsPerComponent = clamp(params.number("BitsPerComponent"), 8, 16);
   const columns = clamp(params.number("Columns"), 1, 1 << 26);
-  const pixelBytes = Math.max(1, (colors * bitsPerComponent) >> 3);
-  const rowBytes = Math.ceil((colors * bitsPerComponent * columns) / 8);
+  const pixelBytes = Math.ceil((colors * bitsPerComponent) / 8);
+  // In damaged files, a row can be longer than all of the data, and too long for the memory
+  const rowBytes = Math.min(
+    Math.ceil((colors * bitsPerComponent * columns) / 8),
+    Math.max(1, data.length),
+  );
 
   return predictor === 2
     ? undoTiffPredictor(data, rowBytes, colors, bitsPerComponent)
