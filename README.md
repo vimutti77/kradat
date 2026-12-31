@@ -177,6 +177,7 @@ Guides:
 - [Tags for screen readers](https://vimutti77.github.io/kradat/guides/accessibility.html): say what is a title, a list or a table, and check it with PDF/UA
 - [Signatures](https://vimutti77.github.io/kradat/guides/signatures.html): sign with a certificate, and check who has signed
 - [PDF/A](https://vimutti77.github.io/kradat/guides/pdf-a.html): documents to keep, and invoices for people and computers
+- [Performance](https://vimutti77.github.io/kradat/guides/performance.html): make it faster, keep files small, and allow WebAssembly with a Content Security Policy
 
 ### Packages
 
