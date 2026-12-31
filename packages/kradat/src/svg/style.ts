@@ -1,7 +1,7 @@
 /** What an element looks like: from its attributes, the style sheets, and the elements that it is in. */
 
 import { type Declaration, parseDeclarations, splitAt, type StyleSheet } from "./css";
-import { colorOf, type LengthContext, lengthOf } from "./values";
+import { colorOf, type LengthContext, lengthOf, lightOf } from "./values";
 import type { XmlElement } from "./xml";
 
 /** Properties that elements take from the one that they are in */
@@ -42,7 +42,7 @@ const NOT_DRAWN: ReadonlyArray<[name: string, value: RegExp]> = /* @__PURE__ */ 
     ["rotate", allBut("0(?:deg|grad|rad|turn)?$")],
     ["scale", allBut("(?:(?:1|100%)\\s*)+$")],
     ["translate", allBut("(?:0(?:px|%)?\\s*)+$")],
-    ["vector-effect", allBut("$")],
+    ["vector-effect", allBut("non-scaling-stroke$")],
     ["text-decoration", /\boverline\b/i],
     ["text-decoration-line", /\boverline\b/i],
   ] satisfies Array<[string, RegExp]>;
@@ -59,8 +59,8 @@ const PLACES: Record<string, string> = {
   use: "x y width height",
 };
 
-/** Colors that browsers know (https://www.w3.org/TR/css-color-5/) */
-const COLOR_FUNCTION = /^(?:hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
+/** Colors that browsers know. Kradat cannot read all of them, such as mixed ones (https://www.w3.org/TR/css-color-5/) */
+const COLOR_FUNCTION = /^(?:hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
 /** Lengths that need a formula, or the size of the window */
 const UNKNOWN_LENGTH = /^(?:(?:calc|clamp|max|min)\(|[-+.\de]+(?:vw|vh|vmin|vmax)$)/i;
 const LENGTHS = /^(?:stroke-(?:width|dash)|font-size|(?:letter|word)-spacing|baseline-shift)/;
@@ -131,7 +131,7 @@ export class Style {
     return [...(this.parent?.all(name) ?? []), ...(value ? [value] : [])];
   }
 
-  /** Put in what `var(--name, otherwise)` stands for. */
+  /** Put in what `var(--name, otherwise)` stands for, and what is for light backgrounds. */
   private resolve(value: string | undefined): string | undefined {
     let resolved = value;
 
@@ -147,7 +147,7 @@ export class Style {
       );
     }
 
-    return resolved || undefined;
+    return (resolved && lightOf(resolved)) || undefined;
   }
 
   private variable(name: string): string | undefined {
@@ -238,7 +238,7 @@ export class Styles {
         if (isUsable(key, part)) {
           declared.set(key, part);
           unknown.delete(key);
-        } else if (COLOR_FUNCTION.test(part) && !declared.has(key)) {
+        } else if (isUnknownColor(part) && !declared.has(key)) {
           // Many files have another color in front of it, for programs that do not know it
           unknown.set(key, part);
         }
@@ -279,14 +279,15 @@ interface Declared {
   unknown: ReadonlyMap<string, string>;
 }
 
-export const isUnknownColor = (text: string): boolean => COLOR_FUNCTION.test(text);
+/** Whether a text that is no color for Kradat can be one for browsers. */
+export const isUnknownColor = (text: string): boolean => COLOR_FUNCTION.test(lightOf(text));
 
 /** Whether we know what a value means. Those with mistakes are as if they were not there. */
 function isUsable(name: string, value: string): boolean {
   return (
     !/^(?:fill|stroke|color|stop-color)$/.test(name) ||
     /^(?:none|inherit|initial|unset|currentcolor|context-fill|context-stroke)$|^url\(|var\(/i.test(
-      value,
+      lightOf(value),
     ) ||
     colorOf(value) !== undefined
   );
@@ -297,6 +298,14 @@ const FONT_SIZE =
 
 /** Divide the properties that stand for several others. */
 function expand(name: string, value: string): Array<[string, string]> {
+  if (name === "background") {
+    // It can also be a variable with everything in it, so whoever draws it looks for the color
+    return [
+      ["background-color", value],
+      ["background-image", "none"],
+    ];
+  }
+
   if (name === "marker") {
     return ["marker-start", "marker-mid", "marker-end"].map(key => [key, value]);
   }

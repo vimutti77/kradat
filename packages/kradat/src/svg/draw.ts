@@ -1,7 +1,7 @@
 /** Draws the elements of an SVG file. */
 
 import type { Canvas, DrawGroupOptions, StrokeOptions } from "../graphics/canvas";
-import { type Color, componentsOf, toRgb } from "../graphics/color";
+import type { Color } from "../graphics/color";
 import type { BlendMode } from "../graphics/content";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage } from "../graphics/draw-image";
@@ -9,6 +9,7 @@ import { drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { loadImage, type PdfImage } from "../graphics/image";
 import { type Box, Matrix } from "../graphics/matrix";
 import { PdfError } from "../syntax/errors";
+import { splitAt } from "./css";
 import { Gradient, hrefOf, Template } from "./gradient";
 import { cornersOf, type Outline, outlineOf } from "./outline";
 import { isUnknownColor, type Style } from "./style";
@@ -34,6 +35,8 @@ export interface Settings {
   /** For `currentColor` where the file does not say what that is */
   color: Color;
   fonts: FontMap;
+  /** From the pixels of the file to those of the page, for lines that keep their width */
+  scale: Matrix;
 }
 
 /** What percentages are parts of */
@@ -135,19 +138,8 @@ export class Painter {
   drawRoot(area: Box): void {
     const { root } = this.svg;
     const style = this.svg.styles.of(root);
-    const background = style.get("background") ?? style.get("background-color") ?? "none";
-    const paint = colorOf(background);
-    // Many programs write it. On paper, white is as if there were none
-    const isWhite =
-      paint?.opacity === 0 ||
-      (paint && toRgb(componentsOf(paint.color, this.canvas.context)).every(part => part === 1));
 
     this.tellUnknown(style);
-
-    // Programs that make files smaller write "0 0" for "none"
-    if (!isWhite && !/^(?:none|0 0)$/i.test(background)) {
-      this.leaveOut("background", background);
-    }
 
     for (const text of this.svg.unknownRules) {
       this.leaveOut("style rule", text);
@@ -155,12 +147,37 @@ export class Painter {
 
     const matrix = this.matrixOf(root, style, area);
 
-    if (matrix && !style.choice("display", "none")) {
-      this.group({ isolate: this.svg.hasBlending }, () => {
+    this.group({ isolate: this.svg.hasBlending }, () => {
+      this.drawBackground(style, area);
+
+      if (matrix && !style.choice("display", "none")) {
         this.withEffects(root, style, area, matrix, () => {
           this.drawViewport(root, style, area);
         });
-      });
+      }
+    });
+  }
+
+  /**
+   * Browsers fill all of the file with it, also if the first element is turned, cut off or not shown
+   * (https://www.w3.org/TR/css-backgrounds-3/#special-backgrounds).
+   */
+  private drawBackground(style: Style, area: Box): void {
+    const words = splitAt((style.get("background-color") ?? "").replace(/\s/g, " "), " ");
+    const color = words.find(
+      word => /^currentcolor$/i.test(word) || colorOf(word) !== undefined || isUnknownColor(word),
+    );
+    const paint = color === undefined ? undefined : this.colorFrom(color, style);
+    const image = [...words, style.get("background-image") ?? ""].find(word =>
+      /^(?:url|image|image-set|[-a-z]+-gradient)\(/i.test(word),
+    );
+
+    if (paint && paint.opacity > 0) {
+      drawRectangle(this.canvas, area, { fill: paint.color, opacity: paint.opacity });
+    }
+
+    if (image !== undefined) {
+      this.leaveOut("background", image);
     }
   }
 
@@ -618,12 +635,25 @@ export class Painter {
 
     const box = outline.box ?? { x: 0, y: 0, width: 0, height: 0 };
     const fillRule = style.choice("fill-rule", "evenodd", "nonzero");
+    // A line that keeps its width is drawn in the pixels of the page, and everything else in the units of the file
+    const toPage = this.scaleFor(style);
+    const lined = toPage ? outline.transform(toPage) : outline;
+    const linePath = lined.toString();
+    const drawLine = (canvas: Canvas, look: { stroke: Color; opacity?: number }): void => {
+      if (toPage) {
+        drawGroup(canvas, { transform: toPage.inverse }, group => {
+          drawPath(group, linePath, { ...line, ...look });
+        });
+      } else {
+        drawPath(canvas, path, { ...line, ...look });
+      }
+    };
     // Lengths can be given for a line that is, for example, 100 long
     const given = Number(element.attributes.get("pathLength") ?? NaN);
     const line = this.lineOf(
       style,
       viewport,
-      given > 0 ? outline.length / given : given === 0 ? 0 : 1,
+      given > 0 ? lined.length / given : given === 0 ? 0 : 1,
     );
     const [fill, stroke] = [
       outline.hasArea ? this.fillFor(this.fillOf(style, "fill"), box) : undefined,
@@ -638,7 +668,7 @@ export class Painter {
       }
     };
     const order = orderOf(style);
-    const both = sharedColors(fill, stroke, order);
+    const both = toPage ? undefined : sharedColors(fill, stroke, order);
     const steps = {
       fill: () => {
         if (both) {
@@ -661,18 +691,20 @@ export class Painter {
         }
 
         if ("color" in stroke) {
-          drawPath(this.canvas, path, { ...line, stroke: stroke.color, opacity: stroke.opacity });
+          drawLine(this.canvas, { stroke: stroke.color, opacity: stroke.opacity });
 
           return;
         }
 
         // How far tips go out
         const reach = (line.strokeWidth / 2) * Math.max(line.miterLimit, Math.SQRT2);
-        const area = {
-          ...{ x: box.x - reach, y: box.y - reach },
-          ...{ width: box.width + 2 * reach, height: box.height + 2 * reach },
+        const inner = lined.box ?? box;
+        const around = {
+          ...{ x: inner.x - reach, y: inner.y - reach },
+          ...{ width: inner.width + 2 * reach, height: inner.height + 2 * reach },
         };
-        const mask = (canvas: Canvas): void => drawPath(canvas, path, { ...line, stroke: WHITE });
+        const area = toPage?.inverse?.applyToBox(around) ?? around;
+        const mask = (canvas: Canvas): void => drawLine(canvas, { stroke: WHITE });
 
         this.fillArea({ mask }, stroke, { box, area }, style, viewport);
       },
@@ -750,7 +782,7 @@ export class Painter {
       return { fill: { color: WHITE, opacity: 1 } };
     }
 
-    const line = this.lineOf(style, viewport);
+    const line = this.lineOf(style, viewport, 1, this.shrinkFor(style));
 
     return {
       ...{ fill: this.fillOf(style, "fill"), line },
@@ -952,11 +984,13 @@ export class Painter {
   /**
    * How to draw the line around a shape. Undefined if there is none.
    *
-   * @param scale How long dashes are drawn
+   * @param stretch How long dashes are drawn
+   * @param size How large everything is drawn
    */
-  private lineOf(style: Style, viewport: Viewport, scale = 1) {
+  private lineOf(style: Style, viewport: Viewport, stretch = 1, size = 1) {
     const context = style.context(viewport);
-    const strokeWidth = lengthOf(style.get("stroke-width") ?? "1", context) ?? 1;
+    const strokeWidth = (lengthOf(style.get("stroke-width") ?? "1", context) ?? 1) * size;
+    const scale = stretch * size;
 
     if (!(strokeWidth > 0) || (style.get("stroke") ?? "none") === "none") {
       return undefined;
@@ -984,6 +1018,25 @@ export class Painter {
     };
   }
 
+  /**
+   * From the current units to the pixels of the page, for a line that is as wide at every size of the drawing
+   * (https://www.w3.org/TR/SVG2/coords.html#VectorEffects). Undefined for all others.
+   */
+  private scaleFor(style: Style): Matrix | undefined {
+    const matrix = style.choice("vector-effect", "non-scaling-stroke")
+      ? this.place.andThen(this.settings.scale)
+      : undefined;
+
+    return matrix?.inverse && areUsable(...matrix.toArray()) ? matrix : undefined;
+  }
+
+  /** The same as one number, for text and markers. It is exact if both directions have the same scale. */
+  private shrinkFor(style: Style): number {
+    const [a, b, c, d] = this.scaleFor(style)?.toArray() ?? Matrix.identity.toArray();
+
+    return 1 / Math.sqrt((a ** 2 + b ** 2 + c ** 2 + d ** 2) / 2);
+  }
+
   /** Arrows and other marks at the ends and corners of a line (https://www.w3.org/TR/SVG2/painting.html). */
   private drawMarkers(
     outline: Outline,
@@ -1000,7 +1053,9 @@ export class Painter {
     }
 
     const corners = cornersOf(outline);
-    const width = lengthOf(style.get("stroke-width") ?? "1", style.context(viewport)) ?? 1;
+    const width =
+      (lengthOf(style.get("stroke-width") ?? "1", style.context(viewport)) ?? 1) *
+      this.shrinkFor(style);
     const before = this.around;
 
     this.around = around;
@@ -1155,7 +1210,10 @@ export class Painter {
     this.group({ transform: matrix, clip: matrix.inverse?.applyToBox(area) }, () => {
       if (image instanceof Svg) {
         tellCut(this.canvas, image);
-        new Painter(this.canvas, image, this.settings, this.leftOut).drawRoot(whole);
+        // Its lines keep their width in the area that it has here
+        const settings = { ...this.settings, scale: matrix };
+
+        new Painter(this.canvas, image, settings, this.leftOut).drawRoot(whole);
       } else {
         drawImage(this.canvas, { image, x: 0, y: 0 });
       }

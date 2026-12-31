@@ -8,7 +8,7 @@ import { checkPlace, fitOf } from "../graphics/values";
 import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { isTooLarge, Painter, tellCut } from "./draw";
-import { loadSvg, Svg } from "./svg-file";
+import { loadSvg, POINTS, Svg } from "./svg-file";
 
 type NamedFonts = NonNullable<DrawSvgOptions["fonts"]>;
 
@@ -110,7 +110,13 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
         const painter = new Painter(
           canvas,
           file,
-          { color, fonts: { usual: font, named: namedFonts(fonts, canvas.context) } },
+          {
+            color,
+            fonts: { usual: font, named: namedFonts(fonts, canvas.context) },
+            scale: Matrix.scale(box.width / size.width, box.height / size.height).andThen(
+              Matrix.scale(1 / POINTS),
+            ),
+          },
           leftOut,
         );
 

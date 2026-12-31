@@ -107,6 +107,29 @@ describe("Style sheets", () => {
         @font-face { font-family: x; src: url(x) } -->`),
     ).toBe("b");
     expect(valueOf("path { fill: a")).toBe("a");
+  });
+
+  it("are the ones for print", () => {
+    const isUsed = (media: string): boolean =>
+      valueOf(`@media ${media} { path { fill: a } }`) === "a";
+
+    for (const media of [
+      ...["print", "all", "only print", "PRINT", "screen, print", "not screen"],
+      ...["(prefers-color-scheme: light)", "not (prefers-color-scheme:dark)"],
+    ]) {
+      expect([media, isUsed(media)]).toEqual([media, true]);
+    }
+
+    for (const media of [
+      ...["screen", "only screen", "not print", "not all", "screen and (min-width: 9px)"],
+      ...["(prefers-color-scheme: dark)", "print and (prefers-color-scheme: dark)", "tv"],
+      ...["(prefers-reduced-motion: reduce)", "print and (min-width: 9px)"],
+    ]) {
+      expect([media, isUsed(media)]).toEqual([media, false]);
+    }
+  });
+
+  it("are read without what is damaged", () => {
     expect(valueOf("path { x: '}\"'; y: \"'}\"; fill: a }")).toBe("a");
     // Quotes without an end do not take the rest of the file
     expect(valueOf("g { x: 'a }\n} path { fill: a }")).toBe("a");

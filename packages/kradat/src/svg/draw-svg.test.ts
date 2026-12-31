@@ -178,9 +178,7 @@ describe("Parts that cannot be drawn", () => {
     expect(styled("rotate: 45deg; scale: 2; translate: 3px")).toEqual([
       'rotate "45deg", scale "2", translate "3px"',
     ]);
-    expect(styled("vector-effect: non-scaling-stroke")).toEqual([
-      'vector-effect "non-scaling-stroke"',
-    ]);
+    expect(styled("vector-effect: non-rotation")).toEqual(['vector-effect "non-rotation"']);
     expect(styled("stroke: red; stroke-width: calc(1px + 1px)")).toEqual([
       'stroke-width "calc(1px + 1px)"',
     ]);
@@ -190,26 +188,34 @@ describe("Parts that cannot be drawn", () => {
     expect(toldAbout('<text y="9" text-decoration="overline">Hello</text>')).toEqual([
       'text-decoration "overline"',
     ]);
-    expect(toldAbout('<text y="9">Hello <tspan fill="lab(50 40 60)">you</tspan></text>')).toEqual([
-      'fill "lab(50 40 60)"',
+    expect(
+      toldAbout('<text y="9">Hello <tspan fill="color(rec2020 1 0 0)">you</tspan></text>'),
+    ).toEqual(['fill "color(rec2020 1 0 0)"']);
+    expect(toldAbout(RECT, `${NS} style="background: #eee url(a.png)"`)).toEqual([
+      'background "url(a.png)"',
     ]);
-    expect(toldAbout(RECT, `${NS} style="background: #eee"`)).toEqual(['background "#eee"']);
+    expect(toldAbout(RECT, `${NS} style="background-image: linear-gradient(red, blue)"`)).toEqual([
+      'background "linear-gradient(red, blue)"',
+    ]);
   });
 
   it("are colors that Kradat does not know, if there is no other", () => {
     const colored = (style: string): string[] => toldAbout(`<g style="${style}">${RECT}</g>`);
 
-    expect(colored("fill: oklch(60% 0.2 30)")).toEqual(['fill "oklch(60% 0.2 30)"']);
-    expect(colored("--a: hwb(9 0% 0%); fill: var(--a)")).toEqual(['color "hwb(9 0% 0%)"']);
+    const mixed = "color-mix(in oklab, red, blue)";
+
+    expect(colored(`fill: ${mixed}`)).toEqual([`fill "${mixed}"`]);
+    expect(colored(`fill: light-dark(${mixed}, red)`)).toHaveLength(1);
+    expect(colored(`--a: ${mixed}; fill: var(--a)`)).toEqual([`color "${mixed}"`]);
     expect(
-      toldAbout(`<linearGradient id="a"><stop stop-color="color(display-p3 1 0 0)"/>
+      toldAbout(`<linearGradient id="a"><stop stop-color="${mixed}"/>
         <stop offset="1"/></linearGradient><g fill="url(#a)">${RECT}</g>`),
-    ).toEqual(['stop-color "color(display-p3 1 0 0)"']);
+    ).toEqual([`stop-color "${mixed}"`]);
     // The usual way to write a file for programs that know them and for others
-    expect(colored("fill: red; fill: oklch(60% 0.2 30)")).toEqual([]);
-    expect(toldAbout(`<g fill="red" style="fill: color(display-p3 1 0 0)">${RECT}</g>`)).toEqual(
-      [],
-    );
+    expect(colored(`fill: red; fill: ${mixed}`)).toEqual([]);
+    expect(toldAbout(`<g fill="red" style="fill: ${mixed}">${RECT}</g>`)).toEqual([]);
+    // These can be read
+    expect(colored("fill: oklch(60% 0.2 30); stroke: light-dark(red, blue)")).toEqual([]);
   });
 
   it("are gradients and masks that are mixed as light", () => {
@@ -236,12 +242,16 @@ describe("Parts that cannot be drawn", () => {
     expect(ruled("@media (min-width: 9px) { rect { fill: red } }")).toEqual([
       'style rule "@media (min-width: 9px)"',
     ]);
+    expect(toldAbout(`<style media="(min-width: 9px)">a { fill: red }</style>${RECT}`)).toEqual([
+      'style rule "@media (min-width: 9px)"',
+    ]);
     expect(ruled("@supports (fill: red) { rect { fill: red } }")).toHaveLength(1);
     expect(ruled("g { fill: red; & rect { fill: blue } }")).toEqual(['style rule "& rect"']);
     // What needs a person or a screen is not in a document
     expect(
       ruled(`rect:hover, a:focus { fill: red } a::before { content: "" }
         @media (prefers-color-scheme: dark) { rect { fill: white } }
+        @media screen and (min-width: 9px), (prefers-reduced-motion) { rect { fill: white } }
         @font-face { font-family: a; src: url(a.woff) }
         @keyframes a { to { fill: red } } @media print { rect { fill: blue } }`),
     ).toEqual([]);
@@ -259,20 +269,10 @@ describe("Parts that cannot be drawn", () => {
         <style>:host { fill: red } rect { width: auto } circle { cx: 0 }</style><circle r="3"/>`),
     ).toEqual([]);
 
-    // Many programs write a white one, and paper is white
-    for (const background of [
-      "none",
-      "0 0",
-      "white",
-      "#FFF",
-      "rgb(255, 255, 255)",
-      "rgba(0, 0, 0, 0)",
-    ]) {
+    for (const background of ["none", "0 0", "#FFF", "rgba(0, 0, 0, 0)", "red no-repeat 0 0"]) {
       expect(toldAbout(RECT, `${NS} style="background: ${background}"`)).toEqual([]);
       expect(toldAbout(RECT, `${NS} style="background-color: ${background}"`)).toEqual([]);
     }
-
-    expect(toldAbout(RECT, `${NS} style="background: #fe0"`)).toEqual(['background "#fe0"']);
 
     const warnings: PdfError[] = [];
     const pdf = createPdf({ onWarning: warning => warnings.push(warning) });

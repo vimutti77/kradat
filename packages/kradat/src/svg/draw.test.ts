@@ -588,6 +588,130 @@ describe("Marks on lines", () => {
   });
 });
 
+// All of this is as Chrome draws it
+describe("Backgrounds", () => {
+  const filled = (style: string, inside = ""): string[] => {
+    const page = newPage();
+
+    drawSvg(page, { svg: svgOf(inside, `style="${style}"`), x: 0, y: 0 });
+
+    return contentOf(page).slice(1);
+  };
+  const RED = ["1 0 0 rg", "[0 0 100 100] f"];
+  const AREA = "[0 0 100 100] W";
+
+  it("are below everything else", () => {
+    expect(filled("background: #f00", '<rect width="9" height="9"/>')).toEqual([
+      ...[...RED, AREA, "0 0 0 rg", "[0 0 9 9] f"],
+    ]);
+
+    for (const style of [
+      "background-color: red",
+      "background: no-repeat red",
+      "--a: red none; background: var(--a)",
+      "color: red; background: currentColor",
+      "background: light-dark(red, blue)",
+      "background: none; background-color: red",
+    ]) {
+      expect(filled(style)).toEqual([...RED, AREA]);
+    }
+
+    for (const style of ["background: none", "background-color: red; background: none"]) {
+      expect(filled(style)).toEqual([AREA]);
+    }
+
+    // On a page with a color, a white one can be seen
+    expect(filled("background: white")).toEqual(["1 1 1 rg", RED[1], AREA]);
+    expect(filled("background: rgba(255, 0, 0, 0.5)")).toContain("opacity 0.5");
+  });
+
+  it("are the same if nothing else can be seen", () => {
+    expect(filled("background: red; display: none")).toEqual(RED);
+    expect(filled("background: red; opacity: 0; transform: rotate(45deg)")).toEqual(RED);
+  });
+
+  it("are only for the file itself", () => {
+    expect(
+      drawn('<svg width="9" height="9" style="background: red"/><g style="background: red"/>'),
+    ).toEqual(["[0 0 9 9] W"]);
+  });
+});
+
+// All of this is as Chrome draws it
+describe("Lines that keep their width", () => {
+  const KEEP = 'vector-effect="non-scaling-stroke"';
+  const scaled = (inside: string, attributes = "", options = {}): string[] => {
+    const page = newPage();
+
+    drawSvg(page, { svg: svgOf(inside, `viewBox="0 0 10 10" ${attributes}`), x: 0, y: 0 }, options);
+
+    return contentOf(page).slice(3);
+  };
+  const line = (attributes = KEEP): string =>
+    `<path d="M0 5H10V6" fill="none" stroke="#000" stroke-width="4" ${attributes}/>`;
+
+  it("have it in pixels of the page", () => {
+    expect(scaled(line(""))).toEqual(["0 0 0 RG", "4 w", "4 M", "0 5 m 10 5 l 10 6 l S"]);
+    expect(scaled(line())).toEqual([
+      ...["0.1 0 0 0.1 0 0 cm", "0 0 0 RG", "4 w", "4 M", "0 50 m 100 50 l 100 60 l S"],
+    ]);
+    expect(scaled(line('style="vector-effect: non-scaling-stroke"'))).toEqual(scaled(line()));
+    // Four times as large, with the same line
+    expect(scaled(line(), "", { width: 300 })).toEqual([
+      ...["0.025 0 0 0.025 0 0 cm", "0 0 0 RG", "4 w", "4 M", "0 200 m 400 200 l 400 240 l S"],
+    ]);
+    // It belongs to the shape, and not to those in a group
+    expect(scaled(`<g ${KEEP}>${line("")}</g>`)).toEqual(scaled(line("")));
+  });
+
+  it("are as wide in both directions if the drawing is stretched", () => {
+    const [matrix, , width, , path] = scaled(line(), 'preserveAspectRatio="none"', {
+      ...{ width: 225, height: 75, fit: "stretch" },
+    });
+
+    expect([matrix, width, path]).toEqual([
+      ...["0.03333333 0 0 0.1 0 0 cm", "4 w", "0 50 m 300 50 l 300 60 l S"],
+    ]);
+  });
+
+  it("have dashes in the same pixels", () => {
+    expect(scaled(line(`${KEEP} stroke-dasharray="10 5"`))).toContain("[10 5] 0 d");
+  });
+
+  it("can have a gradient", () => {
+    const lines = scaled(`<linearGradient id="g"><stop stop-color="red"/><stop offset="1"/>
+      </linearGradient><path d="M0 5H10V6" fill="none" stroke="url(#g)" ${KEEP}/>`);
+
+    expect(lines.slice(0, 6)).toEqual([
+      ...["mask (", "0.1 0 0 0.1 0 0 cm", "1 1 1 RG", "4 M", "0 50 m 100 50 l 100 60 l S", ")"],
+    ]);
+  });
+
+  it("can be around letters", () => {
+    expect(
+      scaled(`<text y="9" fill="none" stroke="#000" stroke-width="2" ${KEEP}>I</text>`),
+    ).toContain("0.2 w");
+  });
+
+  it("have markers of the same size", () => {
+    expect(
+      scaled(`<marker id="m" markerWidth="4" markerHeight="4"><path d="M0 0H4V4"/></marker>
+        ${line(`${KEEP} marker-start="url(#m)"`)}`),
+    ).toContain("0.4 0 0 0.4 0 5 cm");
+  });
+
+  it("are scaled with a picture that they are in", () => {
+    const file = `<svg width="100" height="100" viewBox="0 0 10 10">${line()}</svg>`;
+
+    // In the picture, a unit is a pixel, and each of them is ten on the page
+    expect(
+      scaled(
+        `<image width="10" height="10" href="data:image/svg+xml,${encodeURIComponent(file)}"/>`,
+      ).slice(-4),
+    ).toEqual(["0 0 0 RG", "4 w", "4 M", "0 5 m 10 5 l 10 6 l S"]);
+  });
+});
+
 describe("Pictures", () => {
   const photo = btoa(String.fromCharCode(...makeJpeg({ width: 20, height: 10, components: 3 })));
   const image = (attributes: string, data = `data:image/jpeg;base64,${photo}`): string[] =>

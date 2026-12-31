@@ -2,6 +2,8 @@
 
 import type { Color } from "../graphics/color";
 import { Matrix } from "../graphics/matrix";
+import { fromColorSpace } from "./color-spaces";
+import { splitAt } from "./css";
 
 /** Larger numbers are mistakes. With these, products of them can still be written */
 export const LIMIT = 1e9;
@@ -114,10 +116,24 @@ export interface Paint {
 
 const BLACK: Paint = { color: "#000", opacity: 1 };
 
+/** The color for light backgrounds, such as paper, if there is another one for dark ones. */
+export function lightOf(text: string): string {
+  let light = text;
+
+  // One can be in another one, but not without an end
+  for (let match = LIGHT_DARK.exec(light); match; match = LIGHT_DARK.exec(light)) {
+    light = splitAt(match[1], ",")[0] ?? "";
+  }
+
+  return light;
+}
+
+const LIGHT_DARK = /^\s*light-dark\((.*)\)\s*$/is;
+
 /** Read a color. Undefined if it is none. */
 export function colorOf(text: string): Paint | undefined {
   // Colors for printers used to stand behind the usual ones, for programs that know their profile
-  const value = text.toLowerCase().split("icc-color(", 1)[0].trim();
+  const value = lightOf(text).toLowerCase().split("icc-color(", 1)[0].trim();
 
   if (value === "transparent") {
     return { ...BLACK, opacity: 0 };
@@ -154,8 +170,12 @@ export function colorOf(text: string): Paint | undefined {
         ? { color: { cmyk: [cyan, magenta, yellow, black] }, opacity: shareOf(parts[4]) ?? 1 }
         : undefined;
     }
-    default:
-      return undefined;
+    default: {
+      const [before, opacity] = inside?.split("/") ?? [];
+      const rgb = before && fromColorSpace(name, before.split(/\s+/).filter(Boolean), turnOf);
+
+      return rgb ? paintFrom(rgb, opacity?.trim() === "none" ? "0" : opacity) : undefined;
+    }
   }
 }
 

@@ -9,7 +9,7 @@ import { type LengthContext, lengthOf, numbersOf } from "./values";
 import { allElements, parseXml, textOf, type XmlElement } from "./xml";
 
 /** Pixels, as SVG files count them, to points */
-const POINTS = 72 / 96;
+export const POINTS = 72 / 96;
 
 /** What browsers take if a file does not say how large it is */
 const DEFAULT_SIZE = { width: 300, height: 150 };
@@ -56,7 +56,7 @@ export class Svg {
       hasBlending ||= /mix-blend-mode/i.test(css ?? "");
 
       if (element.name === "style" && css && /^(?:text\/css)?$/i.test(type)) {
-        sheet.add(css);
+        sheet.add(css, element.attributes.get("media"));
       }
     }
 

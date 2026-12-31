@@ -463,23 +463,29 @@ where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes 
   `alt: "Water works of Chiang Mai"`, because they do not read the text inside the drawing. For a decorative drawing,
   use `alt: ""`.
 - **Icons** often have no color of their own. `color: "#06c"` sets the color for `currentColor`.
+- **A drawing for light and dark screens** gets the light colors, because paper is light. Style rules for `@media print`
+  apply too, as if a browser printed the file. Rules for `@media screen` do not.
 - **Fonts** are not part of an SVG file. Pass the fonts that it uses by their names:
   `fonts: { Inter: regular, "Inter bold": bold }`. All other text uses `font`, or Helvetica, Times or Courier by
   default, which only have Latin letters.
 
 `drawSvg()` supports shapes, gradients, patterns, clips, masks, markers, `<use>` and symbols, style sheets with
-variables, blending, and text, also along a path or from top to bottom. It draws embedded PNG, JPEG and SVG images. It
-leaves out:
+variables, blending, the background color of the file, lines that keep their width in a scaled drawing (`vector-effect`), and
+text, also along a path or from top to bottom. It draws embedded PNG, JPEG and SVG images.
+
+Colors can also be written with the newer functions of CSS, such as `oklch()`, `lab()` and `color(display-p3 …)`. If a color is
+too bright for normal screens, Kradat uses the color that these screens show instead.
+
+`drawSvg()` leaves out:
 
 - Filters, such as shadows and blur. The shape itself is drawn without the filter.
 - Images that are not embedded in the file, and images in other formats, such as WebP. Kradat never loads anything from
   the web, so SVG files from people that you do not know are safe to draw.
 - HTML in the file (`foreignObject`), animations and scripts.
 - Letters with several colors, such as emoji.
-- Newer parts of CSS: colors such as `oklch()` and `lab()`, formulas such as `calc()`, `clip-path` with a shape such as
+- Newer parts of CSS: mixed colors with `color-mix()`, formulas such as `calc()`, `clip-path` with a shape such as
   `circle()`, `rotate`, `scale` and `translate` as properties, and the position or the size of a shape in a style sheet.
-- Lines that keep their width in a scaled drawing (`vector-effect`), lines above text (`overline`), and the background
-  of the file, unless it is white or transparent.
+- Lines above text (`overline`), and an image or a gradient as the background of the file.
 - Style rules with selectors or conditions that Kradat does not support, such as `:nth-of-type()` and
   `@media (min-width: 600px)`.
 

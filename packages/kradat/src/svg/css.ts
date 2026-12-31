@@ -31,7 +31,7 @@ const MAX_TESTS = 20_000_000;
 
 /** What people do with a page, how they like it, or for a file inside of an HTML element. A document has nothing of that */
 const FOR_USERS =
-  /\(prefers-|::|:(?:active|any-link|focus|focus-visible|focus-within|host|hover|link|target|visited)\b/i;
+  /::|:(?:active|any-link|focus|focus-visible|focus-within|host|hover|link|target|visited)\b/i;
 
 /** Of blocks in blocks. Each is read once more for every one around it */
 const MAX_DEPTH = 10;
@@ -48,9 +48,16 @@ export class StyleSheet {
   /** Selectors and conditions that Kradat does not know. Their rules are left out */
   readonly unknown = new Set<string>();
 
-  add(text: string): void {
-    // The signs around comments of HTML are allowed here, and mean nothing
-    this.read(withoutComments(text).replaceAll("<!--", " ").replaceAll("-->", " "));
+  /** @param media What it is for, such as `print` */
+  add(text: string, media = ""): void {
+    const isForPaper = isForPrint(media);
+
+    if (isForPaper) {
+      // The signs around comments of HTML are allowed here, and mean nothing
+      this.read(withoutComments(text).replaceAll("<!--", " ").replaceAll("-->", " "));
+    } else if (isForPaper === undefined) {
+      this.unknown.add(`@media ${media}`);
+    }
   }
 
   private read(text: string, depth = 0): void {
@@ -80,12 +87,15 @@ export class StyleSheet {
         if (inner < block.length) {
           this.unknown.add(block.slice(block.lastIndexOf(";", inner) + 1, inner).trim());
         }
-      } else if (depth < MAX_DEPTH && /^@media\s+(?:only\s+)?(?:all|print|screen)$/i.test(head)) {
-        this.read(block, depth + 1);
-      } else if (
-        /^@(?:container|layer|media|scope|supports)\b/i.test(head) &&
-        !FOR_USERS.test(head)
-      ) {
+      } else if (/^@media\b/i.test(head)) {
+        const isForPaper = isForPrint(head.slice("@media".length));
+
+        if (isForPaper && depth < MAX_DEPTH) {
+          this.read(block, depth + 1);
+        } else if (isForPaper === undefined) {
+          this.unknown.add(head);
+        }
+      } else if (/^@(?:container|layer|scope|supports)\b/i.test(head)) {
         this.unknown.add(head);
       }
     }
@@ -174,6 +184,40 @@ export class StyleSheet {
     return false;
   }
 }
+
+/**
+ * Whether the conditions of a style sheet are true for a document, which is printed. Paper is light. Undefined if Kradat
+ * cannot say it, such as for the width of a window.
+ */
+export function isForPrint(conditions: string): boolean | undefined {
+  const answers = splitAt(conditions, ",").map(condition => {
+    const [, not, words] = /^(?:(not)\s+|only\s+)?(.*)$/is.exec(condition) ?? [];
+    const parts = words.split(/\s+and\s+/i).map(part => {
+      const name = part.toLowerCase().replace(/\s/g, "");
+
+      // Nobody has said how they like a document, such as with fewer animations
+      return PRINTED.get(name) ?? (name.startsWith("(prefers-") ? false : undefined);
+    });
+    // Something that is not true is enough, whatever the others are
+    const isTrue = parts.includes(false) ? false : parts.includes(undefined) ? undefined : true;
+
+    return not && isTrue !== undefined ? !isTrue : isTrue;
+  });
+
+  return answers.length === 0 || answers.includes(true)
+    ? true
+    : answers.includes(undefined)
+      ? undefined
+      : false;
+}
+
+const PRINTED: ReadonlyMap<string, boolean> = /* @__PURE__ */ (() =>
+  new Map([
+    ["all", true],
+    ["print", true],
+    ["screen", false],
+    ["(prefers-color-scheme:light)", true],
+  ]))();
 
 /** The next one of these signs that is not in quotes, and not in a block that starts before it. */
 function findSign(text: string, start: number, signs: string): number {
