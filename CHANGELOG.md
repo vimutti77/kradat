@@ -34,6 +34,7 @@ password with `protectPdf()`, checks signatures, or opens files of others. "Secu
   headings.
 - **Files with encrypted attachments:** if only the attachments of a file are encrypted, `loadPdf()` opens it without a password. Reading,
   adding or copying an attachment without the password is an error with the code `password`.
+- **TypeScript:** the `name` and `params` of `decodeStream(stream).imageFilter` are read-only, as all other results are.
 - **Messages:** the messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
   what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
   The codes are the same as before.

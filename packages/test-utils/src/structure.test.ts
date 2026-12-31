@@ -325,6 +325,8 @@ describe("published packages", () => {
     expect(["AddedPages", "Renamed", "TimestampCheck"].filter(name => !results.has(name))).toEqual(
       [],
     );
+    // It looked at the `Filter` of fonts instead of the one that `decodeStream()` returns, which could be set
+    expect([...results].filter(name => types.ambiguous.has(name))).toEqual([]);
     expect(
       [...results]
         .filter(name => !given.includes(name))
@@ -512,7 +514,9 @@ interface PublicTypes extends PublicClasses {
 function homesIn(outdir: string): { files: string[]; homes: Map<string, string> } {
   const files = readdirSync(outdir, { recursive: true, encoding: "utf8" })
     .map(slashes)
-    .filter(file => file.endsWith(".d.ts"));
+    .filter(file => file.endsWith(".d.ts"))
+    // Linux gives them in any order, and of two types with the same name, only the first one counts
+    .sort();
   const index = readFileSync(join(outdir, "index.d.ts"), "utf8");
   const homes = new Map(
     [...index.matchAll(/^export (?:type )?\{([^}]*)\} from "\.\/([^"]+?)(?:\.js)?"/gm)].flatMap(

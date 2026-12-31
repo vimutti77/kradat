@@ -136,7 +136,7 @@ export class GlyphKinds {
   }
 
   /** Whether a lookup acts as if the glyph was not there. */
-  isIgnored({ glyph, kind }: Slot, { flags, markSet }: Filter): boolean {
+  isIgnored({ glyph, kind }: Slot, { flags, markSet }: LookupFilter): boolean {
     switch (kind) {
       case GlyphKind.Base:
         return (flags & 0x02) !== 0;
@@ -174,12 +174,12 @@ export class GlyphKinds {
 }
 
 /** Which glyphs a lookup does not see */
-export interface Filter {
+export interface LookupFilter {
   readonly flags: number;
   readonly markSet: number;
 }
 
-export class Lookup implements Filter {
+export class Lookup implements LookupFilter {
   readonly type: number;
   readonly flags: number;
   readonly markSet: number;
@@ -359,7 +359,7 @@ export abstract class LayoutTable {
   }
 
   /** The next glyph that a lookup sees, or -1. */
-  protected next(slots: readonly Slot[], index: number, filter: Filter): number {
+  protected next(slots: readonly Slot[], index: number, filter: LookupFilter): number {
     for (let i = index + 1; i < slots.length; i++) {
       if (!this.kinds.isIgnored(slots[i], filter)) {
         return i;
@@ -369,7 +369,7 @@ export abstract class LayoutTable {
     return -1;
   }
 
-  protected previous(slots: readonly Slot[], index: number, filter: Filter): number {
+  protected previous(slots: readonly Slot[], index: number, filter: LookupFilter): number {
     for (let i = index - 1; i >= 0; i--) {
       if (!this.kinds.isIgnored(slots[i], filter)) {
         return i;

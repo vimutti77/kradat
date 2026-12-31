@@ -35,8 +35,8 @@ const DECODERS: Record<string, Decoder> = {
 };
 
 export interface Filter {
-  name: string;
-  params: PdfDict | undefined;
+  readonly name: string;
+  readonly params: PdfDict | undefined;
 }
 
 /** The filters of a stream, in the order in which to undo them. */
