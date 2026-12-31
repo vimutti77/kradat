@@ -307,6 +307,54 @@ describe("adding the pages of a document with a form", () => {
     expect(fonts?.dict("F12")?.name("BaseFont")).toBe("Times-Roman");
   });
 
+  // The next change drew them as the other form says it for all of its fields: red, and in Courier
+  it("keeps the look of fields without a text style", () => {
+    const form = (name: string, more = "") =>
+      loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]${more}>>>>`,
+            3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[4 0 R]>>",
+            4: `<</T(${name})/FT/Tx/Type/Annot/Subtype/Widget/Rect[0 0 100 20]>>`,
+          },
+        }),
+      );
+    const courier = "<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>";
+    const look = `/DR<</Font<</Helv ${courier}>>>>/DA(/Helv 10 Tf 1 0 0 rg)`;
+
+    for (const mergeFields of [false, true]) {
+      const pdf = form("a", look);
+
+      addPagesFrom(pdf, form("b"), { mergeFields });
+
+      // The same for a place of a field that is there already
+      if (mergeFields) {
+        addPagesFrom(pdf, form("a"), { mergeFields });
+      }
+
+      const again = reload(pdf);
+
+      updateField(getTextField(again, "b"), { value: "New" });
+
+      const { dict } = getTextField(again, "b");
+      const fonts = again.catalog.dict("AcroForm")!.dict("DR")!.dict("Font")!;
+      const [, name] = /^\/(\w+) 0 Tf 0 0 0 rg$/.exec(dict.text("DA") ?? "") ?? [];
+
+      expect(fonts.dict(name)?.name("BaseFont")).toBe("Helvetica");
+      expect(textOf(decodeStream(dict.dict("AP")!.stream("N")!).data)).toContain("0 0 0 rg");
+
+      const [, second] = getTextField(again, "a").places;
+
+      expect(second?.dict.text("DA")).toBe(mergeFields ? dict.text("DA") : undefined);
+      // This document says nothing about its fields, so nothing has to be said about this one
+      const other = form("c");
+
+      addPagesFrom(other, form("d"));
+      expect(getTextField(other, "d").dict.has("DA")).toBe(false);
+    }
+  });
+
   it("draws fields that a document leaves to the viewer, which would draw all others anew", () => {
     const pdf = outdated("a");
 

@@ -39,6 +39,15 @@ export class TagPlaces {
     return this.empty.get(element) ?? new Set();
   }
 
+  /** Whether an element has content, but none on these pages. */
+  isOnOthers(element: PdfDict, wanted: ReadonlyMap<PdfDict, ReadonlySet<number>>): boolean {
+    const place = this.places.get(element);
+
+    return (
+      place !== undefined && !wanted.has(element) && !this.emptyIn(place.parent).has(place.index)
+    );
+  }
+
   /** Where the cells of a table are. */
   table(element: PdfDict): TableRows {
     let table = this.tables.get(element);

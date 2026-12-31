@@ -1,7 +1,7 @@
 import { randomBytes } from "../syntax/bytes";
 import { strictOptionsOf } from "../syntax/options";
 import { type ProtectPdfOptions, Security } from "../syntax/security";
-import { deref, PdfString } from "../syntax/values";
+import { deref, passwordNeeded, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
 
 /**
@@ -14,6 +14,7 @@ import type { PdfDocument } from "./document";
  */
 export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): void {
   options = strictOptionsOf(options);
+  checkKey(pdf);
 
   const { trailer } = pdf.context.objects;
   const known = deref(trailer.array("ID")?.[0]);
@@ -28,5 +29,13 @@ export function protectPdf(pdf: PdfDocument, options: ProtectPdfOptions = {}): v
 
 /** Remove the protection. This applies from the next time that you save the document. */
 export function unprotectPdf(pdf: PdfDocument): void {
+  checkKey(pdf);
   pdf.security = undefined;
+}
+
+/** Nobody could read the attached files anymore, because only the old protection says how. */
+function checkKey({ security }: PdfDocument): void {
+  if (security?.isLocked) {
+    throw passwordNeeded();
+  }
 }

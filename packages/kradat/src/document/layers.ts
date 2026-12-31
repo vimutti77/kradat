@@ -3,6 +3,7 @@ import type { ObjectCopier } from "../syntax/copy";
 import { type ChangeKind, changesOf, optionsOf, textFrom } from "../syntax/options";
 import { deref, PdfDict, PdfName, PdfRef, PdfString } from "../syntax/values";
 import type { PdfDocument } from "./document";
+import { copyLists } from "./layer-lists";
 
 export interface AddLayerOptions {
   /** Whether viewers show the layer when they open the document. Defaults to true */
@@ -47,9 +48,7 @@ export class PdfLayer {
       return true;
     }
 
-    return config?.name("BaseState") === "OFF"
-      ? contains(config, "ON", this.ref)
-      : !contains(config, "OFF", this.ref);
+    return isOn(config, this.ref);
   }
 
   /** Whether people cannot show or hide the layer in the viewer */
@@ -90,7 +89,12 @@ export function addLayer(pdf: PdfDocument, name: string, options: AddLayerOption
     Name: PdfString.ofText(textFrom(name, "name of a layer", context)),
   });
 
-  return register(context, context.objects.add(dict), dict, options);
+  const layer = register(context, context.objects.add(dict), dict);
+  const { visible = true, locked = false, print } = options;
+
+  change(layer, propertiesOf(context).dict("D")!, { visible, locked, print });
+
+  return layer;
 }
 
 /** The changes to a layer. Properties that you leave out stay as they are. */
@@ -128,44 +132,65 @@ export function updateLayer(layer: PdfLayer, changes: LayerChanges): void {
 
 /** @param config What says how the layers are when the document is opened */
 function change(
-  { dict, ref }: PdfLayer,
+  layer: PdfLayer,
   config: PdfDict,
   { name, visible, print, locked }: LayerChanges,
 ): void {
+  const { dict, ref } = layer;
+
   if (name !== undefined) {
     dict.set("Name", PdfString.ofText(name));
-  }
-
-  if (visible !== undefined) {
-    toggle(config, "OFF", ref, !visible);
-    toggle(config, "ON", ref, visible && config.name("BaseState") === "OFF");
-
-    if (usageOf(dict, "View") !== undefined) {
-      setUsage(dict, "View", visible);
-    }
   }
 
   if (locked !== undefined) {
     toggle(config, "Locked", ref, locked);
   }
 
+  if (visible === undefined && print === undefined) {
+    return;
+  }
+
+  const isVisible = visible ?? layer.visible;
+
   if (print !== undefined) {
     setUsage(dict, "Print", print);
-
-    // Viewers look at the usage only if the configuration says so
-    let [printing] = eventsOf(config, "Print");
-
-    if (!printing) {
-      printing = new PdfDict({
-        Event: PdfName.of("Print"),
-        Category: [PdfName.of("Print")],
-        OCGs: [],
-      });
-      config.set("AS", [...(config.array("AS") ?? []), printing]);
-    }
-
-    toggle(printing, "OCGs", ref, print !== null);
+    decideItself(config, "Print", ref, print !== null);
   }
+
+  // Firefox and MuPDF never print a layer that is off, whatever it says about printing. So it is on, and says itself
+  // that it is not for the screen
+  const isOnlyPrinted = !isVisible && layer.print === true;
+
+  switchLayer(config, ref, isVisible || isOnlyPrinted);
+
+  if (isOnlyPrinted || usageOf(dict, "View") !== undefined) {
+    setUsage(dict, "View", isVisible);
+  }
+
+  if (isOnlyPrinted) {
+    decideItself(config, "View", ref, true);
+  }
+}
+
+/** Whether a layer is on, if it does not say itself when to show it. */
+const isOn = (config: PdfDict | undefined, ref: PdfRef): boolean =>
+  config?.name("BaseState") === "OFF" ? contains(config, "ON", ref) : !contains(config, "OFF", ref);
+
+function switchLayer(config: PdfDict, ref: PdfRef, on: boolean): void {
+  toggle(config, "OFF", ref, !on);
+  toggle(config, "ON", ref, on && config.name("BaseState") === "OFF");
+}
+
+/** Viewers such as Acrobat look at what a layer says itself only if the configuration names it (8.11.4.4). */
+function decideItself(config: PdfDict, name: LayerEvent, ref: PdfRef, decides: boolean): void {
+  let [event] = eventsOf(config, name);
+
+  if (!event) {
+    event = new PdfDict({ Event: PdfName.of(name), Category: [PdfName.of(name)], OCGs: [] });
+    config.set("AS", [...(config.array("AS") ?? []), event]);
+  }
+
+  toggle(event, "OCGs", ref, decides);
 }
 
 /** What a layer says itself about when to show it (8.11.4.4) */
@@ -210,37 +235,54 @@ function layerOf(context: LayerContext, ref: PdfRef, dict: PdfDict): PdfLayer {
   return layer;
 }
 
-/** List the layers that came with the content of another document. */
+/** List the layers that came with the content of another document. They are as visible as they were there. */
 export function copyLayers(source: LayerContext, target: LayerContext, copier: ObjectCopier): void {
   const listed = new Set(layersOf(target).map(({ ref }) => ref));
+  const from = configOf(source);
+  const order = from?.array("Order");
+  const copies = new Map<PdfRef, PdfRef>();
+  let hasNew = false;
 
-  for (const layer of layersOf(source)) {
-    const copy = copier.copyOf(layer.ref);
+  for (const { ref } of layersOf(source)) {
+    const copy = copier.copyOf(ref);
     const dict = deref(copy);
 
-    if (copy instanceof PdfRef && dict instanceof PdfDict && !listed.has(copy)) {
-      register(target, copy, dict, layer);
+    if (!(copy instanceof PdfRef && dict instanceof PdfDict)) {
+      continue;
     }
+
+    copies.set(ref, copy);
+
+    if (!listed.has(copy)) {
+      register(target, copy, dict, !order);
+      hasNew = true;
+
+      const to = propertiesOf(target).dict("D")!;
+
+      switchLayer(to, copy, isOn(from, ref));
+      toggle(to, "Locked", copy, contains(from, "Locked", ref));
+    }
+  }
+
+  if (from && hasNew) {
+    copyLists(from, propertiesOf(target).dict("D")!, copies);
   }
 }
 
-/** Make a layer of an object that is in the document. */
-function register(
-  context: LayerContext,
-  ref: PdfRef,
-  dict: PdfDict,
-  options: AddLayerOptions,
-): PdfLayer {
+/**
+ * Make a layer of an object that is in the document.
+ *
+ * @param isListed Whether viewers list it. They list only layers that have a place there
+ */
+function register(context: LayerContext, ref: PdfRef, dict: PdfDict, isListed = true): PdfLayer {
   const layer = layerOf(context, ref, dict);
   const properties = propertiesOf(context);
 
   toggle(properties, "OCGs", ref, true);
-  // Viewers list only layers that have a place here
-  toggle(properties.dict("D")!, "Order", ref, true);
 
-  const { visible = true, locked = false, print } = options;
-
-  change(layer, properties.dict("D")!, { visible, locked, print });
+  if (isListed) {
+    toggle(properties.dict("D")!, "Order", ref, true);
+  }
 
   return layer;
 }

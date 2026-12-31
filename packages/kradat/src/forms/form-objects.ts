@@ -1,9 +1,11 @@
 /** The objects behind the form fields of a document (ISO 32000-1, 12.7). */
 
 import { readDefaultAppearance } from "../annotations/default-appearance";
+import { scaleOf } from "../annotations/shapes";
 import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import { PdfError } from "../syntax/errors";
+import { sameValue } from "../syntax/store";
 import {
   deref,
   PdfDict,
@@ -39,8 +41,8 @@ export const dictsIn = (values: readonly PdfValue[] | undefined): PdfDict[] =>
 
 export class FormObjects {
   private places: Map<PdfDict, PdfPage> | undefined;
-  /** Those that are on several pages, which only damaged files have */
-  private shared = new Set<PdfDict>();
+  /** The other pages of those that are on several ones, which only damaged files have */
+  private shared = new Map<PdfDict, Set<PdfPage>>();
   /** The fields below others, and those at the top, by the part of the name that is their own */
   private readonly below = new Map<PdfDict, Named>();
 
@@ -165,12 +167,32 @@ export class FormObjects {
     return this.widgetPages().get(widget);
   }
 
+  /** All pages that a widget is on. Damaged files can have one on several. */
+  pagesOf(widget: PdfDict): PdfPage[] {
+    const page = this.pageOf(widget);
+    const pages = new Map<PdfDict, PdfPage>();
+
+    // They can also have the same page twice
+    for (const other of this.shared.get(widget) ?? []) {
+      // Some of them can have been removed since then
+      if (other.dict !== page?.dict && this.isOn(other, widget)) {
+        pages.set(other.dict, other);
+      }
+    }
+
+    return page ? [...pages.values(), page] : [];
+  }
+
   /** What goes with a page: all on it that is on no other page as well. */
   onlyOn(page: PdfPage): Set<PdfDict> {
     const widgets = dictsIn(page.dict.array("Annots"));
 
     return new Set(
-      widgets.filter(widget => this.pageOf(widget) === page && !this.shared.has(widget)),
+      widgets.filter(widget => {
+        const pages = this.pagesOf(widget);
+
+        return pages.length === 1 && pages[0] === page;
+      }),
     );
   }
 
@@ -199,17 +221,19 @@ export class FormObjects {
     );
   }
 
-  /** On which page every widget is. Files do not always say it in the widget, or say it wrong */
+  /** On which page every widget is, and the last one of several. Files do not always say it in the widget, or say it wrong */
   private widgetPages(): Map<PdfDict, PdfPage> {
     if (!this.places) {
       this.places = new Map();
-      this.shared = new Set();
+      this.shared = new Map();
 
       for (const page of this.context.list.pages) {
         for (const dict of dictsIn(page.dict.array("Annots"))) {
           if (dict.name("Subtype") === "Widget") {
-            if ((this.places.get(dict) ?? page) !== page) {
-              this.shared.add(dict);
+            const before = this.places.get(dict);
+
+            if (before && before !== page) {
+              this.shared.set(dict, (this.shared.get(dict) ?? new Set()).add(before));
             }
 
             this.places.set(dict, page);
@@ -226,7 +250,15 @@ export class FormObjects {
     const form = this.require();
     const resources = form.dict("DR") ?? new PdfDict();
     const fonts = resources.dict("Font") ?? new PdfDict();
-    const known = fonts.keys().find(key => fonts.raw(key) === font);
+    const value = deref(font);
+    // The same font can have come with another page or an older version of the file. Embedded ones are not complete yet
+    const known = fonts
+      .keys()
+      .find(
+        key =>
+          fonts.raw(key) === font ||
+          (value instanceof PdfDict && sameValue(fonts.get(key) ?? null, value)),
+      );
 
     if (known !== undefined) {
       return known;
@@ -350,9 +382,7 @@ export class FormObjects {
     [node.chain[0], ...node.widgets].forEach(add);
 
     for (const widget of node.widgets) {
-      const page = this.pageOf(widget);
-
-      if (page) {
+      for (const page of this.pagesOf(widget)) {
         const left = without(page.dict.array("Annots"));
 
         page.dict.set("Annots", left.length > 0 ? left : undefined);
@@ -406,6 +436,13 @@ export class FormObjects {
     this.dict?.delete("XFA");
     // Viewers would only show it to users of the old format
     this.catalog?.delete("NeedsRendering");
+  }
+
+  /** How long a point is on the page of a place. Files count the sizes of texts and lines in units of the page. */
+  scaleAt(widget: PdfDict | undefined): number {
+    const page = widget && this.pageOf(widget);
+
+    return page ? scaleOf(page.matrix) : 1;
   }
 
   /** What `/DA` says for a field. */

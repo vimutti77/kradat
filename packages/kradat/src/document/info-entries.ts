@@ -1,7 +1,7 @@
 import { PdfError, reportValue, whatIs } from "../syntax/errors";
 import { canSet, needKind } from "../syntax/options";
 import type { PdfDocument } from "./document";
-import { isKnownPrefix, type PropertySet, type XmpValue } from "./xmp";
+import { isOurNamespace, isOurPrefix, type PropertySet, type XmpValue } from "./xmp";
 
 /** What the names of elements can be (https://www.w3.org/TR/xml-names/), without rare characters */
 const XML_NAME = /^[\p{L}_][\p{L}\p{N}._-]*$/u;
@@ -93,12 +93,21 @@ export function updateXmpProperties(pdf: PdfDocument, properties: PropertySet): 
     throw new PdfError("invalid-use", `XML does not allow this name: ${wrong}`);
   }
 
-  if (namespace === "" || isKnownPrefix(prefix)) {
+  if (namespace === "") {
+    throw new PdfError("invalid-use", "The properties need a namespace");
+  }
+
+  if (isOurNamespace(namespace)) {
     throw new PdfError(
       "invalid-use",
-      namespace === ""
-        ? "The properties need a namespace"
-        : `The prefix ${prefix} is reserved for the standard properties of a file`,
+      `The namespace ${namespace} is reserved for the standard properties of a file. Use updateInfo() or setTargetStandards() to change these`,
+    );
+  }
+
+  if (isOurPrefix(prefix)) {
+    throw new PdfError(
+      "invalid-use",
+      `The prefix ${prefix} is reserved for the standard properties of a file. Use another prefix for the namespace ${namespace}`,
     );
   }
 

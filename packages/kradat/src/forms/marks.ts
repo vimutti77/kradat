@@ -4,7 +4,7 @@ import type { Canvas } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawEllipse, drawPath } from "../graphics/draw-shapes";
 import { type Reporter, wordOf } from "../syntax/errors";
-import { drawFrame, type Frame, innerBox } from "./frame";
+import { type Frame, innerBox } from "./frame";
 
 /** The mark in a checkbox or a radio button that is on */
 export type MarkStyle = "check" | "cross" | "circle" | "square" | "diamond" | "star";
@@ -42,20 +42,11 @@ export interface MarkLook {
   color: Color;
   /** 0 to fill the field */
   size: number;
-  /** For radio buttons */
-  isRound: boolean;
 }
 
-/** Draw a button, with its sign if it is on. */
-export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: boolean): void {
+/** Draw the sign of a button that is on. */
+export function drawMark(canvas: Canvas, frame: Frame, { style, color, size }: MarkLook): void {
   const { width, height } = innerBox(frame);
-  const { style, color, isRound } = look;
-
-  drawFrame(canvas, frame, isRound);
-
-  if (!isOn) {
-    return;
-  }
 
   if (style === "circle") {
     drawEllipse(
@@ -68,7 +59,7 @@ export function drawButton(canvas: Canvas, frame: Frame, look: MarkLook, isOn: b
   }
 
   // The signs of the font are about as high as 7 tenths of its size
-  const side = look.size ? look.size * 0.7 : Math.min(width, height) * 0.85;
+  const side = size ? size * 0.7 : Math.min(width, height) * 0.85;
 
   drawPath(canvas, SIGNS[style][1], {
     x: (frame.width - side) / 2,

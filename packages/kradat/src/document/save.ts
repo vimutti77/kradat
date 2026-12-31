@@ -1,6 +1,7 @@
 import { PdfError } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
 import { writeFile, writeUpdate, type WrittenFile } from "../syntax/writer";
+import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 
 export interface SavePdfOptions {
@@ -35,7 +36,17 @@ export function savePdf(pdf: PdfDocument, options: SavePdfOptions = {}): Uint8Ar
     pdf.context.warn(new PdfError("invalid-use", message), [message]);
   }
 
-  return writePdf(pdf, incremental, objectStreams).bytes;
+  if (incremental) {
+    tellWhatIsLeft(pdf);
+  }
+
+  const { bytes, source } = writePdf(pdf, incremental, objectStreams);
+
+  if (incremental) {
+    pdf.tellRefusedChanges?.(pdf, source);
+  }
+
+  return bytes;
 }
 
 /** Whether the document is saved with the changes behind the file if nobody says it */
@@ -45,6 +56,23 @@ export const isUpdated = (pdf: PdfDocument): boolean => pdf.isSigned && pdf.canS
 export function checkSigning(pdf: PdfDocument): void {
   if (pdf.isSigning) {
     throw new PdfError("invalid-use", "The document is being signed. Wait until that is done");
+  }
+}
+
+/**
+ * Nobody who only sees the pages knows that the original file is still in front of the changes, with all that was
+ * removed. The user of an app can remove a page because others must not read it.
+ */
+export function tellWhatIsLeft(pdf: PdfDocument): void {
+  const { context, isSigned } = pdf;
+  const parts = [...context.leftInFile].map(
+    ([kind, { size }]) => `${size} ${kind}${size > 1 ? "s" : ""}`,
+  );
+
+  if (parts.length > 0) {
+    const message = `What you removed is still in the file: ${parts.join(", ")}. To leave it out, save the document as a new file, with \`incremental: false\`${isSigned ? ". That makes its signatures invalid" : ""}`;
+
+    context.warn(new PdfError("invalid-use", message), [message]);
   }
 }
 
@@ -63,7 +91,7 @@ export function writePdf(
     pdf.list.nowNumbered();
   }
 
-  pdf.finishRemoval?.(pdf);
+  pdf.finishRemoval?.(pdf, incremental);
 
   if (!incremental) {
     pdf.list.tree.repair();

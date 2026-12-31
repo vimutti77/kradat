@@ -1,3 +1,4 @@
+import type { RemovedAnnotations } from "../annotations/removed-annotations";
 import type { Form } from "../forms/form";
 import { chainOf, nameOf } from "../forms/form-objects";
 import { DrawingContext } from "../graphics/context";
@@ -9,6 +10,9 @@ import type { forgetObjects } from "./forget-objects";
 import type { PdfInfo } from "./info";
 import type { PageList } from "./page-list";
 import { TagPlaces } from "./tag-places";
+
+/** What has a function to remove it */
+type RemovedKind = "page" | "annotation" | "attachment" | "field" | "bookmark";
 
 /**
  * What stands for something that belongs to a page, and refers to more than anybody wants to have in the other document,
@@ -22,6 +26,17 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
     return null;
   }
 
+  // Links can lead to an element of the tags (ISO 32000-2, 12.3.2.3), and with it to all others and what they say. The tags of
+  // the pages are copied on their own
+  if (dict.name("Type") === "StructElem" || (dict.has("S") && dict.dict("P")?.has("K"))) {
+    return null;
+  }
+
+  // The same for an article and its parts on other pages (12.4.3)
+  if (isBead(dict) || isBead(dict.dict("F"))) {
+    return null;
+  }
+
   // Buttons can refer to the fields that they send or empty, which would come along with what is filled in. They can name
   // them as well (12.7.5.2)
   if (
@@ -29,12 +44,18 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
     dict.has("FT") ||
     (kind === undefined && dict.has("T") && (dict.has("Kids") || dict.has("Parent")))
   ) {
-    return PdfString.ofText(nameOf(chainOf(dict)));
+    // One of the places of a field has no name of its own. With that of the field, a button that hides it would hide all
+    // others too (12.6.4.10)
+    return dict.has("T") ? PdfString.ofText(nameOf(chainOf(dict))) : null;
   }
 
   // Comments can refer to the one that they answer. The window of one is not in all files on the page
   return kind !== undefined && kind !== "Popup" && dict.has("Rect") ? null : undefined;
 }
+
+/** Whether it is a part of an article. All of them have these entries */
+const isBead = (dict: PdfDict | undefined): boolean =>
+  dict !== undefined && ["N", "V", "R"].every(key => dict.has(key));
 
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
@@ -43,9 +64,13 @@ export class DocumentContext extends DrawingContext {
   form: Form | undefined;
   /** Only there if something needs them, see `filesOf()` */
   files: AttachedFiles | undefined;
+  /** Only there if something removes annotations */
+  removedAnnotations: RemovedAnnotations | undefined;
   info!: PdfInfo;
   /** Whether something was removed that nobody should find in the file anymore */
   isCleaned = false;
+  /** What was removed from the document, but is still in the file that it came from. By what it was, such as "page" */
+  readonly leftInFile = new Map<RemovedKind, Set<PdfDict>>();
   /** What some page does not draw anymore, so that it must not stay in the lists of others either */
   readonly gone = new Set<PdfDict>();
   /** How to take that out of the lists. Only what removes things brings it, so that apps without it are smaller */
@@ -74,6 +99,12 @@ export class DocumentContext extends DrawingContext {
     return this.readFonts.cache;
   }
 
+  override settle(): void {
+    // Before the tags, which lose what is gone
+    this.removedAnnotations?.write();
+    super.settle();
+  }
+
   /** Where the tags of the document have their content. Undefined if it has none. */
   get tagPlaces(): TagPlaces | undefined {
     const { tags } = this;
@@ -85,6 +116,13 @@ export class DocumentContext extends DrawingContext {
     }
 
     return tags && this.readTags?.places;
+  }
+
+  /** Remember that somebody has removed something, because it stays in the file if changes are added at its end. */
+  noteRemoval(kind: RemovedKind, dict: PdfDict): void {
+    if (this.objects.isInFile(dict)) {
+      this.leftInFile.set(kind, (this.leftInFile.get(kind) ?? new Set()).add(dict));
+    }
   }
 
   /** Bring everything up to date before others get the objects, also with what goes through all pages. */
@@ -99,14 +137,18 @@ export class DocumentContext extends DrawingContext {
     }
   }
 
-  /** What copies objects of another document to this one. */
-  copierFrom(source: DocumentContext): ObjectCopier {
+  /**
+   * What copies objects of another document to this one.
+   *
+   * @param keepPieceInfo See the option of `addPagesFrom()`
+   */
+  copierFrom(source: DocumentContext, keepPieceInfo = false): ObjectCopier {
     source.finish();
 
     const known = this.copiers.get(source);
 
     // What was copied before can have changed, such as a font that has more letters now
-    if (known?.revision === source.revision) {
+    if (known?.revision === source.revision && known.copier.keepPieceInfo === keepPieceInfo) {
       return known.copier;
     }
 
@@ -117,6 +159,7 @@ export class DocumentContext extends DrawingContext {
       this.shared,
     );
 
+    copier.keepPieceInfo = keepPieceInfo;
     this.copiers.set(source, { copier, revision: source.revision });
 
     return copier;

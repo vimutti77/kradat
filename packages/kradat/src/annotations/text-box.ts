@@ -51,7 +51,9 @@ export function textBoxOf(
   const { size = said.size, color = said.color } = before ?? {};
   const fill = colorFrom(dict.numbers("C"));
   const stroke = before?.stroke ?? color;
-  const line = strokeWidth > 0 ? { stroke, strokeWidth, dash } : undefined;
+  // Without a width in the file, it would be 1 (12.5.4), but many programs mean that there is no line
+  const hasLine = ["BS", "Border"].some(key => dict.has(key)) || before?.hasLine !== false;
+  const line = strokeWidth > 0 && hasLine ? { stroke, strokeWidth, dash } : undefined;
   const text = (dict.text("Contents") ?? "").replace(/\r\n?/g, "\n");
   // As in form fields, where Acrobat has it like that
   const side = 2 * Math.max(1, strokeWidth);
@@ -125,7 +127,9 @@ interface Shown {
   /** Those of the text, if all of it has the same */
   readonly size?: number;
   readonly color?: Color;
-  /** Of the line around it */
+  /** Whether there is a line around it */
+  readonly hasLine: boolean;
+  /** The color of that line, if it is a plain one */
   readonly stroke?: Color;
   /** Whether some of its words look different from others */
   readonly hasLooks: boolean;
@@ -162,6 +166,7 @@ function shownIn(dict: PdfDict, context: DocumentContext): Shown {
   const looks = new Map<string, { size: number; color?: Color }>();
   // Damaged files can have drawings that contain themselves, and nothing new is in the second one
   const seen = new Set<PdfStream>();
+  let hasLine = false;
   let stroke: Color | undefined;
 
   const read = (drawing: PdfStream, scale: number): void => {
@@ -219,7 +224,10 @@ function shownIn(dict: PdfDict, context: DocumentContext): Shown {
         state = { ...state, line: undefined };
       } else if (["S", "s", "B", "B*", "b", "b*"].includes(operator)) {
         // Later ones can be below words
-        stroke ??= looks.size === 0 ? state.line : undefined;
+        if (looks.size === 0) {
+          hasLine = true;
+          stroke ??= state.line;
+        }
       } else if (operator === "Do" && first instanceof PdfName) {
         const inner = drawing.dict.dict("Resources")?.dict("XObject")?.stream(first.text);
 
@@ -244,6 +252,7 @@ function shownIn(dict: PdfDict, context: DocumentContext): Shown {
 
   return {
     fonts: isChosen ? all.slice(0, 1) : all,
+    hasLine,
     stroke,
     hasLooks: isChosen || looks.size > 1,
     ...(looks.size === 1 && first.size > 0 && first),

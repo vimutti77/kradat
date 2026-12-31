@@ -7,9 +7,9 @@ import {
   type PdfAttachment,
 } from "../annotations/attached-file";
 import { PdfError, reportValue } from "../syntax/errors";
-import { readNameTree, writeNameTree } from "../syntax/name-tree";
+import { nameTreeEntries, writeNameTree } from "../syntax/name-tree";
 import { needKind, optionsOf, textFrom } from "../syntax/options";
-import { deref, PdfDict, type PdfValue } from "../syntax/values";
+import { deref, PdfDict, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
 
@@ -148,6 +148,12 @@ export class AttachedFiles {
     const value = key === undefined ? undefined : entries.get(key);
 
     if (key !== undefined && value !== undefined) {
+      const dict = toDict(value);
+
+      if (dict) {
+        this.context.noteRemoval("attachment", dict);
+      }
+
       this.change().delete(key);
       this.dissociate(value);
     }
@@ -173,7 +179,17 @@ export class AttachedFiles {
   }
 
   private read(): Map<string, PdfValue> {
-    return readNameTree(this.catalog.dict("Names")?.dict("EmbeddedFiles"));
+    const files = new Map<string, PdfValue>();
+
+    // The key is not the name of the file, so several files can have the same one by mistake
+    for (const [key, value] of nameTreeEntries(this.catalog.dict("Names")?.dict("EmbeddedFiles"))) {
+      files.set(
+        freeName(key, other => files.has(other)),
+        value,
+      );
+    }
+
+    return files;
   }
 
   /** Write them in the order of their names. */

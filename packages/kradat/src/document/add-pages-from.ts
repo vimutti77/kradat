@@ -1,6 +1,6 @@
 /** Copies pages from one document to another, with what belongs to them. */
 
-import { placesIn } from "../annotations/actions";
+import { actionsIn, placesIn } from "../annotations/actions";
 import { nameIn, setFileName } from "../annotations/attached-file";
 import { pageLedTo, urlOf } from "../annotations/target";
 import { formOf } from "../forms/form";
@@ -9,7 +9,14 @@ import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { findInNameTree, readNameTree } from "../syntax/name-tree";
 import { optionsOf } from "../syntax/options";
-import { deref, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
+import {
+  deref,
+  passwordNeeded,
+  PdfDict,
+  PdfName,
+  PdfString,
+  type PdfValue,
+} from "../syntax/values";
 import { filesOf, getAttachments } from "./attachments";
 import { addBookmark, bookmarksTo, getBookmarks, type PdfBookmark } from "./bookmarks";
 import { copyAnnotations, type Renamed } from "./copy-annotations";
@@ -19,7 +26,9 @@ import { type FreeNames, type NamesForCopies, namesForCopies } from "./free-name
 import { copyLayers } from "./layers";
 import { countLostTargets, type LostTargets, warnOfLostTargets } from "./lost-targets";
 import { PdfPage } from "./page";
+import { pageResources } from "./page-content";
 import { checkIndex } from "./page-list";
+import { resourcesOn, withUsedResources } from "./used-resources";
 
 export interface AddPagesFromOptions {
   /** The indexes of the pages to copy, in this order. The first page is 0. Defaults to all */
@@ -40,6 +49,11 @@ export interface AddPagesFromOptions {
    * another name. Fields with different types or values always get another name, with a warning
    */
   mergeFields?: boolean;
+  /**
+   * Whether to copy `PieceInfo`, the private data that programs such as Illustrator keep with a page or a drawing. It
+   * makes files much larger, and can contain an older version of the page. Viewers do not show it. Defaults to false
+   */
+  keepPieceInfo?: boolean;
 }
 
 export interface AddedPages {
@@ -115,12 +129,16 @@ export function copyPages(
   checkIndex(at, list.pages.length);
   places.forEach(place => checkIndex(place, from.length - 1));
 
+  if (source.context.objects.security?.isLocked) {
+    checkFiles(source, new Set(places));
+  }
+
   // From before, because a document can also get its own pages once more
   const labels = list.numbers.with(source.list.numbers, places, at, options.continuePageLabels);
   const { uncalculated, targets, hasFiles, ...added } = copyAll(
     source,
     target,
-    context.copierFrom(source.context),
+    context.copierFrom(source.context, options.keepPieceInfo),
     {
       ...options,
       ...{ places, at, names },
@@ -144,6 +162,25 @@ export function copyPages(
   }
 
   return added;
+}
+
+/** Nobody could read the attached files that come along without the password. This is before anything changes. */
+function checkFiles(source: PdfDocument, places: ReadonlySet<number>): void {
+  const { pages } = source.list;
+  const files = [
+    ...(places.size === pages.length ? getAttachments(source).map(({ dict }) => dict) : []),
+    ...[...places].flatMap(place =>
+      dictsIn(pages[place].dict.array("Annots")).flatMap(dict => dict.dict("FS") ?? []),
+    ),
+  ];
+
+  for (const file of files) {
+    for (const key of file.dict("EF")?.keys() ?? []) {
+      if (file.dict("EF")?.stream(key)?.lock) {
+        throw passwordNeeded();
+      }
+    }
+  }
 }
 
 export function warnOfLost(pdf: PdfDocument, lost: Lost): void {
@@ -253,18 +290,20 @@ function copyAll(
     return { page: originals[number], dict, ref: copier.to.add(dict) };
   });
 
+  // Nothing of the others may come along, also of those that were removed
+  if (!isComplete || source.removedPages.size > 0) {
+    copier.prepare = withUsedResources;
+  }
+
   // Links between the pages lead to the copies, also those to pages that come later
   for (const { page, ref } of copies) {
     copier.assign(page.ref, ref);
   }
 
-  for (const { page, dict } of copies) {
-    copyPage(page, dict, copier);
-  }
-
   const pageCopies = copies.map(({ page, dict, ref }, i) => ({
     ...{ from: page.dict, dict, ref },
     number: numbers[i],
+    copyRest: () => copyRest(page, dict, copier),
   }));
   const { renamed: renamedFields, uncalculated } = copyAnnotations(
     pageCopies,
@@ -335,12 +374,21 @@ function copyAll(
   };
 }
 
-function copyPage(page: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
-  const inherited = page.entry.inherited.entries().filter(([key]) => !page.dict.has(key));
+/**
+ * What is not copied with a page: its place and its annotations, which are copied on their own, and the numbers for its
+ * tags, which are others in the copy. The parts of an article, and those of the document, lead to all others, and say what
+ * is on them (12.4.3, and ISO 32000-2, 14.12).
+ */
+const STAYS = new Set(["Parent", "Annots", "StructParents", "B", "DPart"]);
 
-  for (const [key, value] of [...page.dict.entries(), ...inherited]) {
-    // The tags get other numbers
-    if (key !== "Parent" && key !== "StructParents" && key !== "Annots") {
+function copyRest({ entry }: PdfPage, dict: PdfDict, copier: ObjectCopier): void {
+  const from = copier.prepare
+    ? entry.dict.clone().set("Resources", resourcesOn(entry.dict, pageResources(entry)))
+    : entry.dict;
+  const inherited = entry.inherited.entries().filter(([key]) => !from.has(key));
+
+  for (const [key, value] of [...from.entries(), ...inherited]) {
+    if (!STAYS.has(key) && (key !== "PieceInfo" || copier.keepPieceInfo)) {
       dict.set(key, copier.copy(value));
     }
   }
@@ -357,6 +405,11 @@ function resolvePlaces(page: PdfDict, source: PdfDocument, copier: ObjectCopier)
       : findInNameTree(dests, name, () => (names ??= readNameTree(dests)));
 
   for (const from of [page, ...dictsIn(page.array("Annots"))]) {
+    for (const action of actionsIn(from)) {
+      // An element of the tags, which has not come along. With it, viewers would not go to the place in "D"
+      action.delete("SD");
+    }
+
     for (const [dict, key] of placesIn(from)) {
       let place = dict.get(key);
       const isNamed = place instanceof PdfName || place instanceof PdfString;

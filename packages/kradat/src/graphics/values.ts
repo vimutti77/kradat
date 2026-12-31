@@ -2,7 +2,7 @@
 
 import type { Destination } from "../annotations/destination";
 import type { LinkTarget } from "../annotations/target";
-import { type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
+import { inFull, type Reporter, reportValue, whatIs, wordOf, type Words } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
 import { PdfRef } from "../syntax/values";
 import type { Canvas, DrawPathOptions, PictureOptions, Place, StrokeOptions } from "./canvas";
@@ -118,7 +118,7 @@ export function linkStyleOf(
 
   reportValue(
     reporter,
-    `The linkStyle cannot be ${JSON.stringify(given)}, only "auto", false, or an object with a look`,
+    `The linkStyle cannot be ${inFull(given)}, only "auto", false, or an object with a look`,
     ". Kradat ignores it",
   );
 

@@ -3,11 +3,12 @@ import { describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
 import { addLink } from "../annotations/add-link";
+import { getAnnotations } from "../annotations/annotation";
 import { updateAnnotation } from "../annotations/update-annotation";
 import { getStandardFont, loadFont } from "../fonts/font";
 import { readFont } from "../fonts/read-font";
 import { addSignatureField, addTextField } from "../forms/add-field";
-import type { Canvas } from "../graphics/canvas";
+import type { Canvas, DrawGroupOptions } from "../graphics/canvas";
 import type { Color } from "../graphics/color";
 import { drawGroup } from "../graphics/draw-group";
 import { drawImage, drawStamp } from "../graphics/draw-image";
@@ -18,10 +19,11 @@ import { Matrix, type Point } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
-import { type PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
+import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
 import { flattenPdf } from "./flatten";
 import { addLayer, updateLayer } from "./layers";
@@ -551,7 +553,50 @@ describe("Shapes", () => {
     expect(() =>
       drawLine(page, { from: { x: 0, y: 0 }, to: { x: 1, y: 1 } }, { dash: [0, 0] }),
     ).toThrow("a list of lengths");
-    expect(contentOf(page)).toEqual(["q", "1 0 0 -1 0 100 cm", "Q"]);
+    expect(contentOf(page)).toEqual([]);
+  });
+
+  // The page got empty content for a drawing that was left out. In a signed document, this was a change after the signature
+  it("leave the page as it was if there is an error, and draw on it later", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R>>",
+          2: "<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 100 100]/Resources<</Font<</F1 5 0 R>>>>>>",
+          3: "<</Type/Page/Parent 2 0 R/Contents 4 0 R>>",
+          4: streamSource("/F1 9 Tf"),
+          5: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+        },
+      }),
+    );
+    const [page] = pdf.pages;
+    const before = String(page.dict.raw("Contents"));
+    const refuse = () =>
+      expect(() =>
+        drawRectangle(page, { x: 1, y: 1, width: Number.NaN, height: 1 }, { opacity: 0.5 }),
+      ).toThrow("NaN");
+
+    refuse();
+    updatePage(page, { rotation: 90 });
+    refuse();
+    pdf.context.settle();
+    expect(page.dict.has("Resources")).toBe(false);
+    expect(String(page.dict.raw("Contents"))).toBe(before);
+
+    refuse();
+    drawRectangle(page, { x: 1, y: 1, width: 1, height: 1 });
+    expect(contentOf(page)).toContain("1 1 1 1 re");
+    expect(contentOf(page)).toContain("/F1 9 Tf");
+    expect(resource(page, "Font", "F1")?.name("BaseFont")).toBe("Helvetica");
+  });
+
+  it("do not undo what somebody else has changed in the page", () => {
+    const page = newPage();
+
+    expect(() => drawPath(page, "M0 0 L5", {})).toThrow("This is not a valid SVG path");
+    page.dict.dict("Resources")!.set("Font", new PdfDict({ Mine: new PdfDict() }));
+    page.context.settle();
+    expect(resource(page, "Font", "Mine")).toBeDefined();
   });
 });
 
@@ -1216,17 +1261,40 @@ describe("Groups", () => {
     );
   });
 
-  it("end properly after an error", () => {
-    const page = newPage();
+  it("leave nothing on the page after an error, and what comes next is as without them", () => {
+    /** The page with a text, after a group that fails */
+    const pageAfter = (pdf: PdfDocument, fail?: DrawGroupOptions): PdfPage => {
+      const page = addPage(pdf);
 
-    expect(() =>
-      drawGroup(page, { x: 1 }, () => {
-        throw new Error("mine");
-      }),
-    ).toThrow("mine");
-    drawText(page, { text: "after", x: 5, y: 5 }, { baseline: true });
+      if (fail) {
+        expect(() =>
+          drawGroup(page, fail, () => {
+            drawText(page, {
+              text: ["before ", { text: "link", link: { url: "https://a.b" } }],
+              x: 5,
+              y: 5,
+            });
+            throw new Error("mine");
+          }),
+        ).toThrow("mine");
+      }
 
-    expect(contentOf(page).slice(2, 6)).toEqual(["q", "1 0 0 1 1 0 cm", "Q", "q"]);
+      drawText(page, { text: "after", x: 5, y: 5 });
+
+      return page;
+    };
+    const withoutNumbers = (page: PdfPage) =>
+      contentOf(page).map(line => line.replace(/MCID \d+/, "MCID"));
+
+    // What came before the error stayed, with its tags, and with the link on the page
+    for (const fail of [{ x: 1 }, { x: 1, opacity: 0.5 }]) {
+      const pdf = createPdf({ tagged: true });
+      const page = pageAfter(pdf, fail);
+
+      expect(withoutNumbers(page)).toEqual(withoutNumbers(pageAfter(createPdf({ tagged: true }))));
+      expect(getAnnotations(page)).toEqual([]);
+      expect(textOf(savePdf(pdf, { objectStreams: false }))).not.toMatch(/a\.b|MCID 0/);
+    }
   });
 });
 

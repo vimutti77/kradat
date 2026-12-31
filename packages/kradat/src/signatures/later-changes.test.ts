@@ -8,11 +8,12 @@ import { addAttachment } from "../document/attachments";
 import { addBookmark } from "../document/bookmarks";
 import { createPdf } from "../document/create";
 import type { PdfDocument } from "../document/document";
-import { loadPdf } from "../document/load";
+import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
 import { updateInfo } from "../document/update-info";
+import { updatePage } from "../document/update-page";
 import { updatePdf } from "../document/update-pdf";
 import { addSignatureField, addTextField } from "../forms/add-field";
 import { fillForm } from "../forms/fill-form";
@@ -22,6 +23,7 @@ import { updateField } from "../forms/update-field";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import {
+  deref,
   PdfDict,
   PdfName,
   type PdfRef,
@@ -54,8 +56,8 @@ const OBJECTS: Record<number, string> = {
 const place = { x: 10, y: 10, width: 80, height: 20 };
 
 /** A form that one person has to fill in, and two have to sign */
-function makeForm(objects = OBJECTS): PdfDocument {
-  const pdf = loadPdf(makePdf({ objects }));
+function makeForm(objects = OBJECTS, options: LoadPdfOptions = {}): PdfDocument {
+  const pdf = loadPdf(makePdf({ objects }), options);
   const [page] = pdf.pages;
 
   addTextField(pdf, { name: "name", page, ...place });
@@ -70,18 +72,28 @@ function makeForm(objects = OBJECTS): PdfDocument {
 interface Scenario {
   document?: PdfDocument;
   allowedChanges?: AllowedChanges;
+  /** Whether the first signature leaves the file as it is */
+  incremental?: boolean;
 }
 
 /** Sign, change something in the signed file, and see what the first signature says to that. */
 async function changed(
   change: (pdf: PdfDocument) => unknown,
-  { document = makeForm(), allowedChanges }: Scenario = {},
+  { document = makeForm(), ...options }: Scenario = {},
 ): Promise<SignatureCheck & { list: string[] }> {
-  const pdf = loadPdf(await sign(document, signer, { field: "seller", allowedChanges }));
+  const told: string[] = [];
+  const pdf = loadPdf(await sign(document, signer, { field: "seller", ...options }), {
+    onError: ({ message }) => told.push(message),
+  });
 
   await change(pdf);
 
   const [first] = await checkSignatures(savePdf(pdf));
+
+  // Whoever saves the file hears of the same changes
+  expect(told.some(message => message.includes("not allow these changes"))).toBe(
+    first.problems.includes("later-changes"),
+  );
 
   return { ...first, list: first.laterChanges.map(item => Object.values(item).join(" ")).sort() };
 }
@@ -109,6 +121,13 @@ describe("later changes", () => {
       [["comment 1"], pdf => addNote(pdf.pages[1], { x: 0, y: 0, contents: "New" })],
       [["comment 0"], pdf => getAnnotations(pdf.pages[0])[0].dict.set("Contents", undefined)],
       [["comment 0"], pdf => removeAnnotation(pdf.pages[0], getAnnotations(pdf.pages[0])[0])],
+      // With the values that it has already
+      [
+        [],
+        ({ pages: [page] }) =>
+          updatePage(page, { rotation: page.rotation, mediaBox: page.mediaBox }),
+      ],
+      [["page 0"], pdf => updatePage(pdf.pages[0], { rotation: 90 })],
       [["page 1"], pdf => drawText(pdf.pages[1], { text: "not", x: 60, y: 80 })],
       [["other Pages", "page 2"], pdf => addPage(pdf)],
       [["other Pages", "page 1"], pdf => removePage(pdf, pdf.pages[1])],
@@ -122,6 +141,8 @@ describe("later changes", () => {
       ],
       // What comes last is on top
       [["page 0"], pdf => pdf.pages[0].dict.array("Annots")?.reverse()],
+      // One that was covered can be on top as well, if it is there again. Nobody heard of that
+      [["page 0"], ({ pages: [{ dict }] }) => dict.array("Annots")?.push(dict.array("Annots")![0])],
     ];
 
     for (const [expected, change] of cases) {
@@ -148,7 +169,8 @@ describe("later changes", () => {
     ];
 
     for (const [expected, change] of cases) {
-      const { list, problems } = await changed(change);
+      // In a new file, nothing leads to an object that is missing
+      const { list, problems } = await changed(change, { incremental: true });
 
       expect(list).toEqual(expected);
       expect(problems).toEqual(["later-changes"]);
@@ -285,7 +307,8 @@ describe("later changes", () => {
     }
 
     // Kradat itself refuses to sign what allows nothing, but only if the catalog says so as well
-    const document = makeForm();
+    const told: string[] = [];
+    const document = makeForm(OBJECTS, { onError: ({ message }) => told.push(message) });
     const params = new PdfDict({ P: 1 });
     const reference = new PdfDict({
       TransformMethod: PdfName.of("DocMDP"),
@@ -302,6 +325,9 @@ describe("later changes", () => {
       { field: "seller" },
     );
     await signAs(document, "buyer");
+    expect(told).toEqual([
+      'The signature "seller" does not allow these changes: the signature "buyer". Make these changes before the document is signed',
+    ]);
 
     const [first] = await checkSignatures(savePdf(document));
 
@@ -412,6 +438,76 @@ describe("later changes", () => {
       const { list } = await changed(change, { document: make() });
 
       expect(list).toEqual(expected);
+    }
+  });
+
+  // The missing tag was a change of what is read aloud, so no signature allowed this
+  it("are not the tags of comments that were removed", async () => {
+    const make = (): PdfDocument => {
+      const pdf = createPdf({ tagged: true });
+      const page = addPage(pdf);
+
+      drawText(page, { text: "Pay 100", x: 20, y: 20 });
+      addNote(page, { x: 9, y: 9, contents: "First" });
+      drawText(page, { text: "Pay 200", x: 20, y: 60 });
+      addNote(page, { x: 9, y: 50, contents: "Second" });
+      addSignatureField(pdf, { name: "seller", page }, place);
+
+      return pdf;
+    };
+    const tags = (pdf: PdfDocument): PdfDict[] => {
+      const root = pdf.catalog.dict("StructTreeRoot")!;
+
+      return (root.dict("K") ?? (deref(root.array("K")![0]) as PdfDict))
+        .array("K")!
+        .map(kid => deref(kid) as PdfDict);
+    };
+    const removeNote = ({ pages: [page] }: PdfDocument, i: number): void =>
+      removeAnnotation(page, getAnnotations(page)[i]);
+    const cases: [string[], (pdf: PdfDocument) => unknown][] = [
+      [["comment 0"], pdf => removeNote(pdf, 0)],
+      [
+        ["comment 0"],
+        pdf => {
+          removeNote(pdf, 1);
+          removeNote(pdf, 0);
+          addNote(pdf.pages[0], { x: 9, y: 90, contents: "Third" });
+        },
+      ],
+      // Another tag as well
+      [
+        ["comment 0", "other StructTreeRoot"],
+        pdf => {
+          const parent = tags(pdf)[0].dict("P")!;
+
+          removeNote(pdf, 0);
+          parent.set("K", parent.array("K")!.slice(1));
+        },
+      ],
+      // The comment is still there, and nobody hears it
+      [
+        ["other StructTreeRoot"],
+        pdf => {
+          const parent = tags(pdf)[0].dict("P")!;
+
+          parent.set(
+            "K",
+            parent.array("K")!.filter(kid => (deref(kid) as PdfDict).name("S") !== "Annot"),
+          );
+        },
+      ],
+    ];
+
+    expect(tags(make()).map(tag => tag.name("S"))).toContain("Annot");
+
+    for (const [expected, change] of cases) {
+      const { list, isIntact } = await changed(change, {
+        document: make(),
+        allowedChanges: "comments",
+      });
+
+      expect(list).toEqual(expected);
+      expect(isIntact).toBe(expected.length === 1 && expected[0] === "comment 0");
     }
   });
 

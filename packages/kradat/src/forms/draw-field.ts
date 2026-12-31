@@ -2,6 +2,7 @@
 
 import { canWrite, chooseFonts } from "../annotations/named-fonts";
 import type { Font } from "../fonts/font";
+import { drawObject } from "../graphics/draw-image";
 import { PdfError } from "../syntax/errors";
 import { PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
@@ -18,15 +19,16 @@ import {
   USUAL,
 } from "./field-text";
 import { type AnyField, toField } from "./fields";
-import type { Form } from "./form";
-import { type FieldNode, valueIn } from "./form-objects";
-import { type Frame, readFrame } from "./frame";
-import { drawButton, type MarkLook, markOfCode } from "./marks";
+import type { Form, PlaceOfField } from "./form";
+import { valueIn } from "./form-objects";
+import { drawFrame, type Frame, readFrame } from "./frame";
+import { fitWithIcon, iconOf } from "./icon-text";
+import { drawMark, type MarkLook, markOfCode } from "./marks";
 import { formatNumber } from "./number-format";
-import { type PdfButton, textOn } from "./push-button";
+import { type PdfButton, textFor } from "./push-button";
 import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
-import { drawWidget, setContent } from "./widget-look";
+import { drawWidget, pictureAt, setContent } from "./widget-look";
 
 /** What is in one of the places of a field */
 export type Content = (frame: Frame, widget: PdfDict) => Drawing;
@@ -38,79 +40,82 @@ const ALIGNS = ["left", "center", "right"] as const satisfies readonly FieldAlig
 
 /** Called before anything changes in a form. If the file leaves the look of the fields to viewers, it says it itself then. */
 export function changeForm(form: Form): void {
-  form.change(() => {
-    form.isOutdated = true;
-    form.objects.isLeftToViewer = false;
-    drawForViewer(form, () => redrawAll(form, form.nodes));
-  });
+  form.change(places => drawForViewer(form, places));
 }
 
 /**
  * Draw fields that come from a document that leaves this to the viewer. If this one said so as well,
  * the viewer would draw all of its other fields again.
  */
-export function drawCopied(form: Form, draw: () => void): void {
+export function drawCopied(form: Form, places: readonly PlaceOfField[]): void {
   const { isOutdated } = form;
 
   // Only these are. The others keep what the file draws, also if they are changed later
   form.isOutdated = true;
-  drawForViewer(form, draw);
+  drawAdded(form, places);
   form.isOutdated = isOutdated;
 }
 
-export function redrawAll(form: Form, nodes: readonly FieldNode[]): void {
-  for (const node of nodes) {
-    redraw(toField(form, node));
+/** Draw fields that have something new, and tell if this makes the viewer draw the form. */
+export function drawAdded(form: Form, places: readonly PlaceOfField[]): void {
+  const { context, isLeftToViewer } = form.objects;
+  const [wrong] = drawForViewer(form, places);
+
+  if (wrong && !isLeftToViewer) {
+    const { name, error } = wrong;
+    const message =
+      `The field "${name}" has letters that its font does not have, so viewers draw all fields of the form ` +
+      "themselves. To draw them with Kradat, use setFormFonts()";
+
+    context.warn(
+      error.code === "missing-glyph"
+        ? new PdfError("missing-glyph", message, { text: error.text })
+        : error,
+      [message],
+    );
   }
 }
 
-/** Draw fields for the viewer, or leave all to it if there are letters that no font has. */
-export function drawForViewer(form: Form, draw: () => void): void {
-  const { objects } = form;
-  const { context } = objects;
+/**
+ * Draw fields for the viewer, one place after the other. If some have letters that no font has, the file leaves the form to
+ * the viewer. Returns these fields, with what is wrong.
+ */
+function drawForViewer(
+  form: Form,
+  places: readonly PlaceOfField[],
+): Array<{ name: string; error: PdfError }> {
+  const { context } = form.objects;
+  const wrong: Array<{ name: string; error: PdfError }> = [];
 
   form.isRedrawing = true;
   // The viewer may know the letters that the fonts do not have
   context.isStrict = true;
 
   try {
-    draw();
-  } catch (error) {
-    if (!(error instanceof PdfError)) {
-      throw error;
-    }
+    for (const [node, widget] of places) {
+      try {
+        drawAt(toField(form, node), widget);
+      } catch (error) {
+        if (!(error instanceof PdfError)) {
+          throw error;
+        }
 
-    objects.isLeftToViewer = true;
+        wrong.push({ name: node.name, error });
+        form.leaveToViewer(widget);
+      }
+    }
   } finally {
     context.isStrict = false;
     form.isRedrawing = false;
   }
+
+  return wrong;
 }
 
 /** All fields are one of these. The class only has what they share. */
 const anyFieldOf = (field: PdfField): AnyField => field as AnyField;
 
-/** Draw a field with the value that it has. */
-export function redraw(field: PdfField): void {
-  const known = anyFieldOf(field);
-
-  switch (known.type) {
-    case "text":
-    case "dropdown":
-    case "list":
-      return prepareWrite(known, known.entry("V"), contentOf(known))();
-    case "checkbox":
-    case "radio":
-      return setState(known, known.state);
-    case "button":
-      // The others can show more than what the file says about them
-      return prepareText(known, { widgets: known.node.widgets.filter(isWithoutLook) })();
-    default:
-    // The look of a signature is all that there is
-  }
-}
-
-/** The same at one place only, which the field does not have to know yet. */
+/** Draw a field with the value that it has at one place, which the field does not have to know yet. */
 export function drawAt(field: PdfField, widget: PdfDict): void {
   const known = anyFieldOf(field);
 
@@ -124,10 +129,10 @@ export function drawAt(field: PdfField, widget: PdfDict): void {
       changeForm(known.form);
       return show(known, widget, known.state);
     case "button":
-      // It has a picture otherwise
+      // The others can show more than what the file says about them, such as a picture
       return isWithoutLook(widget) ? prepareText(known, { widgets: [widget] })() : undefined;
     default:
-    // A signature has no other places
+    // The look of a signature is all that there is
   }
 }
 
@@ -170,7 +175,8 @@ export function prepareDrawing(
     change?.();
 
     for (const { widget, frame, content } of drawings) {
-      setContent(form.objects.context, widget, frame, content, !form.isOutdated);
+      setContent(form.objects.context, widget, frame, content, !form.isOutdatedAt(widget));
+      form.takeFromViewer(widget);
     }
   };
 }
@@ -260,7 +266,7 @@ function lookFor(
 
   return {
     fonts: chooseFonts(text, look.fonts ?? field.fonts ?? named(), fonts),
-    size: look.size ?? size,
+    size: look.size === undefined ? size : look.size * objects.scaleAt(widget),
     color: look.color ?? color,
     align: look.align ?? ALIGNS[typeof align === "number" ? align : 0] ?? "left",
   };
@@ -297,22 +303,21 @@ export function prepareText(
   return prepareDrawing(
     button,
     (frame, widget) => {
-      const shown = text ?? textOn(widget);
+      const shown = text ?? textFor(widget);
+      // Viewers always write it in the middle
+      const style: FieldTextLook = { ...lookFor(button, shown, widget, look), align: "center" };
+      const icon = isAlone ? undefined : iconOf(widget);
 
-      // Viewers always write it in the middle. As large as possible would be a different size on every button
-      return fitLine(
-        shown,
-        frame,
-        { ...lookFor(button, shown, widget, look), align: "center" },
-        context,
-        USUAL,
-      );
+      // As large as possible would be a different size on every button
+      return icon
+        ? fitWithIcon(icon, shown, frame, widget, style, context)
+        : fitLine(shown, frame, style, context, USUAL);
     },
     {
       widgets,
       change: () => {
         for (const widget of isAlone ? widgets : []) {
-          const shown = text ?? textOn(widget);
+          const shown = text ?? textFor(widget);
 
           setOn(widget, { CA: shown ? PdfString.ofText(shown) : undefined });
         }
@@ -324,7 +329,7 @@ export function prepareText(
 /** Set what is on a button, which is then the same in all of its states. */
 export function setOn(
   widget: PdfDict,
-  entries: { CA?: PdfString | undefined; I?: PdfValue | undefined; TP?: number },
+  entries: { CA?: PdfValue | undefined; I?: PdfValue | undefined; TP?: number },
 ): void {
   // Several can have the same one, and only this one changes
   const look = widget.dict("MK")?.clone() ?? new PdfDict();
@@ -370,6 +375,7 @@ function show(
 
   drawStates(field, widget, own, isNew);
   widget.set("AS", PdfName.of(own === state ? own : "Off"));
+  field.form.takeFromViewer(widget);
 }
 
 /** Draw both states, if the file does not have them. */
@@ -383,10 +389,8 @@ function drawStates(
   const looks = widget.dict("AP")?.dict("N");
   const colors = widget.dict("MK");
   // Files of TCPDF have only the mark there, and leave the box around it to the viewer
-  const lacksFrame =
-    form.isOutdated &&
-    !looks?.stream("Off") &&
-    (colors?.has("BC") === true || colors?.has("BG") === true);
+  const hasColors = colors?.has("BC") === true || colors?.has("BG") === true;
+  const lacksFrame = form.isOutdatedAt(widget) && !looks?.stream("Off") && hasColors;
 
   if (looks?.stream(state) && !lacksFrame && !isNew) {
     return;
@@ -398,22 +402,33 @@ function drawStates(
     return;
   }
 
+  const { context } = form.objects;
   const { color, size } = form.objects.textStyleOf(chainAt(field, widget));
   const look: MarkLook = {
     style: markOfCode(textOf(colors?.get("CA"))) ?? (isRound ? "circle" : "check"),
     color,
     size,
-    isRound,
   };
+  const off = looks?.stream("Off");
+  // Many files say no colors, and have a box only in their drawings
+  const box = off && !hasColors ? pictureAt(context, frame, off) : undefined;
   const draw = (isOn: boolean) =>
-    drawWidget(form.objects.context, frame, stamp => {
-      drawButton(stamp, frame, look, isOn);
+    drawWidget(context, frame, stamp => {
+      if (box) {
+        drawObject(stamp, box, { x: 0, y: 0 });
+      } else {
+        drawFrame(stamp, frame, isRound);
+      }
+
+      if (isOn) {
+        drawMark(stamp, frame, look);
+      }
     });
 
   widget.set(
     "AP",
     new PdfDict({
-      N: new PdfDict({ [state]: draw(true), Off: looks?.stream("Off") ?? draw(false) }),
+      N: new PdfDict({ [state]: draw(true), Off: off ?? draw(false) }),
     }),
   );
 }

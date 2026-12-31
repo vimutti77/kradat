@@ -35,6 +35,9 @@ export interface SourceFile {
   xrefIsStream: boolean;
 }
 
+/** What a document has of the trailer of its file */
+const IN_TRAILER = ["Root", "Info", "ID"];
+
 /** Values nested deeper than this contain themselves */
 const MAX_DEPTH = 1000;
 
@@ -92,6 +95,36 @@ export class ObjectStore implements RefTarget {
     }
 
     store.openWithoutXref(file, header, password);
+
+    return store;
+  }
+
+  /** @internal A file as it is, for whoever wants to compare it with what the document is now. */
+  static ofSource(source: SourceFile, security: Security | undefined): ObjectStore {
+    const store = new ObjectStore();
+    // References lead to the objects of the store that they come from
+    const adopted = (value: PdfValue): PdfValue =>
+      value instanceof PdfRef
+        ? store.ref(value.num)
+        : Array.isArray(value)
+          ? value.map(adopted)
+          : value instanceof PdfDict
+            ? new PdfDict(
+                Object.fromEntries(value.entries().map(([key, item]) => [key, adopted(item)])),
+              )
+            : value;
+    const trailer = new PdfDict();
+
+    for (const [key, value] of source.trailer.entries()) {
+      trailer.set(key, adopted(value));
+    }
+
+    store.security = security;
+    store.rebase({ ...source, trailer });
+
+    for (const key of IN_TRAILER) {
+      store.trailer.set(key, trailer.raw(key));
+    }
 
     return store;
   }
@@ -174,6 +207,19 @@ export class ObjectStore implements RefTarget {
   /** @internal Whether an object was added, so that nothing in the file can refer to it. */
   isNew(num: number): boolean {
     return this.added.has(num);
+  }
+
+  /**
+   * @internal Whether the file has a value, also if it was changed or removed since. What never got a number was read
+   * inside of another object, because Kradat gives one to everything that it adds.
+   */
+  isInFile(value: PdfArray | PdfDict | PdfStream): boolean {
+    const ref = this.refOfValue.get(value);
+
+    return (
+      this.source !== undefined &&
+      (!ref || (this.source.entries.get(ref.num)?.type ?? "free") !== "free")
+    );
   }
 
   /** Remove an object. References to it then lead to null. */
@@ -264,6 +310,20 @@ export class ObjectStore implements RefTarget {
     const entry = this.source?.entries.get(num);
 
     return entry?.type === "plain" ? entry.gen : 0;
+  }
+
+  /**
+   * @internal Before the document goes on from a file that was written as a whole: that one has nothing of what is not used
+   * anymore. Somebody can still have it, such as a page that was removed, so it is read from the old file. It only
+   * comes back into a file if something leads to it again.
+   */
+  leaveSource({ entries }: SourceFile): void {
+    for (const num of this.numbers()) {
+      if (!entries.has(num)) {
+        this.get(num);
+        this.added.add(num);
+      }
+    }
   }
 
   /** @internal Go on with another file, which has the same objects. */
@@ -433,7 +493,7 @@ export class ObjectStore implements RefTarget {
       this.loaded.clear();
     }
 
-    for (const key of ["Root", "Info", "ID"]) {
+    for (const key of IN_TRAILER) {
       this.trailer.set(key, copyOf(trailer.raw(key) ?? null));
     }
   }
@@ -569,7 +629,12 @@ export function sameValue(a: PdfValue, b: PdfValue): boolean {
   }
 
   if (a instanceof PdfStream) {
-    return b instanceof PdfStream && sameDict(a.dict, b.dict) && sameBytes(a.data, b.data);
+    return (
+      b instanceof PdfStream &&
+      sameDict(a.dict, b.dict) &&
+      !a.lock === !b.lock &&
+      sameBytes(a.rawData, b.rawData)
+    );
   }
 
   return (

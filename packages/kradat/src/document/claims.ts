@@ -7,7 +7,7 @@
 import { PdfError } from "../syntax/errors";
 import { sameValue } from "../syntax/store";
 import { deref, PdfDict, PdfRef, PdfStream, type PdfValue, toDict } from "../syntax/values";
-import type { WriteOptions } from "../syntax/writer";
+import { usedChanges, type WriteOptions } from "../syntax/writer";
 import type { PdfDocument } from "./document";
 import type { SavePdfOptions } from "./save";
 import { claimedStandards, problemsOfFile, removeClaims, standardError } from "./standards";
@@ -91,7 +91,7 @@ function hasNewContent(pdf: PdfDocument): boolean {
   const { objects } = pdf.context;
   const known = contentOfForm(pdf);
 
-  return [...objects.changes()].some(
+  return [...usedChanges(objects)].some(
     ([num, value]) => !known.has(value) && !isHarmless(value, objects.read(num)),
   );
 }

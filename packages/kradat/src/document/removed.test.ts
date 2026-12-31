@@ -23,7 +23,8 @@ import { drawRectangle } from "../graphics/draw-shapes";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
-import { PdfDict, PdfName } from "../syntax/values";
+import { findInNameTree, readNameTree } from "../syntax/name-tree";
+import { PdfDict, PdfName, PdfString, toDict } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import {
   addBookmark,
@@ -441,6 +442,85 @@ describe("a change to what was removed", () => {
 
 // Viewers do nothing with a click on them, and nobody heard that. `extractPages()` always told it for links
 describe("what leads to a page that was removed", () => {
+  // Programs make the names from headings, so they said what the page was about
+  it("has no names anymore", () => {
+    const name = (i: number) => `Heading ${String(i).padStart(3, "0")}`;
+    const place = (i: number) =>
+      i % 4 === 0 ? `<</D[${3 + (i % 3)} 0 R/Fit]>>` : `[${3 + (i % 3)} 0 R/Fit]`;
+    const leaf = (from: number, count: number) =>
+      `<</Limits[(${name(from)})(${name(from + count - 1)})]/Names[${Array.from({ length: count }, (_, i) => `(${name(from + i)})${place(from + i)}`).join("")}]>>`;
+    const file = makePdf({
+      objects: {
+        1: "<</Type/Catalog/Pages 2 0 R/Names<</Dests 6 0 R/Pages<</Names[(Template)4 0 R]>>/JavaScript<</Names[(Script)<<>>]>>>>/Dests<</Old[4 0 R/Fit]/Kept[3 0 R/Fit]>>>>",
+        2: "<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3/MediaBox[0 0 200 100]>>",
+        3: "<</Type/Page/Parent 2 0 R/Annots[<</Type/Annot/Subtype/Link/Rect[0 0 9 9]/Dest(Heading 005)>><</Type/Annot/Subtype/Link/Rect[0 0 9 9]/Dest(Heading 001)>>]>>",
+        4: "<</Type/Page/Parent 2 0 R>>",
+        5: "<</Type/Page/Parent 2 0 R>>",
+        6: "<</Kids[7 0 R 8 0 R]>>",
+        // The second node only has a place on the page that goes
+        7: `<</Limits[(${name(0)})(${name(12)})]/Kids[9 0 R 10 0 R]>>`,
+        8: leaf(13, 1),
+        9: leaf(0, 9),
+        10: `<</Limits[(${name(10)})(${name(12)})]/Names[(${name(10)})[4 0 R/Fit](${name(12)})[3 0 R/Fit]]>>`,
+      },
+    });
+    const namesIn = (pdf: PdfDocument) => {
+      const names = pdf.catalog.dict("Names");
+
+      return [names?.dict("Dests"), names?.dict("Pages")].map(tree => [
+        ...readNameTree(tree).keys(),
+      ]);
+    };
+    const pdf = loadPdf(file);
+
+    removePage(pdf, pdf.pages[1]);
+
+    const saved = loadPdf(savePdf(pdf));
+    const left = [0, 2, 3, 5, 6, 8, 12].map(name);
+
+    expect(namesIn(saved)).toEqual([left, []]);
+    expect(saved.catalog.dict("Names")?.keys()).toEqual(["Dests", "JavaScript"]);
+    expect(saved.catalog.dict("Dests")?.keys()).toEqual(["Kept"]);
+
+    // All others are still found, by the first and the last name of each part of the tree
+    const tree = saved.catalog.dict("Names")?.dict("Dests");
+    const limits = (dict: PdfDict | undefined): unknown[] => [
+      dict?.array("Limits")?.map(limit => (limit as PdfString).text),
+      ...(dict?.array("Kids") ?? []).map(kid => limits(toDict(kid))),
+    ];
+
+    expect(limits(tree)).toEqual([
+      undefined,
+      [[name(0), name(12)], [[name(0), name(8)]], [[name(12), name(12)]]],
+    ]);
+
+    for (const found of left) {
+      expect(findInNameTree(tree, PdfString.ofText(found), () => new Map())).toBeDefined();
+    }
+
+    expect(
+      getAnnotations(saved.pages[0]).map(({ target }) =>
+        saved.pages.indexOf(target?.page as PdfPage),
+      ),
+    ).toEqual([1, -1]);
+    expect(warnings).toEqual([
+      "kradat: 1 link leads to pages that were removed, so nothing happens when somebody clicks on it",
+    ]);
+
+    // The last ones go with the tree
+    const all = loadPdf(file, { onWarning: () => undefined });
+
+    addPage(all);
+    all.pages.slice(0, 3).forEach(page => removePage(all, page));
+    expect(loadPdf(savePdf(all)).catalog.dict("Names")?.keys()).toEqual(["JavaScript"]);
+
+    // They are still in the file then, whatever the document says
+    const behind = loadPdf(file, { onWarning: () => undefined });
+
+    removePage(behind, behind.pages[1]);
+    expect(namesIn(loadPdf(savePdf(behind, { incremental: true })))[1]).toEqual(["Template"]);
+  });
+
   it("is told when the document is saved, because it can still change until then", () => {
     const pdf = createPdf();
     const [first, second, third] = [1, 2, 3].map(() => addPage(pdf));
@@ -476,11 +556,15 @@ describe("what leads to a page that was removed", () => {
     }
 
     savePdf(pdf);
-    expect(warnings).toEqual(
-      Array(3).fill(
-        "kradat: 1 link, 1 button and 1 bookmark lead to pages that were removed, so nothing happens when somebody clicks on them",
-      ),
-    );
+
+    const told =
+      "kradat: 1 link, 1 button and 1 bookmark lead to pages that were removed, so nothing happens when somebody clicks on them";
+
+    expect(warnings.filter(warning => !warning.includes("still in the file"))).toEqual([
+      told,
+      told,
+      told,
+    ]);
   });
 
   it("is not told if it leads to somewhere else by then, or led to nowhere before", () => {

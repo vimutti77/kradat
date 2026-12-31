@@ -1,12 +1,10 @@
 /** Removes what a page does not draw anymore from all lists that others draw with (ISO 32000-1, 7.8.3). */
 
-import { decodeStream } from "../syntax/filters";
 import type { ObjectStore } from "../syntax/store";
 import { deref, PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import type { DocumentContext } from "./context";
-import { joinContent } from "./page-content";
 import type { PageTree } from "./page-tree";
-import { drawnBy, maskOf, usedResources } from "./used-resources";
+import { drawingOf, drawnBy, maskOf, NOTHING, usedResources } from "./used-resources";
 
 interface Options {
   gone: ReadonlySet<PdfDict>;
@@ -80,6 +78,7 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
     users.get(object)?.forEach(user => leading.add(user));
   }
 
+  const pages = new Set(tree.entries.map(({ dict }) => dict));
   /** Lists for which nobody knows what is used. They wait until those of the others are ready */
   const unknown: Array<[owner: PdfDict, key: string, list: PdfDict]> = [];
 
@@ -87,10 +86,10 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
     const [resources, defaults] = [dict.dict("Resources"), dict.dict("DR")];
 
     if (resources && leading.has(resources)) {
-      const content = contentOf(dict, stream);
+      const drawing = drawingOf(dict, stream) ?? (pages.has(dict) ? NOTHING : undefined);
 
-      if (content) {
-        dict.set("Resources", usedResources(content, resources));
+      if (drawing) {
+        dict.set("Resources", usedResources(drawing, resources));
       } else {
         unknown.push([dict, "Resources", resources]);
       }
@@ -102,20 +101,6 @@ export function forgetObjects({ gone, objects, tree }: Options): void {
   }
 
   unknown.forEach(([dict, key, list]) => dict.set(key, without(list, gone)));
-}
-
-/** What a page, an object or a font draws with its resources. Undefined if nobody knows. */
-function contentOf(dict: PdfDict, stream: PdfStream | undefined): Uint8Array | undefined {
-  const contents = dict.get("Contents");
-  const parts = [
-    stream,
-    ...(Array.isArray(contents) ? contents : [contents]),
-    ...entriesOf(dict, "CharProcs").map(([, glyph]) => glyph),
-  ]
-    .map(deref)
-    .filter(part => part instanceof PdfStream);
-
-  return parts.length > 0 ? joinContent(parts.map(part => decodeStream(part).data)) : undefined;
 }
 
 /** A list without these objects, and without what draws them. */

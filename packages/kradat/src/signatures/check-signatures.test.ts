@@ -214,7 +214,7 @@ describe("checkSignatures", () => {
   });
 
   it("notices when what was signed has changed", async () => {
-    const file = await sign(load(), rsa, { reason: "Agreed" });
+    const file = await sign(load(), rsa, { reason: "Agreed", objectStreams: false });
     const text = textOf(file);
     const { isIntact, problems, certificate } = await checkOne(
       bytesOf(text.replace("[0 0 200 100]", "[0 0 200 900]")),
@@ -302,7 +302,7 @@ describe("checkSignatures", () => {
   });
 
   it("notices signatures that were put into the field of someone else", async () => {
-    const pdf = load();
+    const pdf = loadPdf(makePdf({ objects: ONE_PAGE }), { onError: () => undefined });
     const [page] = pdf.pages;
 
     addSignatureField(pdf, { name: "seller", page });
@@ -340,7 +340,7 @@ describe("checkSignatures", () => {
 
   it("checks each signature in the version that it was made for", async () => {
     const first = await sign(load(), rsa, { field: "z" });
-    const pdf = loadPdf(first);
+    const pdf = loadPdf(first, { onError: () => undefined });
 
     drawText(pdf.pages[0], { text: "Added", x: 0, y: 0 });
 

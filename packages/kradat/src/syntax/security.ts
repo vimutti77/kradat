@@ -4,7 +4,15 @@ import { ascii, randomBytes, sameBytes } from "./bytes";
 import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { needWord, PdfError, type Words } from "./errors";
 import { encodeText } from "./text-string";
-import { isName, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
+import {
+  isName,
+  passwordNeeded,
+  PdfDict,
+  PdfName,
+  PdfStream,
+  PdfString,
+  type PdfValue,
+} from "./values";
 
 type Method = "none" | "rc4" | "aes-128" | "aes-256";
 
@@ -335,13 +343,19 @@ export class Security {
   private constructor(
     /** The dictionary for the trailer */
     readonly dict: PdfDict,
-    private readonly key: Uint8Array,
+    /** Undefined if it takes the password to know it, and the document can be opened without */
+    private readonly key: Uint8Array | undefined,
     private readonly stringMethod: Method,
     private readonly streamMethod: Method,
     private readonly encryptMetadata: boolean,
     /** Whether the owner password was given, which allows everything */
     readonly isOwner: boolean,
   ) {}
+
+  /** Whether nobody gave the password, which only some streams need, such as attached files. */
+  get isLocked(): boolean {
+    return this.key === undefined;
+  }
 
   /** What the document allows without the owner password. */
   get permissions(): Required<Permissions> {
@@ -360,7 +374,10 @@ export class Security {
     };
   }
 
-  /** Read an encryption dictionary. Throws `password` if the password is not right. */
+  /**
+   * Read an encryption dictionary. Throws `password` if the password is not right, or if there is none, but the texts or
+   * the pages need it.
+   */
   static open(inFile: PdfDict, id: Uint8Array, password = ""): Security {
     const dict = inOne(inFile);
     const version = dict.number("V") ?? 0;
@@ -404,10 +421,29 @@ export class Security {
       }
     }
 
+    // Acrobat encrypts only the attachments if somebody wants that, and viewers open these files without asking
+    if (password === "" && stringMethod === "none" && streamMethod === "none") {
+      return new Security(
+        dict,
+        undefined,
+        stringMethod,
+        streamMethod,
+        settings.encryptMetadata,
+        false,
+      );
+    }
+
     throw new PdfError(
       "password",
       password === "" ? "The document needs a password" : "The password is wrong",
     );
+  }
+
+  /** Make sure that a new stream can be encrypted. Otherwise, only saving the document would find out. */
+  checkKeyFor({ dict }: PdfStream): void {
+    if (this.isLocked && this.methodFor(dict) !== "none") {
+      throw passwordNeeded();
+    }
   }
 
   /** Protect a document. */
@@ -490,11 +526,21 @@ export class Security {
 
   /** Decrypt the strings and data of an object that was just read. */
   decrypt(value: PdfValue, num: number, gen: number): PdfValue {
-    return this.apply(value, num, gen, decryptBytes);
+    const read = this.apply(value, num, gen, decryptBytes);
+
+    if (read instanceof PdfStream && this.isLocked && this.methodFor(read.dict) !== "none") {
+      read.lock = { generation: gen };
+    }
+
+    return read;
   }
 
   /** An encrypted copy of an object. */
   encrypt(value: PdfValue, num: number, gen: number): PdfValue {
+    if (value instanceof PdfStream && !value.lock) {
+      this.checkKeyFor(value);
+    }
+
     return this.apply(value, num, gen, encryptBytes);
   }
 
@@ -539,11 +585,12 @@ export class Security {
       return value;
     }
 
-    const method = this.methodFor(value.dict);
+    // Without the key, the data stays as it is
+    const method = this.isLocked ? "none" : this.methodFor(value.dict);
 
     return new PdfStream(
       visitDict(value.dict),
-      change(method, this.objectKey(method, num, gen), value.data),
+      change(method, this.objectKey(method, num, gen), value.rawData),
     );
   }
 
@@ -573,12 +620,14 @@ export class Security {
 
   /** Algorithm 1: every object has a key of its own, except with AES-256. */
   private objectKey(method: Method, num: number, gen: number): Uint8Array {
+    const { key: whole = new Uint8Array(0) } = this;
+
     if (method === "aes-256" || method === "none") {
-      return this.key;
+      return whole;
     }
 
     // With crypt filters, writers fill up a shorter key, which the specification does not say
-    const key = this.dict.number("V") === 4 ? concat(this.key, NO_IV).subarray(0, 16) : this.key;
+    const key = this.dict.number("V") === 4 ? concat(whole, NO_IV).subarray(0, 16) : whole;
 
     return md5(
       concat(

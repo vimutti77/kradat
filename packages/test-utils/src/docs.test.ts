@@ -111,7 +111,7 @@ const k = {
 const contractFile = await (async () => {
   const pdf = loadPdf(makeForm());
 
-  await kradat.sign(pdf, signer);
+  await kradat.sign(pdf, signer, { allowedChanges: "forms" });
   fillForm(pdf, { agree: true });
 
   return kradat.sign(pdf, signer);

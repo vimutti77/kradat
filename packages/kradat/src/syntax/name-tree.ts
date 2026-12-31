@@ -1,7 +1,7 @@
 /** Name trees: sorted maps from strings to objects (ISO 32000-1, 7.9.6). */
 
 import type { ObjectStore } from "./store";
-import { deref, PdfDict, PdfString, type PdfValue, toDict } from "./values";
+import { deref, PdfDict, PdfName, PdfString, type PdfValue, toDict } from "./values";
 
 /** Entries in one node */
 const NODE_SIZE = 64;
@@ -11,6 +11,18 @@ const MAX_DEPTH = 32;
 /** All entries, by the text of their names. The first one counts if there are several. */
 export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
   const entries = new Map<string, PdfValue>();
+
+  for (const [name, value] of nameTreeEntries(root)) {
+    if (!entries.has(name)) {
+      entries.set(name, value);
+    }
+  }
+
+  return entries;
+}
+
+/** All entries, also several with the same name, which damaged files have. */
+export function* nameTreeEntries(root: PdfDict | undefined): Generator<[string, PdfValue]> {
   const seen = new Set<PdfDict>();
   const queue = root ? [root] : [];
 
@@ -26,8 +38,8 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
     for (let i = 0; i + 1 < names.length; i += 2) {
       const name = deref(names[i]);
 
-      if (name instanceof PdfString && !entries.has(name.text)) {
-        entries.set(name.text, names[i + 1]);
+      if (name instanceof PdfString || name instanceof PdfName) {
+        yield [name.text, names[i + 1]];
       }
     }
 
@@ -39,8 +51,6 @@ export function readNameTree(root: PdfDict | undefined): Map<string, PdfValue> {
       }
     }
   }
-
-  return entries;
 }
 
 /**
@@ -100,6 +110,50 @@ function order(value: PdfValue | undefined, name: Uint8Array): number {
   const other = deref(value);
 
   return other instanceof PdfString ? compareBytes(other.bytes, name) : NaN;
+}
+
+/**
+ * Remove entries by their values. All others stay as they are, also with names that are no text, which `writeNameTree()`
+ * would write in another way.
+ *
+ * @returns Whether anything is left
+ */
+export function removeFromNameTree(
+  node: PdfDict,
+  isGone: (value: PdfValue) => boolean,
+  depth = 0,
+): boolean {
+  const names = node.array("Names");
+  const kids = node.array("Kids");
+  const left = names?.filter((_, i) => !isGone(names[i | 1] ?? null));
+  // Damaged files can have nodes that contain themselves
+  const leftKids = kids?.filter(kid => {
+    const dict = toDict(kid);
+
+    return !dict || depth > MAX_DEPTH || removeFromNameTree(dict, isGone, depth + 1);
+  });
+
+  if (left && left.length !== names?.length) {
+    node.set("Names", left);
+  }
+
+  if (leftKids && leftKids.length !== kids?.length) {
+    node.set("Kids", leftKids);
+  }
+
+  // The first and the last name. A node above has them from those below it
+  if (node.has("Limits")) {
+    const [first, last] = [leftKids?.[0], leftKids?.at(-1)].map(
+      (kid, i) => toDict(kid)?.array("Limits")?.[i],
+    );
+    const limits = left && left.length > 0 ? [left[0], left[left.length - 2]] : [first, last];
+
+    if (limits.every(limit => limit !== undefined)) {
+      node.set("Limits", limits);
+    }
+  }
+
+  return (left?.length ?? 0) > 0 || (leftKids?.length ?? 0) > 0;
 }
 
 /** Make a tree. Gives undefined if there is nothing to put into it. */

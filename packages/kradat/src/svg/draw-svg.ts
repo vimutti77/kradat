@@ -7,7 +7,7 @@ import type { FontChoice } from "../graphics/text-layout";
 import { checkPlace, fitOf } from "../graphics/values";
 import { PdfError, type Reporter, reportValue, whatIs } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
-import { Painter } from "./draw";
+import { isTooLarge, Painter } from "./draw";
 import { loadSvg, Svg } from "./svg-file";
 
 type NamedFonts = NonNullable<DrawSvgOptions["fonts"]>;
@@ -115,7 +115,7 @@ export function drawSvg(canvas: Canvas, svg: PlacedSvg, options: DrawSvgOptions 
         try {
           painter.drawRoot({ x: 0, y: 0, ...size });
         } catch (error) {
-          if (!(error instanceof PdfError) || error.code !== "too-large") {
+          if (!isTooLarge(error)) {
             throw error;
           }
 

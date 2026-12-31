@@ -2,6 +2,7 @@
 
 import type { ObjectStore } from "../syntax/store";
 import { deref, isName, PdfDict, PdfName, PdfRef, type PdfValue } from "../syntax/values";
+import { PAGE_SIZES } from "./page-size";
 
 /** Entries that a page takes from the nodes above it if it has none itself */
 const INHERITABLE = ["Resources", "MediaBox", "CropBox", "Rotate"];
@@ -268,11 +269,22 @@ export class PageTree {
 
   /** Keep a new page from taking entries that were not meant for it. */
   private shield(page: PdfDict, parent: PdfDict): void {
-    const seen = new Set<PdfDict>();
+    const nodes = new Set<PdfDict>();
 
-    for (let node: PdfDict | undefined = parent; node && !seen.has(node);) {
-      seen.add(node);
+    for (let node: PdfDict | undefined = parent; node && !nodes.has(node);) {
+      nodes.add(node);
+      node = node.dict("Parent");
+    }
 
+    // Damaged files can have a page without a size, which viewers show with the most common one
+    if (
+      !page.has("MediaBox") &&
+      [...nodes].some(node => node.has("MediaBox") || node.has("CropBox"))
+    ) {
+      page.set("MediaBox", [0, 0, ...PAGE_SIZES.letter]);
+    }
+
+    for (const node of nodes) {
       if (node.has("Rotate") && !page.has("Rotate")) {
         page.set("Rotate", 0);
       }
@@ -284,8 +296,6 @@ export class PageTree {
       if (node.has("Resources") && !page.has("Resources")) {
         page.set("Resources", new PdfDict());
       }
-
-      node = node.dict("Parent");
     }
   }
 

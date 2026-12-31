@@ -1,11 +1,13 @@
 /** Copies what lies on pages from one document to another, with the form fields. */
 
 import { actionsIn } from "../annotations/actions";
-import { readDefaultAppearance } from "../annotations/default-appearance";
-import { changeForm, drawCopied, redrawAll } from "../forms/draw-field";
+import { readDefaultAppearance, writeDefaultAppearance } from "../annotations/default-appearance";
+import { getStandardFont } from "../fonts/font";
+import { changeForm, drawCopied } from "../forms/draw-field";
+import { nameOfFont } from "../forms/field-fonts";
 import { separate } from "../forms/field-place";
 import { type AnyField, toField } from "../forms/fields";
-import { type Form, type Lookup, lookupOf, nodesAt } from "../forms/form";
+import { type Form, type Lookup, lookupOf, nodesAt, placesOf } from "../forms/form";
 import {
   chainOf,
   dictsIn,
@@ -27,6 +29,8 @@ export interface PageCopy {
   from: PdfDict;
   dict: PdfDict;
   ref: PdfRef;
+  /** Copies everything but the annotations. What happens when the page opens can refer to those, so they come first */
+  copyRest: () => void;
 }
 
 export interface Renamed {
@@ -115,8 +119,8 @@ class AnnotationCopier {
   private readonly tops = new Map<PdfDict, PdfDict>();
   /** What an object in the target was in the source */
   private readonly originals = new Map<PdfValue, PdfDict>();
-  /** Copies that are below a field that was there before */
-  private readonly below: PdfDict[] = [];
+  /** Those that are below a field that was there before, and their copies */
+  private readonly below = new Map<PdfDict, PdfDict>();
   private readonly source: FormObjects;
   private readonly target: Form;
   private readonly copier: ObjectCopier;
@@ -143,6 +147,10 @@ class AnnotationCopier {
       });
 
       page.dict.set("Annots", list.length > 0 ? list : undefined);
+    }
+
+    for (const page of pages) {
+      page.copyRest();
     }
 
     const onPages = nodesAt(lookup, [...this.annotations.keys()]);
@@ -239,16 +247,13 @@ class AnnotationCopier {
     changeForm(target);
 
     for (const { from, dict } of places) {
+      dict.delete("DA");
+      dict.delete("Q");
       const chain = from === node.chain[0] ? node.chain : [from, ...node.chain];
 
-      // How the text looks is said for the field, or for the whole form
-      for (const key of ["DA", "Q"]) {
-        const value = valueIn(chain, key) ?? source.dict?.get(key);
-
-        dict.set(key, value && this.copier.copy(value));
-      }
-
+      this.keepLook(chain, [dict, ...field.node.chain]);
       this.keepFont(dict);
+      this.keepDefault(chain, [dict, ...field.node.chain]);
     }
 
     mergeFields(field, toField(this.options.source, node), places, !source.isLeftToViewer, value =>
@@ -308,7 +313,7 @@ class AnnotationCopier {
 
     if (group) {
       this.assign(above[0], this.copier.to.refOf(group));
-      this.below.push(dict);
+      this.below.set(from, dict);
     } else if (!parent) {
       this.tops.set(from, dict);
     }
@@ -363,13 +368,8 @@ class AnnotationCopier {
       }
     }
 
-    for (const top of [...this.tops.values(), ...this.below]) {
-      // What the form says for all fields can be something else in the other document
-      for (const key of ["DA", "Q"]) {
-        if (!top.has(key) && old?.has(key)) {
-          top.set(key, copier.copy(old.raw(key) ?? null));
-        }
-      }
+    for (const [from, copy] of [...this.tops, ...this.below]) {
+      this.keepLook(chainOf(from), chainOf(copy));
     }
 
     for (const dict of new Set([
@@ -381,6 +381,10 @@ class AnnotationCopier {
       this.keepFont(dict);
     }
 
+    for (const [from, copy] of [...this.tops, ...this.below]) {
+      this.keepDefault(chainOf(from), chainOf(copy));
+    }
+
     form.set("Fields", [
       ...(form.array("Fields") ?? []),
       ...[...this.tops.values()].map((top): PdfValue => copier.to.refOf(top) ?? top),
@@ -390,13 +394,8 @@ class AnnotationCopier {
 
     if (isLeftToViewer && isFirst) {
       target.objects.isLeftToViewer = true;
-    } else if (isLeftToViewer && !target.objects.isLeftToViewer) {
-      drawCopied(target, () =>
-        redrawAll(
-          target,
-          nodes.map(node => this.copyOf(node)),
-        ),
-      );
+    } else if (isLeftToViewer && !target.isLeftToViewer) {
+      drawCopied(target, placesOf(nodes.map(node => this.copyOf(node))));
     }
   }
 
@@ -541,6 +540,50 @@ class AnnotationCopier {
           new PdfDict(Object.fromEntries(events.map(([key, item]) => [key, change(item)]))),
         );
       }
+    }
+  }
+
+  /**
+   * Let the text of a field look as before. That is said for the field, for one above it, or for the whole form, which
+   * can be something else in the other document.
+   */
+  private keepLook(chain: readonly PdfDict[], copies: readonly PdfDict[]): void {
+    const { copier, source, target } = this;
+    const [copy] = copies;
+
+    for (const key of ["DA", "Q"]) {
+      const value = valueIn(chain, key) ?? source.dict?.get(key);
+
+      if (!copy.has(key) && value !== undefined) {
+        copy.set(key, copier.copy(value));
+      }
+    }
+
+    // It begins at the left if nothing says something else (Table 222)
+    if (
+      (valueIn(chain, "Q") ?? source.dict?.get("Q") ?? 0) === 0 &&
+      (valueIn(copies, "Q") ?? target.objects.dict?.get("Q"))
+    ) {
+      copy.set("Q", 0);
+    }
+  }
+
+  /**
+   * Let a field look as before that says no font, no size and no color. The standard asks for them, but not all files
+   * have them, and the other form can say them for all of its fields.
+   */
+  private keepDefault(chain: readonly PdfDict[], copies: readonly PdfDict[]): void {
+    const { objects } = this.target;
+    const isSaid = (valueIn(chain, "DA") ?? this.source.dict?.get("DA")) !== undefined;
+
+    if (!isSaid && (valueIn(copies, "DA") ?? objects.dict?.get("DA"))) {
+      // The usual name can stand for another font there
+      const font = nameOfFont(objects, getStandardFont("Helvetica"));
+
+      copies[0].set(
+        "DA",
+        writeDefaultAppearance({ ...readDefaultAppearance(undefined), font }, objects.context),
+      );
     }
   }
 

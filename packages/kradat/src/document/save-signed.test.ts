@@ -2,6 +2,7 @@ import { bytesOf, makePdf, ONE_PAGE, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addSignatureField, addTextField } from "../forms/add-field";
+import { fillForm } from "../forms/fill-form";
 import { getFields, getSignatureField } from "../forms/get-fields";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
@@ -10,8 +11,9 @@ import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
+import { drawPage } from "./draw-page";
 import { loadPdf } from "./load";
-import { addPage } from "./pages";
+import { addPage, removePage } from "./pages";
 import { protectPdf } from "./protect";
 import { savePdf } from "./save";
 import { saveSignedPdf, type SaveSignedPdfOptions, type SignatureParts } from "./save-signed";
@@ -91,11 +93,78 @@ describe("saveSigned", () => {
     expect(loadPdf(file).isSigned).toBe(true);
   });
 
-  it("leaves the file that it signs as it was", async () => {
-    const original = makePdf({ objects: ONE_PAGE });
-    const { file } = await sign(loadPdf(original));
+  it("writes the file as savePdf() does", async () => {
+    const original = makePdf({ objects: { ...ONE_PAGE, 9: "(Not used anymore)" } });
+    const isKept = async (options?: SaveSignedPdfOptions): Promise<boolean> => {
+      const { file } = await sign(loadPdf(original), options);
 
-    expect(file.subarray(0, original.length)).toEqual(original);
+      return textOf(file).startsWith(textOf(original));
+    };
+
+    expect(await isKept()).toBe(false);
+    expect(await isKept({ incremental: false })).toBe(false);
+    expect(await isKept({ incremental: true })).toBe(true);
+
+    const [packed, plain] = [
+      (await sign(loadPdf(original))).file,
+      (await sign(loadPdf(original), { objectStreams: false })).file,
+    ];
+
+    expect(textOf(packed)).toContain("/ObjStm");
+    expect(textOf(plain)).not.toContain("/ObjStm");
+    expect(textOf(plain)).not.toContain("Not used anymore");
+
+    // Whoever has signed already needs the file as it is
+    const signed = loadPdf(plain);
+    const { file } = await sign(signed);
+
+    expect(file.subarray(0, plain.length)).toEqual(plain);
+    expect((await failure(sign(signed, { incremental: false }))).message).toBe(
+      "The document already has signatures, and a new file would make them invalid. Sign it without `incremental: false`",
+    );
+    expect((await failure(sign(createPdf(), { incremental: true }))).message).toContain(
+      "without pages",
+    );
+  });
+
+  // The file was written without them, and the next version had them again
+  it("does not bring back what was removed", async () => {
+    const removed = "BT (Removed) Tj ET";
+    const warnings: string[] = [];
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          2: "<</Type/Pages/Kids[3 0 R 8 0 R]/Count 2>>",
+          8: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 90 90]/Contents 9 0 R>>",
+          9: `<</Length ${removed.length}>>stream\n${removed}\nendstream`,
+        },
+      }),
+      { onWarning: ({ message }) => warnings.push(message) },
+    );
+    const [first, second] = pdf.pages;
+
+    // It was read, so it is one of the objects of the document
+    extractText(second);
+    removePage(pdf, second);
+    addTextField(pdf, { name: "name", page: first, x: 0, y: 0, width: 80, height: 30 });
+    fillForm(pdf, { name: "Before" });
+    fillForm(pdf, { name: "Mali" });
+
+    const { file } = await sign(pdf, { allowedChanges: "forms" });
+
+    fillForm(pdf, { name: "Somchai" });
+
+    const later = (await sign(pdf)).file;
+
+    expect(textOf(file)).not.toContain("Removed");
+    expect(textOf(later).slice(file.length)).not.toContain("Removed");
+    expect(textOf(later).slice(file.length)).not.toContain("(Before)");
+    expect(warnings).toEqual([]);
+
+    // But whoever has the page can still draw it
+    drawPage(first, { page: second, x: 0, y: 0 });
+    expect(textOf(savePdf(pdf, { incremental: false, objectStreams: false }))).toContain("Removed");
   });
 
   it("goes on from the signed file", async () => {
@@ -230,7 +299,9 @@ describe("saveSigned", () => {
 
   it("keeps what is changed while it waits, for the next version", async () => {
     // New objects got numbers that the signed file has for its object streams
-    for (const pdf of [load(), createPdf()]) {
+    const quiet = { onError: () => undefined };
+
+    for (const pdf of [loadPdf(makePdf({ objects: ONE_PAGE }), quiet), createPdf(quiet)]) {
       addPage(pdf, { size: { width: 50, height: 50 } });
 
       const file = await saveSignedPdf(pdf, {
@@ -279,7 +350,7 @@ describe("saveSigned", () => {
 
     expect(reference.name("TransformMethod")).toBe("DocMDP");
     expect(reference.dict("TransformParams")?.number("P")).toBe(2);
-    expect(textOf(file)).toMatch(/\/Perms<<\/DocMDP \d+ 0 R>>/);
+    expect(loadPdf(file).catalog.dict("Perms")?.dict("DocMDP")?.array("Reference")).toBeDefined();
 
     // The first signature allows more of them
     await sign(pdf);
@@ -293,7 +364,9 @@ describe("saveSigned", () => {
     const pdf = loadPdf((await sign(load(), { allowedChanges: "nothing" })).file);
 
     expect((await failure(sign(pdf))).message).toContain("does not allow changes");
-    await sign(pdf, { entries: { ...ENTRIES, Type: PdfName.of("DocTimeStamp") } });
+    await sign(pdf, {
+      entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
+    });
     expect(getFields(pdf)).toHaveLength(2);
   });
 

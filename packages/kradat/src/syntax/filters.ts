@@ -4,7 +4,7 @@ import { ByteBuffer } from "./bytes";
 import { CHAR_CLASS, HEX_VALUE, SPACE } from "./chars";
 import { PdfError } from "./errors";
 import { optionsOf, reporterOf } from "./options";
-import { deref, type PdfDict, PdfName, type PdfStream, toDict } from "./values";
+import { deref, type PdfDict, PdfName, PdfStream, toDict } from "./values";
 import { inflate } from "./zlib";
 
 /** Decoded streams larger than this are refused, unless the caller sets another limit */
@@ -53,6 +53,28 @@ export function filtersOf(dict: PdfDict): Filter[] {
         }
       : [],
   );
+}
+
+/**
+ * A stream without the filter that chooses how it is encrypted (7.4.10). The filter names one of the methods of its file, so it
+ * means nothing in another one. With another protection, the stream would not be encrypted at all.
+ */
+export function withoutCrypt(stream: PdfStream): PdfStream {
+  const filters = filtersOf(stream.dict);
+  const left = filters.filter(({ name }) => name !== "Crypt");
+
+  if (left.length === filters.length) {
+    return stream;
+  }
+
+  const names = left.map(({ name }) => PdfName.of(name));
+  const params = left.map(filter => filter.params ?? null);
+  const dict = stream.dict
+    .clone()
+    .set("Filter", names.length > 0 ? names : undefined)
+    .set("DecodeParms", params.some(Boolean) ? params : undefined);
+
+  return new PdfStream(dict, stream.data);
 }
 
 /** The data of a stream, without its filters */
@@ -281,8 +303,12 @@ function undoPredictor(data: Uint8Array, params: PdfDict | undefined): Uint8Arra
   const colors = clamp(params.number("Colors"), 1, 256);
   const bitsPerComponent = clamp(params.number("BitsPerComponent"), 8, 16);
   const columns = clamp(params.number("Columns"), 1, 1 << 26);
-  const pixelBytes = Math.max(1, (colors * bitsPerComponent) >> 3);
-  const rowBytes = Math.ceil((colors * bitsPerComponent * columns) / 8);
+  const pixelBytes = Math.ceil((colors * bitsPerComponent) / 8);
+  // In damaged files, a row can be longer than all of the data, and too long for the memory
+  const rowBytes = Math.min(
+    Math.ceil((colors * bitsPerComponent * columns) / 8),
+    Math.max(1, data.length),
+  );
 
   return predictor === 2
     ? undoTiffPredictor(data, rowBytes, colors, bitsPerComponent)

@@ -1,6 +1,6 @@
 /** Colors, with components from 0 to 1. */
 
-import { type Reporter, reportValue } from "../syntax/errors";
+import { inFull, type Reporter, reportValue } from "../syntax/errors";
 
 export type Color =
   /** As in CSS: `#f00` or `#ff0000` */
@@ -58,7 +58,7 @@ function validComponents(
   const components = typeof color === "string" ? parseHex(color) : partsOf(color);
 
   if (!components) {
-    const given = typeof color === "string" ? color : JSON.stringify(color);
+    const given = typeof color === "string" ? color : inFull(color);
 
     reportValue(reporter, `This is not a color: ${given}. Write #rgb or #rrggbb`, outcome);
 

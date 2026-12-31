@@ -131,10 +131,24 @@ Some signatures cannot be extended:
 - If an authority does not answer, there is an error with the code `network`, so that you never get a file with
   something missing.
 
+## Keep the original file
+
+For the first signature, `sign()` writes a new file, as [`savePdf()`](documents.md#open-and-save) does. The new file
+contains nothing that you removed from the document. To keep the original file and add the signature at its end, use
+`incremental: true`:
+
+```ts
+const signer = await k.loadP12(p12File, "password");
+const bytes = await k.sign(k.loadPdf(file), signer, { incremental: true });
+```
+
+`sign()` and `timestampPdf()` have both options of `savePdf()`, with the same defaults.
+
 ## Sign more than once
 
-Each signature covers the document as it was at that time. `sign()` and `savePdf()` add later changes at the end of the
-file, so earlier signatures stay valid. If others have to do more than sign, the first signature has to allow it:
+Each signature covers the document as it was at that time. After the first signature, `sign()` and `savePdf()` add all
+changes at the end of the file, so earlier signatures stay valid. If others have to do more than sign, the first
+signature has to allow it:
 
 ```ts
 const pdf = k.loadPdf(formFile);
@@ -155,6 +169,17 @@ const bytes = await k.sign(pdf, signer, { field: "buyer" });
 Without `allowedChanges`, others may sign, but programs do not agree on which other changes are fine.
 
 ### When signatures would break
+
+If you change something that a signature does not allow, there is [an error during
+development](documents.md#errors-in-development-and-production) when you save or sign the document. In production, there
+is a warning, and Kradat saves the changes. The signature is then no longer valid. The message names the signature and
+the changes, and the same changes make `checkSignatures()` report [`later-changes`](#changes-after-signing).
+
+To avoid this error, do one of the following:
+
+- Make all changes before the first signature.
+- Allow filling in the form or adding comments with `allowedChanges`.
+- Write a new file without valid signatures, with `incremental: false`. This is a warning, and no error.
 
 If the file is damaged, or if you call `protectPdf()`, Kradat cannot add the changes at the end of the file, and has to
 write a new file. That breaks the existing signatures. In this case, `sign()` throws an error. `savePdf()` only gives a

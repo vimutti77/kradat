@@ -58,20 +58,31 @@ export class PageList {
   /** Put a page into the list. Its number is not changed. */
   insert(page: PdfPage, at: number): void {
     this.tree.insert(page.entry, at);
+
+    if (at === this.items.length && !this.isReordered) {
+      // All numbers go on to mean the same pages, and one that had no page means this one
+      this.counted = undefined;
+    } else {
+      this.count();
+    }
+
     this.own().splice(at, 0, page);
   }
 
   remove(index: number): void {
     this.numbers.remove(index);
     this.tree.remove(index);
+    this.count();
     this.own().splice(index, 1);
   }
 
   move(from: number, to: number): void {
-    const items = this.own();
-
+    this.count();
     this.numbers.move(from, to);
     this.tree.insert(this.tree.remove(from), to);
+
+    const items = this.own();
+
     items.splice(to, 0, ...items.splice(from, 1));
   }
 
@@ -86,13 +97,14 @@ export class PageList {
     return index;
   }
 
-  /** The list, to change it. It is only copied if a caller has it, or for `numbered()`. */
+  /** Remember what the numbers of pages in the file mean, before that changes. */
+  private count(): void {
+    this.counted ??= [...this.items];
+  }
+
+  /** The list, to change it. It is only copied if a caller has it. */
   private own(): PdfPage[] {
-    const isFirst = this.counted === undefined;
-
-    this.counted ??= this.items;
-
-    if (this.isShared || isFirst) {
+    if (this.isShared) {
       this.items = [...this.items];
       this.isShared = false;
     }

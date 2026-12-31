@@ -22,8 +22,9 @@ const NO_TEXTS: ReadonlySet<string> = new Set([
   // True or false
   ...["accessibility", "annotate", "assemble", "autoTag", "baseline", "bold", "comb"],
   ...["continuePageLabels", "copy", "detectColumns", "editable", "ellipsis", "fillForms", "hollow"],
-  ...["incremental", "isolate", "italic", "keepBookmarks", "keepOriginal", "keepPageLabels"],
-  ...["keepTags", "landscape", "locked", "matchCase", "mergeFields", "modify", "multiline"],
+  ...["incremental", "isolate", "italic", "keepBookmarks", "keepOriginal", "keepOutputIntents"],
+  ...["keepPageLabels", "keepPieceInfo", "keepTags", "keepViewerPreferences"],
+  ...["landscape", "locked", "matchCase", "mergeFields", "modify", "multiline"],
   ...[
     "multiple",
     "objectStreams",

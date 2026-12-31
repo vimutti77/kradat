@@ -9,6 +9,7 @@ import { readContent } from "../graphics/read-content";
 import { PdfStamp } from "../graphics/stamp";
 import { ByteBuffer } from "../syntax/bytes";
 import { decodeStream } from "../syntax/filters";
+import type { ObjectStore } from "../syntax/store";
 import { PdfDict, PdfName, type PdfRef, PdfStream } from "../syntax/values";
 import type { Drawing } from "./field-text";
 import { drawFrame, type Frame, readFrame, visibleBox } from "./frame";
@@ -57,29 +58,48 @@ export function setLook(
 }
 
 /** Show the picture of a field in another place, as large as that is. */
-export function copyPicture(context: DocumentContext, widget: PdfDict, picture: PdfStream): void {
+export function copyPicture(
+  context: DocumentContext,
+  widget: PdfDict,
+  picture: PdfStream,
+): PdfRef | undefined {
+  const frame = readFrame(widget);
+  const drawing = pictureAt(context, frame, picture);
+
+  return drawing && drawWidget(context, frame, stamp => drawObject(stamp, drawing, { x: 0, y: 0 }));
+}
+
+/** The picture of a field, as large as this one or another one is. Undefined if nobody could see it. */
+export function pictureAt(
+  context: DocumentContext,
+  { width, height }: Frame,
+  picture: PdfStream,
+): Drawable | undefined {
   const box = boxFromArray(picture.dict.numbers("BBox"));
   // The page of the other one can be turned in another way
   const upright = (Matrix.from(picture.dict.numbers("Matrix")) ?? Matrix.identity).inverse;
-  const frame = readFrame(widget);
-  const { width, height } = frame;
 
-  if (!box || !upright || width <= 0 || height <= 0) {
-    return;
+  return box && box.width > 0 && box.height > 0 && upright && width > 0 && height > 0
+    ? {
+        ref: formRef(picture, context.objects),
+        ...{ width, height },
+        toUnit: upright.andThen(toUnitOf(box)),
+      }
+    : undefined;
+}
+
+/** The reference to a drawing, for what draws it. */
+export function formRef(drawing: PdfStream, objects: ObjectStore): PdfRef {
+  // Annotations do not need them, but other objects do
+  if (!drawing.dict.has("Subtype")) {
+    drawing.dict.set("Type", PdfName.of("XObject")).set("Subtype", PdfName.of("Form"));
   }
 
-  const drawing: Drawable = {
-    ref: context.objects.refOf(picture) ?? context.objects.add(picture),
-    ...{ width, height },
-    toUnit: upright.andThen(toUnitOf(box)),
-  };
-  const look = drawWidget(context, frame, stamp => drawObject(stamp, drawing, { x: 0, y: 0 }));
-
-  widget.set("AP", new PdfDict({ N: look }));
+  return objects.refOf(drawing) ?? objects.add(drawing);
 }
 
 /** From the units of a drawing to a square with the size 1, for which the way down is y. */
-const toUnitOf = ({ x, y, width, height }: Box): Matrix =>
+export const toUnitOf = ({ x, y, width, height }: Box): Matrix =>
   Matrix.translate(-x, -y)
     .andThen(Matrix.scale(1 / width, -1 / height))
     .andThen(Matrix.translate(0, 1));
@@ -184,11 +204,72 @@ function backgroundOf(
     BBox: [box.x, box.y, box.x + box.width, box.y + box.height],
     Resources: old.dict.raw("Resources"),
   });
+  let drawing = new PdfStream(dict, rest.finish());
+  const seen = new Set<PdfStream>();
+
+  // From the second change on, it is the drawing that this function made before. One more around it each time would be too
+  // many for viewers
+  for (
+    let inner = onlyDrawingIn(drawing);
+    inner && !seen.has(inner);
+    inner = onlyDrawingIn(inner)
+  ) {
+    seen.add(inner);
+    drawing = inner;
+  }
 
   return {
-    ref: context.objects.add(new PdfStream(dict, rest.finish())),
+    ref: context.objects.refOf(drawing) ?? context.objects.add(drawing),
     width: frame.width,
     height: frame.height,
-    toUnit: toUnitOf(box),
+    toUnit: toUnitOf(boxFromArray(drawing.dict.numbers("BBox")) ?? box),
   };
+}
+
+/** The drawing in another one that has nothing else, and is as large. */
+function onlyDrawingIn({ dict, data }: PdfStream): PdfStream | undefined {
+  const [names, others]: [PdfName[], string[]] = [[], []];
+  let place = Matrix.identity;
+
+  if (["Matrix", "Group", "OC"].some(key => dict.has(key))) {
+    return undefined;
+  }
+
+  readContent(decodeStream(new PdfStream(dict, data)).data, (operator, operands) => {
+    const [first] = operands;
+
+    if (operator === "Do" && first instanceof PdfName) {
+      names.push(first);
+    } else if (operator === "cm") {
+      place = (Matrix.from(operands.filter(value => typeof value === "number")) ?? place).andThen(
+        place,
+      );
+    } else if (operator !== "q" && operator !== "Q") {
+      others.push(operator);
+    }
+  });
+
+  const outer = boxFromArray(dict.numbers("BBox"));
+  const inner = dict
+    .dict("Resources")
+    ?.dict("XObject")
+    ?.stream(names[0]?.text ?? "");
+  const box = inner && boxFromArray(inner.dict.numbers("BBox"));
+
+  if (names.length !== 1 || others.length > 0 || !outer || !box || inner.dict.has("Matrix")) {
+    return undefined;
+  }
+
+  const [from, to] = [
+    place.apply({ x: box.x, y: box.y }),
+    place.apply({ x: box.x + box.width, y: box.y + box.height }),
+  ];
+  const isSame = [
+    from.x - outer.x,
+    from.y - outer.y,
+    to.x - outer.x - outer.width,
+    to.y - outer.y - outer.height,
+  ].every(distance => Math.abs(distance) < 0.5);
+
+  return isSame ? inner : undefined;
 }

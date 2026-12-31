@@ -19,8 +19,23 @@ const decode = (text: string): string =>
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
 
+/** Signs that XML cannot have, also not as `&#1;` (XML 1.0, 2.2) */
+const FORBIDDEN = /[^\t\n\r\x20-\ufffd\u{10000}-\u{10ffff}]/gu;
+
 const encode = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  text
+    // Word processors use the first of them for a line break
+    .replace(/[\v\f]/g, " ")
+    .replace(FORBIDDEN, "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    // Readers make a line feed of it (2.11)
+    .replaceAll("\r", "&#13;");
+
+/** The same between quotes, where readers make a space of all white space (3.3.3). */
+const encodeAttribute = (text: string): string =>
+  encode(text).replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
 
 export const element = (
   name: string,
@@ -28,53 +43,120 @@ export const element = (
   children: XmlElement["children"] = [],
 ): XmlElement => ({ name, attributes: new Map(Object.entries(attributes)), children });
 
-/** Comments, instructions such as `<?xpacket?>`, and document types: all are skipped */
-const TOKEN =
-  /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<![^>]*>|<\/([^\s>]+)\s*>|<([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
+const NAME = /[^\s/>]+/y;
+/** One without a value, or without quotes, is skipped */
+const ATTRIBUTE = /[\s/=]*([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/y;
 
-/** Parse XML. Gives the outermost element, or undefined if there is none. */
+/** What is between two signs, and is skipped: comments, instructions such as `<?xpacket?>`, and document types */
+const SKIPPED = [
+  ["<!--", "-->"],
+  ["<?", "?>"],
+  ["<!", ">"],
+] as const;
+
+/** No metadata has more levels. Each of them takes room while the elements are read */
+const MAX_DEPTH = 256;
+
+/**
+ * Parse XML. Gives the outermost element, or undefined if there is none.
+ *
+ * It only goes forward, and what has no end goes to the end of the text, so that no text can take long.
+ */
 export function parseXml(source: string): XmlElement | undefined {
   const top = element("");
   const open = [top];
+  let at = 0;
 
-  for (const [, cdata, closing, opening, attributes, selfClosing, text] of source.matchAll(TOKEN)) {
+  /** Go behind the next one of these signs, and give what is before it. */
+  const until = (end: string): string => {
+    const found = source.indexOf(end, at);
+    const text = source.slice(at, found < 0 ? undefined : found);
+
+    at = found < 0 ? source.length : found + end.length;
+
+    return text;
+  };
+
+  while (at < source.length) {
     const parent = open[open.length - 1];
+    const skipped = SKIPPED.find(([start]) => source.startsWith(start, at));
 
-    if (closing !== undefined) {
+    if (source.startsWith("<![CDATA[", at)) {
+      at += 9;
+      parent.children.push(until("]]>"));
+    } else if (skipped) {
+      at += skipped[0].length;
+      until(skipped[1]);
+    } else if (source.startsWith("</", at)) {
+      const name = until(">").slice(2).trim();
       // Ignore an end that has no start
-      const at = open.findLastIndex(({ name }) => name === closing);
+      const index = open.findLastIndex(({ name: other }) => name === other);
 
-      if (at > 0) {
-        open.length = at;
+      if (index > 0) {
+        open.length = index;
       }
-    } else if (opening !== undefined) {
-      const child = element(opening);
+    } else if (source[at] === "<") {
+      const child = readTag();
 
-      for (const [, name, double, single] of attributes.matchAll(
-        /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-      )) {
-        child.attributes.set(name, decode(double ?? single));
+      if (!child) {
+        // Somebody has forgotten to write "&lt;"
+        parent.children.push("<");
+      } else {
+        parent.children.push(child);
+
+        if (!until(">").endsWith("/")) {
+          open.push(child);
+        }
       }
 
-      parent.children.push(child);
-
-      if (!selfClosing) {
-        open.push(child);
+      if (open.length > MAX_DEPTH) {
+        return undefined;
       }
-    } else if (cdata !== undefined) {
-      parent.children.push(cdata);
-    } else if (text !== undefined) {
-      parent.children.push(decode(text));
+    } else {
+      const next = source.indexOf("<", at);
+      const end = next < 0 ? source.length : next;
+
+      parent.children.push(decode(source.slice(at, end)));
+      at = end;
     }
   }
 
   return top.children.find(child => typeof child !== "string");
+
+  /** Go behind the attributes of an element. Undefined if there is none here, and then behind the sign. */
+  function readTag(): XmlElement | undefined {
+    NAME.lastIndex = ++at;
+
+    const [name] = NAME.exec(source) ?? [];
+
+    if (name === undefined) {
+      return undefined;
+    }
+
+    const found = element(name);
+
+    at += name.length;
+    ATTRIBUTE.lastIndex = at;
+
+    for (let match = ATTRIBUTE.exec(source); match; match = ATTRIBUTE.exec(source)) {
+      const [, key, double, single] = match;
+      const value = double ?? single;
+
+      at = ATTRIBUTE.lastIndex;
+
+      if (value !== undefined) {
+        found.attributes.set(key, decode(value));
+      }
+    }
+
+    return found;
+  }
 }
 
 export function writeXml({ name, attributes, children }: XmlElement): string {
   const start = [
     name,
-    ...[...attributes].map(([key, value]) => `${key}="${encode(value).replaceAll('"', "&quot;")}"`),
+    ...[...attributes].map(([key, value]) => `${key}="${encodeAttribute(value)}"`),
   ];
   const content = children
     .map(child => (typeof child === "string" ? encode(child) : writeXml(child)))

@@ -1,8 +1,9 @@
 /** Fields with the same name that become one, when their documents become one. */
 
-import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { loadFont } from "../fonts/font";
 import {
   addButton,
   addCheckbox,
@@ -15,9 +16,11 @@ import {
 import type { PdfField } from "../forms/field";
 import { addFieldPlace } from "../forms/field-place";
 import { fillForm, getFormValues } from "../forms/fill-form";
+import { setFormFonts } from "../forms/form-fonts";
 import { getButton, getField, getFields, getRadioGroup, getTextField } from "../forms/get-fields";
 import type { AddTextFieldOptions, PlacedField } from "../forms/new-field";
 import { updateField } from "../forms/update-field";
+import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { deref, PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
@@ -32,6 +35,12 @@ import { savePdf } from "./save";
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
 const mergeFields = true;
+const thai = loadFont(
+  makeTrueType([
+    { name: ".notdef", width: 500 },
+    { chars: "ก", width: 600 },
+  ]),
+);
 
 /** A document with one page, on which something puts fields */
 function form(draw: (pdf: PdfDocument, page: PdfPage) => void, tagged = false): PdfDocument {
@@ -471,8 +480,11 @@ describe("files of other programs", () => {
     addPagesFrom(pdf, pdf, { pages: [0], mergeFields });
     expect(shownBy(getField(pdf, "a"))).toEqual(["old", "old"]);
 
-    // The first one is empty, so that both have to show the value of the second one
-    expect(shownBy(getField(merge(outdated("()"), outdated("(1)")).pdf, "a"))).toEqual(["1", "1"]);
+    // The first one is empty, so that it has to show the value of the second one, which shows it already
+    expect(shownBy(getField(merge(outdated("()"), outdated("(1)")).pdf, "a"))).toEqual([
+      "1",
+      "old",
+    ]);
   });
 
   it("are drawn if one of them leaves that to the viewer", () => {
@@ -489,17 +501,27 @@ describe("files of other programs", () => {
   });
 
   it("are left to the viewer if there are letters without a font", () => {
-    for (const [one, other] of [
-      [outdated("()"), outdated("<FEFF0E01>")],
-      [outdated("<FEFF0E01>"), outdated("()")],
-      [outdated("<FEFF0E01>"), outdated("<FEFF0E01>", LEFT)],
+    for (const [one, other, isOld] of [
+      [outdated("()"), outdated("<FEFF0E01>"), [false, true]],
+      [outdated("<FEFF0E01>"), outdated("()"), [true, false]],
+      [outdated("<FEFF0E01>"), outdated("<FEFF0E01>", LEFT), [true, false]],
     ] as const) {
-      const { pdf, warnings } = merge(one, other);
+      const warnings: string[] = [];
+      const onWarning = ({ message }: PdfError) => warnings.push(message);
+      const pdf = mergePdfs([one, other], { mergeFields, onWarning });
 
-      expect(warnings).toEqual([]);
+      // It was silent, although viewers draw all fields again then, and this can look different
+      expect(warnings).toEqual([
+        'The field "a" has letters that its font does not have, so viewers draw all fields of the form themselves. ' +
+          "To draw them with Kradat, use setFormFonts()",
+      ]);
       expect(getFormValues(pdf)).toEqual({ a: "ก" });
       expect(getField(pdf, "a")?.places).toHaveLength(2);
       expect(isLeft(pdf)).toBe(true);
+
+      setFormFonts(pdf, [thai]);
+      expect(shownBy(getField(pdf, "a")).map(text => text === "old")).toEqual([...isOld]);
+      expect(isLeft(pdf)).toBe(false);
     }
   });
 
@@ -548,6 +570,73 @@ describe("files of other programs", () => {
     const { dict } = getTextField(merge(texts({ "n.a": "1" }), other).pdf, "n.b");
 
     expect([dict.number("Q"), dict.text("DA")]).toEqual([2, "/Helv 7 Tf"]);
+  });
+
+  /** Two pages, with one field of the same group on each of them */
+  const inGroup = (form: string, group = "") =>
+    loadPdf(
+      makePdf({
+        objects: {
+          1: `<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]${form}>>>>`,
+          2: "<</Type/Pages/Count 2/Kids[3 0 R 7 0 R]>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[5 0 R]>>",
+          4: `<</T(n)/Kids[5 0 R 6 0 R]${group}>>`,
+          5: "<</T(a)/Parent 4 0 R/FT/Tx/Type/Annot/Subtype/Widget/Rect[0 0 100 20]>>",
+          6: "<</T(b)/Parent 4 0 R/FT/Tx/Type/Annot/Subtype/Widget/Rect[0 0 100 20]>>",
+          7: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[6 0 R]>>",
+        },
+      }),
+    );
+  /** What is said for a field, by itself, by those above it, or by the form */
+  const said = (pdf: PdfDocument, name: string, key: string) => {
+    let dict = getField(pdf, name)?.places[0].dict;
+
+    while (dict && !dict.has(key)) {
+      dict = dict.dict("Parent");
+    }
+
+    const value = (dict ?? pdf.catalog.dict("AcroForm"))?.get(key);
+
+    return value instanceof PdfString ? value.text : value;
+  };
+
+  // The group got what the form says about texts, and was then taken for more than a name for others
+  it("stay in their group if the pages are added one by one", () => {
+    for (const [form, group] of [
+      ["/DA(/Helv 0 Tf 0 g)", ""],
+      ["/Q 1", ""],
+      ["", "/DA(/Helv 0 Tf 0 g)/Q 1"],
+    ]) {
+      const source = inGroup(form, group);
+      const pdf = createPdf();
+
+      for (const page of [0, 1]) {
+        expect(addPagesFrom(pdf, source, { pages: [page], mergeFields }).renamedFields).toEqual([]);
+      }
+
+      expect(Object.keys(getFormValues(pdf))).toEqual(["n.a", "n.b"]);
+
+      for (const key of ["DA", "Q"]) {
+        expect(said(pdf, "n.b", key)).toEqual(said(source, "n.b", key));
+      }
+    }
+  });
+
+  // Their form said nothing, and that of the other document says something else
+  it("begin at the left if they did before", () => {
+    for (const [form, group] of [
+      ["/Q 2", ""],
+      ["", "/Q 2"],
+    ]) {
+      const first = inGroup(form, group);
+
+      addPagesFrom(first, inGroup(""), { pages: [0] });
+      addPagesFrom(first, inGroup(""), { pages: [0], mergeFields });
+
+      expect(said(first, "n.b", "Q")).toBe(2);
+      expect(said(first, "n (2).a", "Q") ?? 0).toBe(0);
+      expect(getField(first, "n.a")?.places[1].dict.number("Q")).toBe(0);
+    }
   });
 
   it("can have values that nobody could choose", () => {

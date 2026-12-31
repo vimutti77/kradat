@@ -2,11 +2,15 @@
 
 import { placeIn, urlOf } from "../annotations/target";
 import { PdfError } from "../syntax/errors";
+import { removeFromNameTree } from "../syntax/name-tree";
 import { deref, PdfDict, PdfRef, type PdfValue, toDict } from "../syntax/values";
 import { eachBookmark } from "./bookmarks";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
+import { leaveParts } from "./document-parts";
+import { forgetObjects } from "./forget-objects";
 import type { PdfPage } from "./page";
+import { drawnOnlyBy } from "./removed-resources";
 
 /** How many there are of each kind */
 export interface LostTargets {
@@ -74,16 +78,26 @@ export function warnOfLostTargets(
  * Leave out what is still in the document of the pages that `removePage()` has removed, and tell what leads to them. What
  * led to nowhere before is not its fault.
  */
-export function finishRemoval(pdf: PdfDocument): void {
+export function finishRemoval(pdf: PdfDocument, incremental: boolean): void {
   const { catalog, context, list, removedPages } = pdf;
+  const { objects } = context;
   const removed = [...removedPages.values()].flatMap(page => page.dict.array("Annots") ?? []);
   const left = new Set(removed.length > 0 ? list.pages.flatMap(annotationsOf) : []);
 
   for (const item of removed) {
     // Comments on other pages can answer one of these. Fields are gone already, or have other places
     if (item instanceof PdfRef && !left.has(item) && toDict(item)?.name("Subtype") !== "Widget") {
-      context.objects.remove(item);
+      objects.remove(item);
     }
+  }
+
+  leaveParts(removedPages.values(), list.pages, objects);
+
+  // Otherwise, the file still has all of it anyway
+  const gone = incremental ? new Set<PdfDict>() : drawnOnlyBy(removedPages.values(), list.pages);
+
+  if (gone.size > 0) {
+    forgetObjects({ gone, objects, tree: list.tree });
   }
 
   const isLost = (dict: PdfDict): boolean =>
@@ -98,4 +112,39 @@ export function finishRemoval(pdf: PdfDocument): void {
   });
 
   warnOfLostTargets(context, lost, "were removed");
+
+  if (!incremental) {
+    removeNames(pdf);
+  }
+}
+
+/**
+ * Remove the names of places on pages that were removed. Nobody sees them, but they can say what was there, such as the
+ * heading that a program made them from.
+ */
+function removeNames({ catalog, removedPages }: PdfDocument): void {
+  const trees = catalog.dict("Names");
+  const old = catalog.dict("Dests");
+  const isGone = (value: PdfValue): boolean => {
+    const target = deref(value);
+    const place = target instanceof PdfDict ? target.get("D") : target;
+
+    return removedPages.has(value) || (Array.isArray(place) && removedPages.has(place[0]));
+  };
+
+  // Names for places, and for pages themselves (7.7.4)
+  for (const key of ["Dests", "Pages"]) {
+    const tree = trees?.dict(key);
+
+    if (tree && !removeFromNameTree(tree, isGone)) {
+      trees?.delete(key);
+    }
+  }
+
+  // Before PDF 1.2 (12.3.2.3)
+  for (const [name, value] of old?.entries() ?? []) {
+    if (isGone(value)) {
+      old?.delete(name);
+    }
+  }
 }

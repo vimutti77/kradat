@@ -570,6 +570,34 @@ describe("text boxes", () => {
     );
   });
 
+  // The file says nothing about a line, which means one. But nobody saw it before the text was changed
+  it("have a line around them only if they had one", () => {
+    const box =
+      "/Subtype/FreeText/Rect[20 30 120 80]/DA(/Helv 10 Tf)/Contents(Hello)/AP<</N 5 0 R>>";
+
+    for (const [look, more, expected] of [
+      ["BT (Hello) Tj ET", "", false],
+      ["0 0 9 9 re S BT (Hello) Tj ET", "", true],
+      // Gradients and other colors that have a name
+      ["/P CS /P0 SCN 0 0 9 9 re S BT (Hello) Tj ET", "", true],
+      ["BT (Hello) Tj ET", "/BS<</W 1>>", true],
+      ["BT (Hello) Tj ET", "/Border[0 0 1]", true],
+    ] as const) {
+      const pdf = withAnnotations([box + more], {
+        objects: { 5: streamSource(look, "/Subtype/Form/BBox[0 0 100 50]") },
+      });
+
+      // The second time, it is a drawing of Kradat
+      updateAnnotation(only(pdf), { contents: "Bye" });
+      updateAnnotation(only(pdf), { contents: "Hi" });
+      savePdf(pdf);
+
+      const drawn = textOf(decodeStream(only(pdf).dict.dict("AP")!.stream("N")!).data);
+
+      expect(/ re\n[Ss]\n/.test(drawn)).toBe(expected);
+    }
+  });
+
   // Copying all comments, or saving a window without a change, was an error, and lost words in bold
   it("stay as they are with the same text", () => {
     const pdf = withAnnotations([

@@ -94,7 +94,8 @@ export class PdfPage extends Canvas {
   /** How far viewers rotate the page, clockwise, in degrees */
   get rotation(): Rotation {
     const degrees = this.attribute("Rotate").number("Rotate") ?? 0;
-    const turns = ((Math.round(degrees / 90) % 4) + 4) % 4;
+    // Damaged files can have others, which most viewers ignore
+    const turns = degrees % 90 === 0 ? (((degrees / 90) % 4) + 4) % 4 : 0;
 
     return ([0, 90, 180, 270] as const)[turns];
   }
@@ -122,17 +123,24 @@ export class PdfPage extends Canvas {
 
   /** The part to print, including the margin that is cut off (the bleed) */
   get bleedBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("BleedBox")) ?? this.cropBox;
+    return this.boxOnSheet("BleedBox");
   }
 
   /** The size of the page after cutting */
   get trimBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("TrimBox")) ?? this.cropBox;
+    return this.boxOnSheet("TrimBox");
   }
 
   /** The part with the meaningful content */
   get artBox(): Readonly<Box> {
-    return boxFromArray(this.dict.numbers("ArtBox")) ?? this.cropBox;
+    return this.boxOnSheet("ArtBox");
+  }
+
+  /** What is beside the sheet does not count (14.11.2.1) */
+  private boxOnSheet(key: string): Readonly<Box> {
+    const box = boxFromArray(this.dict.numbers(key));
+
+    return (box && intersect(box, this.mediaBox)) ?? this.cropBox;
   }
 
   /** Converts positions on the page into the coordinates of the PDF file */
@@ -221,6 +229,10 @@ export class PdfPage extends Canvas {
     }
 
     this.checkThere();
+
+    if (this.content?.isUndone || this.content?.isReplaced) {
+      this.restart();
+    }
 
     return (this.content ??= new PageContent(this.entry, this.context)).target(side, this.matrix);
   }

@@ -1,13 +1,23 @@
 /** One field at several places (ISO 32000-1, 12.7.3.1): each of them is an annotation below the field. */
 
 import { writeDefaultAppearance } from "../annotations/default-appearance";
+import { scaleOf } from "../annotations/shapes";
+import type { DocumentContext } from "../document/context";
 import type { PdfPage } from "../document/page";
 import type { Color } from "../graphics/color";
 import { type Box, toBox } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf } from "../syntax/options";
-import { PdfDict, PdfName, type PdfRef, type PdfValue, toDict } from "../syntax/values";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfStream,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import type { PdfDropdown, PdfListBox } from "./choice-fields";
 import { drawAt } from "./draw-field";
 import {
@@ -23,6 +33,7 @@ import type { FieldAlign } from "./field-text";
 import type { AnyField } from "./fields";
 import type { Form } from "./form";
 import type { FieldNode } from "./form-objects";
+import { readFrame, scaleEdge } from "./frame";
 import { addTo, checkPosition, newWidget } from "./new-field";
 import type { PdfButton } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
@@ -128,10 +139,14 @@ export function addFieldPlace(
   const first = field.type === "radio" ? field.buttonFor(place.value!) : node.widgets.at(0);
   const widget = newWidget({ page, x, y, width, height }, {}, undefined);
 
-  copyLook(form, node, first, widget, options);
+  copyLook(form, node, first, widget, page, options);
 
   if (field instanceof ToggleField) {
     const state = first ? field.stateOf(first) : field.state;
+
+    if (first) {
+      copyStates(context, first, widget, options);
+    }
 
     // It is on whenever the other one is
     widget.set("AS", state === undefined ? undefined : PdfName.of(state));
@@ -243,16 +258,49 @@ function splitScripts(widget: PdfDict): { ofPlace?: PdfDict; ofField?: PdfDict }
   };
 }
 
+/** Let a check box or a radio button show the drawings of the first one, if they fit. The others are drawn. */
+function copyStates(
+  context: DocumentContext,
+  first: PdfDict,
+  widget: PdfDict,
+  { fontSize, color }: AddFieldPlaceOptions,
+): void {
+  const { width: wide, height: high } = readFrame(first);
+  const { width, height } = readFrame(widget);
+  const isSameShape = Math.abs(wide * height - high * width) < 0.01 * high * width;
+  const hasLook = fontSize !== undefined || color !== undefined;
+  const colors = widget.dict("MK");
+  const hasColors = colors?.has("BC") === true || colors?.has("BG") === true;
+  const states = new PdfDict();
+
+  for (const [state, value] of first.dict("AP")?.dict("N")?.entries() ?? []) {
+    const picture = deref(value);
+
+    const fits = isSameShape && !(hasLook && state !== "Off");
+
+    // Many files have the box only in the drawing. It can become wider than it is, but a sign must not
+    if (picture instanceof PdfStream && (fits || (state === "Off" && !hasColors))) {
+      states.set(state, copyPicture(context, widget, picture));
+    }
+  }
+
+  widget.set("AP", states.size > 0 ? new PdfDict({ N: states }) : undefined);
+}
+
 /** Let a new place look like the first one. */
 function copyLook(
   { objects }: Form,
   { chain }: FieldNode,
   first: PdfDict | undefined,
   widget: PdfDict,
+  page: PdfPage,
   { fontSize: size, color, align }: AddFieldPlaceOptions,
 ): void {
   const { context } = objects;
   const look = objects.textStyleOf(first ? [first, ...chain] : chain);
+  const scale = scaleOf(page.matrix);
+  // The units of its page can be other ones
+  const ratio = first ? scale / objects.scaleAt(first) : 1;
 
   if (first) {
     const colors = first.dict("MK")?.clone() ?? new PdfDict();
@@ -265,10 +313,16 @@ function copyLook(
       widget.set(key, first.raw(key));
     }
 
+    if (ratio !== 1) {
+      scaleEdge(widget, ratio);
+    }
+
     widget.set("AA", first === chain[0] ? splitScripts(first).ofPlace : first.raw("AA"));
 
-    if (picture) {
-      copyPicture(context, widget, picture);
+    const drawn = picture && copyPicture(context, widget, picture);
+
+    if (drawn) {
+      widget.set("AP", new PdfDict({ N: drawn }));
     }
   }
 
@@ -276,7 +330,11 @@ function copyLook(
   widget.set(
     "DA",
     writeDefaultAppearance(
-      { ...look, size: fieldSizeOf(size, context, look.size), color: color ?? look.color },
+      {
+        ...look,
+        size: size === undefined ? look.size * ratio : fieldSizeOf(size, context, 0) * scale,
+        color: color ?? look.color,
+      },
       context,
     ),
   );

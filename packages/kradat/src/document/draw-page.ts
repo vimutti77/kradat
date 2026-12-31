@@ -15,6 +15,7 @@ import {
   withoutMarks,
   withoutMarksInside,
 } from "./page-content";
+import { resourcesOn, withUsedResources } from "./used-resources";
 
 /** A page, and where to draw it */
 export interface PlacedPage extends Place {
@@ -68,12 +69,16 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
     warnOfFieldsOn(page, target);
   }
 
-  const copy =
-    target === context
-      ? <T extends PdfValue>(value: T) => value
-      : <T extends PdfValue>(value: T) => target.copierFrom(context).copy(value);
+  const copier = target === context ? undefined : target.copierFrom(context);
+  const copy = <T extends PdfValue>(value: T): T => (copier ? copier.copy(value) : value);
   const from = pageResources(entry);
-  const resources = copy(target === context ? ownResources(entry) : from);
+
+  if (copier) {
+    // Nothing of the other pages may come along
+    copier.prepare = withUsedResources;
+  }
+
+  const resources = copy(copier ? resourcesOn(entry.dict, from) : ownResources(entry));
   const content = pageContent(entry.dict);
   const dict = new PdfDict({
     Type: PdfName.of("XObject"),
@@ -88,8 +93,8 @@ function formIn(target: DocumentContext, page: PdfPage): PdfRef {
   );
 
   // The document says which ones are hidden, and not the content
-  if (target !== context) {
-    copyLayers(context, target, target.copierFrom(context));
+  if (copier) {
+    copyLayers(context, target, copier);
   }
 
   forms.set(target, { ref, revision });

@@ -1,5 +1,5 @@
 import type { PdfDocument } from "../document/document";
-import { savePdf } from "../document/save";
+import { savePdf, type SavePdfOptions } from "../document/save";
 import { type AllowedChanges, saveSignedPdf } from "../document/save-signed";
 import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
@@ -20,7 +20,7 @@ import { checkCertificates, type Signer } from "./signer";
 import { requestTimestamp, TIMESTAMP_SIZE, type TimestampSource } from "./timestamp";
 import { source } from "./web-crypto";
 
-export interface SignOptions {
+export interface SignOptions extends SavePdfOptions {
   /**
    * The name of the field to sign. If the document has no field with this name, Kradat adds one
    * that is not visible. Defaults to a new name.
@@ -82,7 +82,8 @@ export async function sign(
 ): Promise<Uint8Array<ArrayBuffer>> {
   options = strictOptionsOf(options);
 
-  const { field, allowedChanges, timestamp, date = new Date() } = options;
+  const { field, allowedChanges, incremental, objectStreams } = options;
+  const { timestamp, date = new Date() } = options;
   const { level = timestamp === undefined ? "B-B" : "B-T", fetch: send = fetch } = options;
   const isLongTerm = level === "B-LT" || level === "B-LTA";
   const evidence: Evidence[] = [];
@@ -155,7 +156,7 @@ export async function sign(
         return signedData({ signer, attributes, signature, timestamp: token });
       },
     },
-    { field, allowedChanges },
+    { field, allowedChanges, incremental, objectStreams },
   );
 
   if (!isLongTerm || timestamp === undefined) {

@@ -5,11 +5,150 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### Added
+
+- **Signing:** `sign()` and `timestampPdf()` have the options `incremental` and `objectStreams`, as `savePdf()` does.
+- **Copying pages:** `extractPages()` keeps the settings for viewing and printing, and the color profile that print shops and PDF/A
+  need. To leave them out, use `keepViewerPreferences: false` and `keepOutputIntents: false`.
+- **Private data of programs:** with `keepPieceInfo: true`, `extractPages()`, `addPagesFrom()` and `mergePdfs()` copy `PieceInfo`, as
+  they always did until version 0.5.0. See below for the new default.
+
 ### Changed
+
+- **Changes that a signature does not allow** are now an error during development when you save or sign the document. In production, there
+  is a warning, and Kradat saves the changes. Before, only `checkSignatures()` found out. For example, if you fill in a form
+  after somebody has signed it, the first signature needs `allowedChanges: "forms"`.
+- **The first signature:** `sign()` and `timestampPdf()` now write a new file if the document has no signature yet, as
+  `savePdf()` does. Before, they added the signature at the end of the original file, so removed pages were still in the signed file. To
+  keep the original file, use `incremental: true`.
+- **Removed parts that are still in the file:** if you save with `incremental: true`, or if the document has a signature, there is a warning
+  for removed pages, annotations, attachments, form fields and bookmarks.
+- **Private data of programs** (`PieceInfo`) is no longer copied with a page. Programs such as Illustrator keep their own version of the
+  page there, which can contain what was removed from the page.
+- **Names of places:** after `removePage()`, the names of places on this page are no longer in the file. Programs often make these names from
+  headings.
+- **Files with encrypted attachments:** if only the attachments of a file are encrypted, `loadPdf()` opens it without a password. Reading,
+  adding or copying an attachment without the password is an error with the code `password`.
 
 - The messages of errors and warnings are easier to understand. They name the option and its value, say how to fix the problem, and say
   what Kradat does instead in production. If your app compares the text of a message, compare the `code` of the `PdfError` instead.
   The codes are the same as before.
+
+### Security
+
+**If your app gives away single pages of a document**, with `extractPages()`, `addPagesFrom()`, `drawPage()` or `removePage()`,
+install this version. Version 0.5.0 did not fix everything. The new file could still contain parts of the other pages, although
+no viewer shows them:
+
+- **Images, drawings and names of layers**, if all pages of the file share one list of images and fonts. Files from jsPDF and some
+  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages.
+- **Words of tags**, such as alternative text, if a link, a bookmark or another tag leads to the tag of a removed page.
+- **Names of other parts of the document**, such as the customers in a file for printing (PDF/VT), and titles of articles.
+
+**If your app sets a new password** with `protectPdf()`: some files say that their metadata is not encrypted. Kradat kept this for
+the new password too, so everybody could read the metadata, such as the title. Now `protectPdf()` encrypts it, unless you set
+`plainMetadata`.
+
+**If your app uses `redact()`** on files of others: some files show the same comment on several pages. `redact()` removed it only from the
+page with the area, so its text was still in the file. Now `redact()` removes the comment from all pages.
+
+`redact()` also left text in files with mistakes that Firefox or Chrome correct. `extractText()` and `findText()` did not find this text
+either:
+
+- **Too many or missing values** in front of an operator of the page content, or two operators without a space between them.
+- **Text after an inline image**, which is an image inside the page content, if no space follows the data of the image.
+
+**If your app checks signatures** with `checkSignatures()`: somebody could list an annotation of a signed page a second time, so that it covers
+another one. Kradat did not report this. Now it is a change of the page.
+
+**If your app opens files of others:** Kradat could take minutes to read metadata (XMP) with thousands of comments or tags that do not
+end. Now the time only grows with the size of the metadata.
+
+### Fixed
+
+- **Values were lost when flattening:** some files leave it to the viewer to draw the form. If one field of such a form had a letter that
+  its font does not have, `flattenForm()`, `flattenField()` and `flattenPdf()` used the old look of all fields, which is often empty.
+  Now they draw every value. A letter without a font is an error during development, as in other text. In production, there is a
+  warning, and the field shows a box instead of the letter.
+- **`setFormFonts()`** now also draws the fields that Kradat could not draw before, because of letters that no font had.
+- **Merging forms:** with `mergeFields`, there is a warning if viewers have to draw the form because a font lacks letters of a value. A place
+  that already shows the value keeps its look.
+- **Formatted text in a field** keeps its formatting if you change another field of a form that viewers draw.
+- **The background of a field** no longer gets one more drawing around it with each change. After about 40 changes, Chrome did not show the
+  background anymore.
+- **Links to a tag of the page** (`/SD`) work in copied pages. Viewers did nothing.
+- **Removing bookmarks:** `removeBookmark()` and `addBookmark(pdf, title, { before })` did nothing in rare cases, which is new in
+  0.5.0. It happened after the same bookmark was removed twice, or if the file does not say which bookmark comes before each one.
+  Later bookmarks were not removed, and new ones were lost.
+- **Removed pages:** if a damaged file has the same form field on several pages, removing all of these pages now removes the field too.
+  The field stayed in the file, with its value.
+- **Merging forms:** with `mergeFields`, fields of a group keep their names, such as `customer.name`, if you add the pages of a
+  document one by one. Kradat renamed them to `customer (2).name` if the form sets a font for all fields, as most forms from
+  Acrobat do.
+- **Annotations and fields on two pages:** some damaged files use one annotation or one field on several pages. If you removed or flattened it
+  on one page, it was missing on the other pages too. Now each page keeps its own.
+- **Drawing after an error:** if a drawing function throws an error, the page stays as it was. The page kept a part of the drawing, or an
+  empty content stream. This includes everything that you draw in a `drawGroup()`, with its tags and links.
+- **Hidden layers in files with an incomplete list of resources:** `flattenLayers()` now removes their content, if the list of a form or a font
+  does not name the layers. Chrome uses the list of the page then, and Kradat now does the same.
+- **Control characters in metadata:** titles from word processors can contain characters that XML does not allow. Other programs could
+  not read the metadata (XMP) with such a title. Kradat now leaves these characters out.
+- **Dates in metadata** without a time zone are in UTC. They depended on the time zone of the computer.
+- **Metadata without prefixes** in its names is now read.
+- **Attachments with the same key:** some damaged files have several attachments with one key. `getAttachments()` returned only the first
+  one, and the others were lost after a change.
+- **Compressed images** with 10, 12 or 20 bits for each pixel, and a PNG predictor, have the right colors.
+- **Damaged images** that say that they have very long rows no longer cause a `RangeError`.
+- **Tables for screen readers:** `removePage()` corrects the tags of a table that continues on another page. Each row still has the same
+  number of cells, and no cell names a header that was removed. `extractPages()` already did most of this.
+- **Tagged images:** if you copy the same page twice, the tags of both pages lead to their own image. The tag of the second page led to the
+  image of the first one.
+- **Pages without a size:** if a damaged file has a page without a `MediaBox`, the page stays as large as viewers show it after
+  `movePage()` or `addPagesFrom()`. It could get the size of another page.
+- **Invalid colors:** a color that contains itself, or a `BigInt`, is now a `PdfError` as other invalid colors are. It was a `TypeError`,
+  also in production.
+- **Alignment of copied fields:** text at the left stays there if you copy a field into a form that aligns all of its text at the
+  center or at the right.
+- **Buttons that hide a field:** if a field is in several places and a button hides one of them, the button of a copied page now
+  hides the same place. In 0.5.0, it hid all places. Before 0.5.0, it hid none.
+- **Actions when a page opens** still find the fields and annotations of the page after you copy it.
+- **`stamp: null`** shows the text of a button again. The button was empty. While a button shows a drawing, `button.text` is
+  `""`, as before.
+- **Screen readers** read the new text of a button, also if the button showed a drawing before.
+- **Links with a page number:** if you add that page later, the link opens the new page immediately. Before, it did so only after
+  you saved the document. A link to another file keeps its page number, also if a link in this document shares the same place.
+- **Bookmarks in files without a count:** the number of visible bookmarks is correct after you add or remove one. A closed bookmark
+  stays closed if you remove bookmarks below it.
+- **Page boxes:** `bleedBox`, `trimBox` and `artBox` end at the `mediaBox`, as `cropBox` does. So `updatePage()` accepts every
+  box that you read from a page.
+- **Pages of signed files:** `updatePage()` changes nothing if the page already has this rotation or this box. The signature reported a
+  changed page.
+- **Rotation in damaged files:** a rotation that is not a multiple of 90 degrees, such as 45, counts as 0, as in Chrome and Firefox.
+  Kradat rounded it, so new content was at another place than in the viewer.
+- **Removing a comment from a signed file** is allowed if the signature allows comments, also if the document has tags. The
+  missing tag of the comment counted as a change that no signature allows.
+- **Fields on pages with large units:** plans and maps can use a larger unit than the point. On such pages, the font size and the borders
+  of fields are now as large as you say. They were larger, by the same factor as the unit.
+- **Buttons with a picture and a text** keep both if you change the text color, the font or the size of the button. The picture was
+  lost.
+- **Boxes of check boxes and radio buttons:** in some files, only the drawing of the field has the box. This box now stays if you
+  change the color or the size, and if you add the field at another place.
+- **New fields in a group** no longer take a value, a maximum length or an alignment from the group. For example, a new field could show
+  the value of the other fields.
+- **Fonts of forms:** if you add several fields with the same font, the form lists the font once. It listed the font again with the names
+  `Helv2`, `Helv3` and so on.
+- **Copied fields without a text style** look the same in the new document. They took the text style of the form that they were added to.
+- **Layers that are only printed**, with `visible: false` and `print: true`, are now also printed by Firefox.
+- **Copied layers** keep the headings above them in the list of the viewer, and the groups in which only one layer can be visible. They
+  are also visible, locked and printed in the same cases as before.
+- **Links and bookmarks with several actions:** if you change the `target`, the actions after the first one stay. If you remove the
+  `target`, Kradat removes all actions, and there is a warning.
+- **Text boxes without a border:** `updateAnnotation()` no longer adds a border if the file does not mention one.
+- **`updateXmpProperties()`** no longer accepts the namespaces that Kradat writes itself with another prefix. The title in the metadata
+  could be different from the title of the document. The error now names the function to use instead.
+- **New warning:** if a new `target` replaces an action that a `target` cannot describe, such as a link to another PDF file, there is
+  a warning.
+- **Correction for 0.5.0:** this page said that apps that read annotations are smaller. Only apps that read form fields are.
 
 ## 0.5.0
 
@@ -117,8 +256,8 @@ they took nothing along.
   is empty then.
 - `annotation.target` is there for all annotations of `getAnnotations()`. TypeScript only knew where they lead to for what `addLink()`
   gives.
-- Apps that read annotations or form fields, but do not change them, are smaller. To load a file, read its
-  comments and save it, a browser gets 100 KB instead of 129, and with form fields 105 instead of 139 (gzip).
+- Apps that read form fields, but do not change them, are smaller. To load a file, read its fields and save it, a browser gets 107 KB
+  instead of 135 (gzip).
 - [The reference](https://vimutti77.github.io/kradat/api/) says for each name what happens without it, and what `null` does. The names of
   options lead to it.
 - `extractPages()` goes on with the `plugins`, `onError`, `onWarning`, `autoTag` and `linkStyle` of the document that the pages

@@ -491,8 +491,8 @@ export class TaggedContent {
   matrix = Matrix.identity;
   /** The elements that the numbers of the parts lead to */
   private lazyParents: PdfArray | undefined;
-  /** What elements have for the parts of an object */
-  private readonly parts: Array<{ tag: PdfTag; part: PdfDict; number: number }> = [];
+  /** What elements have for the parts */
+  private readonly parts: Array<{ tag: PdfTag; part: PdfDict | number; number: number }> = [];
   private readonly objects: TaggedContent[] = [];
 
   /**
@@ -540,13 +540,20 @@ export class TaggedContent {
     }
 
     for (const { part } of this.parts) {
-      part.set("Stm", ref);
+      if (part instanceof PdfDict) {
+        part.set("Stm", ref);
+      }
     }
   }
 
-  /** Forget the parts of an object that is not drawn after all. */
-  discard(): void {
-    for (const { tag, part, number } of this.parts) {
+  /** How much there is, to forget what comes after it if it is not drawn after all. */
+  get count(): { parts: number; objects: number } {
+    return { parts: this.parts.length, objects: this.objects.length };
+  }
+
+  /** Forget the parts of something that is not drawn after all. */
+  discard({ parts, objects } = { parts: 0, objects: 0 }): void {
+    for (const { tag, part, number } of this.parts.splice(parts)) {
       tag.dict.set(
         "K",
         kidsOf(tag.dict).filter(kid => kid !== part),
@@ -554,7 +561,7 @@ export class TaggedContent {
       this.parents[number] = null;
     }
 
-    this.objects.forEach(object => object.discard());
+    this.objects.splice(objects).forEach(object => object.discard());
   }
 
   /**
@@ -576,17 +583,13 @@ export class TaggedContent {
       tag.dict.set("Pg", page.ref);
     }
 
-    if (!above && tag.dict.raw("Pg") === page.ref) {
-      tag.push(number);
-    } else {
-      const part = new PdfDict({ Type: PdfName.of("MCR"), Pg: page.ref, MCID: number });
+    const part =
+      !above && tag.dict.raw("Pg") === page.ref
+        ? number
+        : new PdfDict({ Type: PdfName.of("MCR"), Pg: page.ref, MCID: number });
 
-      tag.push(part);
-
-      if (above) {
-        this.parts.push({ tag, part, number });
-      }
-    }
+    tag.push(part);
+    this.parts.push({ tag, part, number });
 
     return number;
   }
@@ -652,8 +655,14 @@ export class TagTree implements Pending {
   private readonly parentTree = new PdfDict();
   /** Whether pages or annotations were removed that elements can still have */
   private isOutdated = false;
-  /** Elements that are no longer in the tree, because nothing was left of them */
-  private readonly gone = new Set<PdfDict>();
+  /** Keeps tables right when rows go with their page. Only what removes pages brings it, so that apps without it are smaller */
+  keepColumns: ((tree: TagTree, elements: Iterable<PdfDict>) => () => void) | undefined;
+  /**
+   * Elements that are no longer in the tree, because nothing was left of them. The file does not have their objects, because
+   * a bookmark or another element can still lead to them (12.3.3), and they say what was there. But a caller can add
+   * something to them again
+   */
+  private readonly gone = new Map<PdfDict, { ref?: PdfRef; parent?: PdfDict }>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
   /** Objects that are not on some pages anymore */
@@ -1071,10 +1080,12 @@ export class TagTree implements Pending {
 
   /** Put a tag back that lost all that it had, and now has something again. */
   restore({ dict, ref }: PdfTag): void {
-    const parent = dict.dict("P");
+    const parent = this.gone.get(dict)?.parent;
 
     if (this.gone.delete(dict) && parent) {
       const name = dict.text("ID");
+
+      this.objects.set(ref, dict);
 
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
 
@@ -1169,10 +1180,15 @@ export class TagTree implements Pending {
     const empty = new Set<PdfDict>();
     /** Those that are empty now, but stay for the others beside them */
     const kept = new Set<PdfDict>();
+    /** Cells that were on a page that is gone, in a row that goes on to another one */
+    const elsewhere = new Set<PdfDict>();
+    const refs: PdfRef[] = [];
+    const elements = this.elements();
+    const finishTables = this.keepColumns?.(this, elements);
 
     // What is in an element comes behind it
-    for (const element of [...this.elements()].reverse()) {
-      const reason = this.tidyElement(element, reasons, empty, kept);
+    for (const element of [...elements].reverse()) {
+      const reason = this.tidyElement(element, reasons, { empty, kept, elsewhere });
 
       // Everything that is added later goes into the root
       if (reason && element !== this.lazyRoot?.dict) {
@@ -1184,10 +1200,23 @@ export class TagTree implements Pending {
         for (const part of parts) {
           elementsIn(part).forEach(kid => parts.add(kid));
           part.set("K", undefined);
-          this.gone.add(part);
+
+          const ref = this.objects.refOf(part);
+
+          this.gone.set(part, { ref, parent: part.dict("P") });
+          refs.push(...(ref ? [ref] : []));
         }
       }
     }
+
+    // Not before all of them are found, because they lead to each other
+    refs.forEach(ref => this.objects.remove(ref));
+
+    for (const cell of elsewhere) {
+      [...WORDS, "T"].forEach(key => cell.delete(key));
+    }
+
+    finishTables?.();
   }
 
   /**
@@ -1197,8 +1226,7 @@ export class TagTree implements Pending {
   private tidyElement(
     element: PdfDict,
     reasons: ReadonlyMap<PdfDict, Reason>,
-    empty: Set<PdfDict>,
-    kept: Set<PdfDict>,
+    { empty, kept, elsewhere }: Record<"empty" | "kept" | "elsewhere", Set<PdfDict>>,
   ): Reason | undefined {
     const page = element.raw("Pg");
     const kids = kidsOf(element);
@@ -1254,11 +1282,25 @@ export class TagTree implements Pending {
 
     empty.add(element);
 
-    if (isPageGone) {
-      return "page";
+    const type = element.name("S") ?? "";
+
+    if (isPageGone && (type === "TD" || type === "TH")) {
+      kept.add(element);
+      elsewhere.add(element);
+
+      return undefined;
     }
 
-    const type = element.name("S") ?? "";
+    const cells = left.map(kid => toDict(kid)!);
+
+    // Such as a row. What is left of it was on that page too, or was always empty
+    if (
+      isPageGone ||
+      (cells.some(cell => elsewhere.has(cell)) &&
+        cells.every(cell => elsewhere.has(cell) || !kept.has(cell)))
+    ) {
+      return "page";
+    }
 
     if (isPartGone || left.some(kid => kept.has(toDict(kid)!))) {
       if (!TABLE_PARTS.has(type)) {
@@ -1295,10 +1337,29 @@ export class TagTree implements Pending {
       return !dict || this.gone.has(dict);
     };
 
+    const lostNames = new Set<string>();
+
     for (const [name, value] of this.names) {
       if (isGone(value)) {
         this.names.delete(name);
         this.hasNewNames = true;
+        lostNames.add(name);
+      }
+    }
+
+    // Cells name the titles of their rows and columns (14.8.5.7)
+    for (const element of lostNames.size > 0 ? this.elements() : []) {
+      for (const set of attributeSetsOf(element, this.dict).own) {
+        const headers = [set.get("Headers") ?? []].flat();
+        const left = headers.filter(id => {
+          const name = deref(id);
+
+          return !(name instanceof PdfString && lostNames.has(name.text));
+        });
+
+        if (left.length < headers.length) {
+          set.set("Headers", left.length > 0 ? left : undefined);
+        }
       }
     }
 

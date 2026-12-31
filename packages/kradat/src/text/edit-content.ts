@@ -2,6 +2,7 @@
 
 import { ContentWriter } from "../graphics/content";
 import type { Matrix } from "../graphics/matrix";
+import { isOperator, readContent } from "../graphics/read-content";
 import type { PdfDict, PdfValue } from "../syntax/values";
 import { GlyphReader } from "./read-glyphs";
 
@@ -39,6 +40,7 @@ export abstract class ContentEditor<M extends OpenMark = OpenMark> extends Glyph
 
   /** Give the content without what is taken out of it. */
   edit(content: Uint8Array, resources: PdfDict, matrix: Matrix): Uint8Array {
+    content = tidyContent(content);
     this.out = new ContentWriter();
     this.content = content;
     this.keptUntil = 0;
@@ -190,6 +192,29 @@ export abstract class ContentEditor<M extends OpenMark = OpenMark> extends Glyph
         .op("TJ");
     }
   }
+}
+
+/**
+ * Content where each operator has only its own operands in front of it. Without that, what is kept of the content could
+ * have operands of something that is taken out. The same bytes if it is so already.
+ */
+function tidyContent(content: Uint8Array): Uint8Array {
+  if (readContent(content, () => undefined)) {
+    return content;
+  }
+
+  const out = new ContentWriter();
+
+  readContent(content, (operator, operands, start, end) => {
+    if (operator === "BI") {
+      out.raw(content.subarray(start, end)).raw("\n");
+    } else if (isOperator(operator)) {
+      operands.forEach(operand => out.value(operand));
+      out.op(operator);
+    }
+  });
+
+  return out.bytes;
 }
 
 /** What the operator `"` sets for all texts, besides showing one (table 109). */

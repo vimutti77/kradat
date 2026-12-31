@@ -106,8 +106,8 @@ export class PdfInfo {
       return parseDate(text);
     }
 
-    // From the XMP metadata
-    const date = new Date(text);
+    // From the XMP metadata. Without a time zone, it is UTC, as in the other dates, and not that of this computer
+    const date = new Date(/T[^Z+-]*$/.test(text) ? `${text}Z` : text);
 
     return Number.isNaN(date.getTime()) ? undefined : date;
   }

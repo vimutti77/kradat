@@ -1,8 +1,10 @@
 /** Says who has signed a document, and if it is still what was signed (ISO 32000-1, 12.8). */
 
 import type { PdfDocument } from "../document/document";
+import { isTimestamp, type LaterChange, laterChanges } from "../document/later-changes";
 import { loadPdf, type LoadPdfOptions } from "../document/load";
 import type { AllowedChanges } from "../document/save-signed";
+import { isAllowed, readRules, type SignatureRules } from "../document/signature-rules";
 import { getField, getFields } from "../forms/get-fields";
 import type { PdfSignatureField } from "../forms/signature-field";
 import { copyOfBytes } from "../syntax/bytes";
@@ -13,7 +15,6 @@ import { fitsKey } from "./algorithms";
 import { Asn1, concat, sameBytes } from "./asn1";
 import { Certificate, isSameCertificate } from "./certificate";
 import { readStore } from "./document-store";
-import { isTimestamp, type LaterChange, laterChanges } from "./later-changes";
 import { ask, type SendRequest } from "./online";
 import {
   type Evidence,
@@ -130,22 +131,6 @@ export interface SignatureCheck extends TimestampCheck {
 }
 
 const WAYS = { online: true, offline: true };
-
-/** `/P` in who certifies a document (Table 254) */
-const ALLOWED_CHANGES: readonly (AllowedChanges | undefined)[] = [
-  undefined,
-  "nothing",
-  "forms",
-  "comments",
-];
-const DEFAULT_PERMISSION = 2;
-
-/** What a signature says about later changes */
-interface Rules {
-  allowedChanges?: AllowedChanges;
-  /** Whether a field may no longer be changed */
-  isLocked: (field: string) => boolean;
-}
 
 /** A signature in the version of the document that it was made for */
 interface Signed {
@@ -410,7 +395,7 @@ function result(
     signed: Uint8Array<ArrayBuffer>;
     changes?: readonly LaterChange[];
     timestamp?: TimestampCheck;
-    rules?: Rules;
+    rules?: SignatureRules;
   },
 ): SignatureCheck {
   return {
@@ -591,61 +576,4 @@ function checkPlainRsa(
 
     checked.problems.add("weak");
   });
-}
-
-/** What a signature says about later changes: which ones, and in which fields (12.8.2). */
-function readRules(dict: PdfDict): Rules {
-  const references = (dict.array("Reference") ?? []).map(item =>
-    new PdfDict({ item }).dict("item"),
-  );
-  const paramsOf = (method: string): PdfDict[] =>
-    references
-      .filter(reference => reference?.name("TransformMethod") === method)
-      .map(reference => reference?.dict("TransformParams") ?? new PdfDict());
-  const [certification] = paramsOf("DocMDP");
-  const locks = paramsOf("FieldMDP");
-
-  return {
-    allowedChanges:
-      certification && ALLOWED_CHANGES[certification.number("P") ?? DEFAULT_PERMISSION],
-    isLocked: field =>
-      locks.some(lock => {
-        const isNamed = (lock.array("Fields") ?? []).some((_, i, fields) => {
-          const name = new PdfDict({ name: fields[i] }).text("name");
-
-          return name !== undefined && `${field}.`.startsWith(`${name}.`);
-        });
-
-        switch (lock.name("Action")) {
-          case "Include":
-            return isNamed;
-          case "Exclude":
-            return !isNamed;
-          default:
-            return true;
-        }
-      }),
-  };
-}
-
-/**
- * Whether a signature allows a later change. Without rules, that is only for more signatures: who
- * has signed did not say that anything else is fine.
- */
-function isAllowed(change: LaterChange, { allowedChanges, isLocked }: Rules): boolean {
-  switch (change.type) {
-    case "info":
-    case "timestamp":
-      return true;
-    case "signature":
-      return allowedChanges !== "nothing" && !isLocked(change.field);
-    case "field":
-      return (
-        (allowedChanges === "forms" || allowedChanges === "comments") && !isLocked(change.field)
-      );
-    case "comment":
-      return allowedChanges === "comments";
-    default:
-      return false;
-  }
 }

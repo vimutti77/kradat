@@ -4,7 +4,7 @@ import type { Canvas } from "../graphics/canvas";
 import { type Color, colorFrom } from "../graphics/color";
 import { drawEllipse, drawLine, drawPath, drawRectangle } from "../graphics/draw-shapes";
 import { type Box, boxFromArray, Matrix } from "../graphics/matrix";
-import { deref, type PdfDict } from "../syntax/values";
+import { deref, PdfDict, type PdfValue } from "../syntax/values";
 
 type EdgeStyle = "solid" | "dashed" | "beveled" | "inset" | "underline";
 
@@ -48,6 +48,29 @@ export function readFrame(widget: PdfDict): Frame {
     style: STYLES[edge?.name("S") ?? ""] ?? "solid",
     dash: edge?.name("S") === "D" ? (edge.numbers("D") ?? [3]) : undefined,
   };
+}
+
+/** Make the edge of a field wider or thinner, with its gaps. */
+export function scaleEdge(widget: PdfDict, by: number): void {
+  const edge = widget.dict("BS");
+  const border = widget.array("Border")?.map(deref);
+  const scaled = (value: PdfValue | undefined): PdfValue | undefined =>
+    typeof value === "number"
+      ? value * by
+      : Array.isArray(value)
+        ? value.map(item => scaled(deref(item)) ?? null)
+        : value;
+
+  if (border) {
+    widget.set("Border", scaled(border));
+  }
+
+  if (edge || !border) {
+    const own = edge?.clone() ?? new PdfDict();
+
+    // It is 1 if nobody says something else (Table 166)
+    widget.set("BS", own.set("W", (own.number("W") ?? 1) * by).set("D", scaled(own.get("D"))));
+  }
 }
 
 /** How far the edge reaches into the field. */

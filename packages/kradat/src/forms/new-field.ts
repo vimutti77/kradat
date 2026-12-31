@@ -1,6 +1,7 @@
 /** What new fields are made of. */
 
 import { PRINT } from "../annotations/appearance";
+import { scaleOf } from "../annotations/shapes";
 import type { PdfPage } from "../document/page";
 import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
@@ -224,7 +225,7 @@ export function newWidget(
       BC: stroke && [...componentsOf(stroke, context)],
       CA: mark && PdfString.ofText(codeOfMark(mark)),
     }),
-    BS: new PdfDict({ W: strokeWidth }),
+    BS: new PdfDict({ W: strokeWidth * scaleOf(page.matrix) }),
   });
 }
 

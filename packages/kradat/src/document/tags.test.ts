@@ -45,6 +45,7 @@ import {
 } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
+import { addBookmark } from "./bookmarks";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
 import { drawPage } from "./draw-page";
@@ -1408,6 +1409,53 @@ describe("Tags of pages", () => {
     expect(objects.stream([...objects.keys()][0])!.dict.has("StructParents")).toBe(false);
   });
 
+  // A bookmark, a link or another tag can lead to them, and so their words were still in the file
+  it("are not in the file anymore if something else leads to them", () => {
+    const { pdf, page } = newDocument();
+    const other = addPage(pdf, { size: SIZE });
+    const [first, second] = [page, other].map((on, i) => {
+      const tag = addTag(pdf.tags, "P");
+
+      tag.dict.set("T", PdfString.ofText(i === 0 ? "Hello" : "SECRET"));
+      drawText(on, { text: `Text ${i}`, ...AT }, { tag });
+
+      return tag;
+    });
+    const bookmark = addBookmark(pdf, "Two", { target: { page: other } });
+    const link = addLink(page, {
+      area: { ...AT, width: 9, height: 9 },
+      target: { page: other },
+    });
+
+    first.dict.set("Ref", [second.ref]);
+    bookmark.dict.set("SE", second.ref);
+    link.dict.set(
+      "A",
+      new PdfDict({
+        S: PdfName.of("GoTo"),
+        D: [other.ref, PdfName.of("Fit")],
+        SD: [second.ref, PdfName.of("Fit")],
+      }),
+    );
+
+    const file = savePdf(pdf);
+    const textIn = (result: PdfDocument) =>
+      new TextDecoder("latin1").decode(savePdf(result, { objectStreams: false }));
+    const copy = extractPages(loadPdf(file), [0, 1]);
+    const [left, on] = [loadPdf(file), { onWarning() {} }];
+
+    expect(textIn(extractPages(loadPdf(file, on), [0]))).not.toContain("SECRET");
+    removePage(left, left.pages[1]);
+    expect(textIn(left)).toContain("Hello");
+    expect(textIn(left)).not.toContain("SECRET");
+
+    // Viewers go to "SD" if there is one, and there was the element of the other document. They still go to the page
+    const action = getAnnotations(saved(copy).pages[0])[0].dict.dict("A")!;
+
+    expect(action.has("SD")).toBe(false);
+    expect(action.has("D")).toBe(true);
+  });
+
   it("come back if something is drawn for them again", () => {
     const { pdf, page } = newDocument();
     const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
@@ -1696,6 +1744,34 @@ describe("Tags of pages that are copied", () => {
     expect(new Set(objectsOf(saved(copy).catalog.dict("StructTreeRoot")!)).size).toBe(6);
   });
 
+  it("lead to an image of their own if they are for the image as a whole", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 6 0 R>>",
+          2: "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 100]>>",
+          3: "<</Type/Page/Parent 2 0 R/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>",
+          4: streamSource(
+            "abc",
+            "/Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/StructParent 0",
+          ),
+          5: streamSource("/I Do"),
+          6: "<</Type/StructTreeRoot/K 7 0 R/ParentTree<</Nums[0 7 0 R]>>>>",
+          7: "<</S/Figure/P 6 0 R/Pg 3 0 R/K<</Type/OBJR/Obj 4 0 R>>>>",
+        },
+      }),
+    );
+    // Both copies of the page had the same image, which can only say one tag that it belongs to
+    const copy = extractPages(pdf, [0, 0]);
+    const images = saved(copy).pages.map(({ dict }) =>
+      dict.dict("Resources")!.dict("XObject")!.stream("I"),
+    );
+
+    expect(tagsOf(copy)).toEqual(["Figure (Image)", "Figure (Image)"]);
+    expect(images.map(image => image?.dict.number("StructParent"))).toEqual([0, 1]);
+    expect(images.map(image => textOf(image!.data))).toEqual(["abc", "abc"]);
+  });
+
   it("are divided where the pages are", () => {
     const { pdf, page } = newDocument();
     const other = addPage(pdf, { size: SIZE });
@@ -1766,7 +1842,8 @@ describe("Tags of pages that are copied", () => {
             });
 
             drawn.add(letter);
-            cell.dict.set("T", PdfString.ofText(letter));
+            // The title of a cell stays on its page, and the language is for all of its places
+            cell.dict.set("Lang", PdfString.ofText(letter)).set("T", PdfString.ofText(`on ${i}`));
             drawText(page, { text: `${i}`, ...AT }, { tag: cell });
           }
         }
@@ -1805,7 +1882,7 @@ describe("Tags of pages that are copied", () => {
 
               // No cell is where another one is
               expect(row[column + x]).toBeUndefined();
-              row[column + x] = kid.text("T")!;
+              row[column + x] = kid.text("Lang")!;
             }
           }
         }
@@ -1818,6 +1895,13 @@ describe("Tags of pages that are copied", () => {
 
     return rows.map(row => row.join(""));
   }
+
+  /** What cells say about themselves, such as on which page they are */
+  const titlesIn = (pdf: PdfDocument): string[] => [
+    ...new Set(
+      new TextDecoder("latin1").decode(savePdf(pdf, { objectStreams: false })).match(/\(on \d\)/g),
+    ),
+  ];
 
   it("give each row of a table all of its cells if some of them take rows on other pages", () => {
     for (const pages of [
@@ -1842,7 +1926,26 @@ describe("Tags of pages that are copied", () => {
       expect(readLetters(pdf)).toEqual(pages.flat());
 
       for (const [i, rows] of pages.entries()) {
-        expect(readLetters(extractPages(pdf, [i]))).toEqual(rows);
+        const part = extractPages(pdf, [i]);
+
+        expect(readLetters(part)).toEqual(rows);
+        // The cells of other pages came along with what they say
+        expect(titlesIn(part)).toEqual([`(on ${i})`]);
+
+        // The others kept their old height, and rows lost the cells from above
+        const [left, alone] = [loadPdf(savePdf(pdf)), loadPdf(savePdf(pdf))];
+
+        removePage(left, left.pages[i]);
+        expect(readLetters(saved(left))).toEqual(pages.toSpliced(i, 1).flat());
+        expect(titlesIn(left)).not.toContain(`(on ${i})`);
+
+        for (const page of alone.pages.toSpliced(i, 1)) {
+          removePage(alone, page);
+          // Not all at once
+          alone.context.settle();
+        }
+
+        expect(readLetters(saved(alone))).toEqual(rows);
       }
 
       expect(readLetters(extractPages(pdf, [...pages.keys()]))).toEqual(pages.flat());
@@ -1862,7 +1965,7 @@ describe("Tags of pages that are copied", () => {
           .flatMap(part => kidsOf(deref(part) as PdfDict))
           .flatMap(row => kidsOf(deref(row) as PdfDict))
           .map(cell => deref(cell) as PdfDict)
-          .find(cell => cell.text("T") === letter)!,
+          .find(cell => cell.text("Lang") === letter)!,
       ]),
     );
     const layout = new PdfDict({ O: PdfName.of("Layout"), Width: 5 });
@@ -1880,7 +1983,7 @@ describe("Tags of pages that are copied", () => {
 
     const attributesOf = (from: PdfDocument, letter: string) => {
       const find = (dict: PdfDict): PdfDict | undefined =>
-        dict.text("T") === letter
+        dict.text("Lang") === letter
           ? dict
           : kidsOf(dict)
               .map(deref)
@@ -1911,6 +2014,40 @@ describe("Tags of pages that are copied", () => {
       "Table RowSpan 2",
     ]);
     expect(attributesOf(extractPages(pdf, [0, 1, 2]), "c")).toEqual(["Table RowSpan 9"]);
+
+    // The class stays in this document, and still says 3
+    removePage(pdf, pdf.pages[2]);
+    pdf.context.settle();
+    expect(attributesOf(pdf, "b")).toEqual(["Layout Width 5", "Table RowSpan 2"]);
+    removePage(pdf, pdf.pages[1]);
+    pdf.context.settle();
+    expect(attributesOf(pdf, "b")).toEqual(["Layout Width 5", "Table RowSpan 1"]);
+    expect(attributesOf(pdf, "c")).toEqual(["Table"]);
+  });
+
+  it("do not name the titles of cells that are gone", () => {
+    const { pdf, page } = newDocument();
+    const table = addTag(pdf.tags, "Table");
+    const [first, second] = [page, addPage(pdf, { size: SIZE })].map((on, i) => {
+      const cell = addTag(addTag(table, "TR"), { name: i === 0 ? "TH" : "TD" });
+
+      drawText(on, { text: `Cell ${i}`, ...AT }, { tag: cell });
+
+      return cell;
+    });
+
+    pdf.tags.tree.addName("price", first.ref);
+    first.dict.set("ID", PdfString.ofText("price"));
+    second.dict.set(
+      "A",
+      new PdfDict({ O: PdfName.of("Table"), Headers: [PdfString.ofText("price")] }),
+    );
+
+    const hasHeaders = (from: PdfDocument) => element(from, "TD").dict("A")?.has("Headers");
+
+    expect(hasHeaders(saved(pdf))).toBe(true);
+    removePage(pdf, page);
+    expect(hasHeaders(saved(pdf))).toBe(false);
   });
 
   it("have each cell only in one row, also if a damaged file has it in several", () => {

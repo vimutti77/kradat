@@ -18,8 +18,8 @@ import { PdfName, PdfStream, PdfString } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addDropdown, addListBox, addRadioGroup } from "./add-field";
 import { fillForm, getFormValues } from "./fill-form";
-import { flattenField } from "./flatten-form";
-import { setFormFonts } from "./form";
+import { flattenField, flattenForm } from "./flatten-form";
+import { setFormFonts } from "./form-fonts";
 import {
   getCheckbox,
   getDropdown,
@@ -549,6 +549,56 @@ describe("the look of a filled field", () => {
     expect(lookOf(pdf, "a")?.dict.dict("Resources")?.dict("XObject")?.keys()).toHaveLength(1);
   });
 
+  // The background got one more drawing around it each time, and Chrome did not show it anymore after about 40
+  it("keeps it as it is, however often the field changes", () => {
+    const nested = {
+      20: streamSource(
+        "q 1 0 0 1 0 0 cm /X Do Q /Tx BMC EMC",
+        "/BBox[0 0 100 20]/Resources<</XObject<</X 21 0 R>>>>",
+      ),
+      21: streamSource(
+        "/X Do",
+        "/BBox[0 0 100 20]/Subtype/Form/Resources<</XObject<</X 22 0 R>>>>",
+      ),
+      22: streamSource("0 1 0 rg 0 0 100 20 re f", "/BBox[0 0 100 20]/Subtype/Form"),
+    };
+    const smaller = {
+      20: streamSource(
+        "q .5 0 0 1 0 0 cm /X Do Q /Tx BMC EMC",
+        "/BBox[0 0 100 20]/Resources<</XObject<</X 22 0 R>>>>",
+      ),
+      22: nested[22],
+    };
+
+    for (const [objects, depth] of [
+      [drawn("")[1].objects, 1],
+      // As Kradat 0.5 saved it
+      [nested, 1],
+      // Without what is around it, it would be larger
+      [smaller, 2],
+    ] as const) {
+      const pdf = withFields([...drawn("")[0]], { objects });
+
+      for (let i = 0; i < 5; i++) {
+        updateField(getTextField(pdf, "a"), { value: `${i}` });
+      }
+
+      const inside = ({ dict }: PdfStream) => {
+        const drawings = dict.dict("Resources")?.dict("XObject");
+
+        return drawings?.stream(drawings.keys()[0]);
+      };
+      const parts: PdfStream[] = [];
+
+      for (let part = lookOf(pdf, "a"); part; part = inside(part)) {
+        parts.push(part);
+      }
+
+      expect(parts).toHaveLength(depth + 1);
+      expect(textOf(decodeStream(parts.at(-1)!).data).trim()).toBe("0 1 0 rg 0 0 100 20 re f");
+    }
+  });
+
   it("keeps it also if the field changes twice before the document is saved", () => {
     // The first change was not written yet, so that the second one saw an empty field
     const pdf = withFields([...drawn("")[0]], drawn("")[1]);
@@ -604,6 +654,79 @@ describe("the look of a filled field", () => {
     updateField(getTextField(pdf, "b"), { value: "second" });
     expect(getTextField(pdf, "b").value).toBe("second");
     expect(pdf.catalog.dict("AcroForm")?.bool("NeedAppearances")).toBe(true);
+  });
+
+  // One letter without a font was enough: all fields kept their old drawings, and these came on the page. The values were
+  // gone without a word
+  it("is that of its value when it gets a part of the page, also if the viewer had to draw it", () => {
+    const OLD = streamSource("/Tx BMC (old) Tj EMC", "/BBox[0 0 100 20]");
+    const [THAI, LATIN] = [
+      "/T(a)/FT/Tx/V<FEFF0E01>/AP<</N 20 0 R>>",
+      "/T(b)/FT/Tx/V(new)/AP<</N 20 0 R>>",
+    ];
+    const at = (y: number) => WIDGET.replace("60 110 80", `${y} 110 ${y + 20}`);
+    const flatten: Record<string, (pdf: PdfDocument) => void> = {
+      flattenForm,
+      flattenPdf,
+      flattenField: pdf => getFields(pdf).forEach(field => flattenField(pdf, field)),
+      "flattenForm after a change": pdf => {
+        fillForm(pdf, { b: "newer" });
+        fillForm(pdf, { b: "new" });
+        flattenForm(pdf);
+      },
+    };
+
+    for (const [name, call] of Object.entries(flatten)) {
+      const missing: string[] = [];
+      const load = { onError: ({ text }: PdfError) => missing.push(text!) };
+      const source = { form: "/NeedAppearances true", objects: { 20: OLD } };
+      const pdf = withFields([THAI + at(60), LATIN + at(20)], { ...source, load });
+
+      call(pdf);
+      expect([name, shownIn(pdf), missing]).toEqual([name, "ก\nnew", ["ก"]]);
+
+      const other = withFields([THAI + at(60), LATIN + at(20)], source);
+
+      // During development, this is an error, as with all other text
+      expect(() => call(other)).toThrow("ก (U+0E01)");
+      setFormFonts(other, [thai]);
+      call(other);
+      expect([name, shownIn(other)]).toEqual([name, "ก\nnew"]);
+    }
+  });
+
+  it("stays with the viewer only as long as there is a field that cannot be drawn", () => {
+    const isLeft = (pdf: PdfDocument) => pdf.catalog.dict("AcroForm")!.has("NeedAppearances");
+
+    for (const change of [
+      pdf => setFormFonts(pdf, [thai]),
+      pdf => updateField(getTextField(pdf, "a"), { value: "Latin" }),
+      pdf => removeField(pdf, getField(pdf, "a")!),
+    ] satisfies Array<(pdf: PdfDocument) => void>) {
+      const pdf = withFields(
+        [`/T(a)/FT/Tx/V<FEFF0E01>${WIDGET}`, `/T(b)/FT/Tx/V(first)${WIDGET}`],
+        { form: "/NeedAppearances true" },
+      );
+
+      fillForm(pdf, { b: "second" });
+      expect(isLeft(pdf)).toBe(true);
+      change(pdf);
+      expect(isLeft(pdf)).toBe(false);
+    }
+  });
+
+  it("does not take the formatting from fields that are only drawn again", () => {
+    const pdf = withFields(
+      [`/T(a)/FT/Tx/Ff 33554432/V(x)/RV(<p><b>x</b></p>)${WIDGET}`, `/T(b)/FT/Tx${WIDGET}`],
+      { form: "/NeedAppearances true" },
+    );
+    const hasFormatting = () => getTextField(pdf, "a").dict.has("RV");
+
+    fillForm(pdf, { b: "new" });
+    expect(hasFormatting()).toBe(true);
+    // Viewers would go on to show the old text
+    fillForm(pdf, { a: "new" });
+    expect(hasFormatting()).toBe(false);
   });
 
   it("has edges of all kinds", () => {

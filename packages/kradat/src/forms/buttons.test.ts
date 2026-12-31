@@ -323,7 +323,7 @@ describe("buttons of files", () => {
     expect(content).toContain("1 0 0 rg");
     expect(content).toContain("Do");
     expect(content.includes("Tj")).toBe(false);
-    expect([look?.number("TP"), look?.has("CA"), look?.has("BG")]).toEqual([1, false, true]);
+    expect([look?.number("TP"), look?.text("CA"), look?.has("BG")]).toEqual([1, "Send", true]);
     expect(look?.ref("I")).toBe(button.dict.dict("AP")?.ref("N"));
     // Its name stays for screen readers
     expect(button.label).toBe("Send");

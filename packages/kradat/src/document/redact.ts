@@ -1,6 +1,11 @@
 /** Takes parts of pages out of the document for good. */
 
-import { getAnnotations, PdfAnnotation, removeAll } from "../annotations/annotation";
+import {
+  annotationsWhere,
+  getAnnotations,
+  PdfAnnotation,
+  removeAll,
+} from "../annotations/annotation";
 import { formOf } from "../forms/form";
 import { removeFieldsAt } from "../forms/remove-field";
 import { type Color, colorOf } from "../graphics/color";
@@ -12,7 +17,7 @@ import type { PdfTag } from "../graphics/tags";
 import type { FontChoice } from "../graphics/text-layout";
 import { PdfError, whatIs } from "../syntax/errors";
 import { optionsOf } from "../syntax/options";
-import { PdfDict, PdfStream, toDict } from "../syntax/values";
+import { PdfDict, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import { type Area, type Quad, quadsOf } from "../text/page-text";
 import type { PdfDocument } from "./document";
 import { type AreaChanges, AreaEditor, type Place } from "./edit-area";
@@ -127,7 +132,14 @@ export function redact(
     }
   }
 
-  pages.forEach((places, page) => redactPage(page, places));
+  const gone = new Set([...pages].flatMap(([page, places]) => redactPage(page, places)));
+
+  if (gone.size > 0) {
+    // Files can have the same comment on several pages, and it says there what nobody should read anymore
+    for (const page of target.context.list.pages) {
+      leaveOut(page, gone);
+    }
+  }
 }
 
 interface CoveredPlace {
@@ -180,7 +192,8 @@ function pageOf(target: PdfDocument | PdfPage, area: Area): PdfPage {
   return page;
 }
 
-function redactPage(page: PdfPage, places: readonly CoveredPlace[]): void {
+/** @returns The comments, links and places of fields that were there, with what belongs to them */
+function redactPage(page: PdfPage, places: readonly CoveredPlace[]): PdfDict[] {
   const { context, dict, entry } = page;
   const quads = places.flatMap(({ place }) => place);
   const labeled = places.flatMap(({ place, cover: { label } }) =>
@@ -188,7 +201,7 @@ function redactPage(page: PdfPage, places: readonly CoveredPlace[]): void {
   );
 
   if (quads.length === 0) {
-    return;
+    return [];
   }
 
   context.settle();
@@ -211,7 +224,7 @@ function redactPage(page: PdfPage, places: readonly CoveredPlace[]): void {
   // This can fail, so nothing is changed before it
   const left = editor.apply(pageContent(dict), page.matrix.inverse ?? Matrix.identity, dict);
 
-  removeAnnotations(page, region);
+  const gone = removeAnnotations(page, region);
 
   if (left) {
     dict
@@ -247,6 +260,8 @@ function redactPage(page: PdfPage, places: readonly CoveredPlace[]): void {
   const tags = labeled.toReversed().map(({ place }) => tagIn(page, place, changes));
 
   labeled.forEach(({ place, label }, i) => drawLabel(page, place, label, tags.at(-1 - i)));
+
+  return gone;
 }
 
 /** A tag for the text on an area, where screen readers had what is gone. Undefined for one at the end of all. */
@@ -276,7 +291,7 @@ function placeOf(area: Area): Place {
 }
 
 /** Comments, links and form fields can say what was there. */
-function removeAnnotations(page: PdfPage, region: Region): void {
+function removeAnnotations(page: PdfPage, region: Region): PdfDict[] {
   const { context, dict, matrix } = page;
   const toPage = matrix.inverse ?? Matrix.identity;
   const isGone = (annotation: PdfDict): boolean => {
@@ -292,7 +307,7 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   };
 
   // With the answers to them
-  removeAll(
+  const comments = removeAll(
     page,
     // What marks the end of a line and the start of the next has a box around both of them
     getAnnotations(page).filter(({ dict: comment, quads }) => isGone(comment) || quads.some(isIn)),
@@ -309,10 +324,30 @@ function removeAnnotations(page: PdfPage, region: Region): void {
   // All places of a field show the same value, so they all go
   removeFieldsAt(formOf(context), widgets);
 
-  if (widgets.size > 0) {
-    // Damaged files can have some that do not belong to a field
-    const left = (dict.array("Annots") ?? []).filter(item => !widgets.has(toDict(item)!));
+  // Damaged files can have some that do not belong to a field
+  leaveOut(page, widgets);
 
-    dict.set("Annots", left.length > 0 ? left : undefined);
+  return [...comments, ...widgets];
+}
+
+/** Take annotations off a page. */
+function leaveOut(page: PdfPage, gone: ReadonlySet<PdfDict>): void {
+  const items = page.dict.array("Annots") ?? [];
+  const isGone = (item: PdfValue): boolean => {
+    const dict = toDict(item);
+
+    return dict !== undefined && gone.has(dict);
+  };
+
+  if (items.some(isGone)) {
+    // With the answers to them, and with their tags
+    removeAll(
+      page,
+      annotationsWhere(page, dict => gone.has(dict)),
+    );
+
+    const left = (page.dict.array("Annots") ?? []).filter(item => !isGone(item));
+
+    page.dict.set("Annots", left.length > 0 ? left : undefined);
   }
 }

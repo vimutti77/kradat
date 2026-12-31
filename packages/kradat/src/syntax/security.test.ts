@@ -2,6 +2,7 @@ import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-u
 import { describe, expect, it } from "bun:test";
 
 import type { PdfError } from "./errors";
+import { decodeStream } from "./filters";
 import { type EncryptionAlgorithm, type ProtectPdfOptions, rc4, Security } from "./security";
 import { ObjectStore } from "./store";
 import { PdfDict, PdfName, PdfStream, PdfString } from "./values";
@@ -254,6 +255,27 @@ describe("Security", () => {
     );
 
     expect((security.encrypt(stream, 1, 0) as PdfStream).data).toEqual(stream.data);
+  });
+
+  // Acrobat writes this for metadata that everybody can read. With another password, it was still not encrypted
+  it("does not leave them alone with another protection", () => {
+    const file = makePdf({
+      objects: {
+        ...ONE_PAGE,
+        1: "<</Type/Catalog/Pages 2 0 R/Data 4 0 R/Metadata 5 0 R>>",
+        4: streamSource("<41>", "/Filter[/Crypt/AHx]/DecodeParms[<</Name/Identity>> null]"),
+        5: streamSource("in the metadata", "/Type/Metadata/Filter/Crypt"),
+      },
+    });
+    const store = ObjectStore.open(file);
+    const security = Security.create({ userPassword: "new" }, ID);
+    const { bytes } = writeFile(store, { objectStreams: false, security });
+    const root = ObjectStore.open(bytes, { password: "new" }).trailer.dict("Root")!;
+
+    expect(textOf(bytes)).not.toContain("in the metadata");
+    expect(textOf(bytes)).not.toContain("<41>");
+    expect(textOf(root.stream("Metadata")!.data)).toBe("in the metadata");
+    expect(textOf(decodeStream(root.stream("Data")!).data)).toBe("A");
   });
 
   it("survives data that is not a multiple of 16 bytes, or empty", () => {

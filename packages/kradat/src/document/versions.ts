@@ -1,5 +1,6 @@
 /** Compares values of two versions of a document, with everything that they refer to. */
 
+import { sameBytes } from "../syntax/bytes";
 import {
   type PdfArray,
   PdfDict,
@@ -8,7 +9,6 @@ import {
   PdfString,
   type PdfValue,
 } from "../syntax/values";
-import { sameBytes } from "./asn1";
 
 type Container = PdfArray | PdfDict | PdfStream;
 export type Raw = PdfValue | undefined;
@@ -97,7 +97,7 @@ function hasSameParts(before: Container, after: Container, isSame: IsSame): bool
   if (before instanceof PdfStream) {
     return (
       after instanceof PdfStream &&
-      isSameData(before.data, after.data) &&
+      isSameData(before.rawData, after.rawData) &&
       hasSameEntries(before.dict, after.dict, isSame)
     );
   }
@@ -131,20 +131,34 @@ const isContainer = (value: Raw): value is Container =>
 export const dictsIn = (items: PdfArray | undefined): PdfDict[] =>
   (items ?? []).map(valueOf).filter(item => item instanceof PdfDict);
 
-/** Find out which dictionaries of a list are in both versions, by the numbers of their objects. */
+/**
+ * Find out which dictionaries of a list are in both versions, by the numbers of their objects. One that is in a list twice
+ * counts twice: listed again, an annotation covers those that were on top of it.
+ */
 export function match(before: PdfArray | undefined, after: PdfArray | undefined) {
-  const [old, now] = [before, after].map(
-    items =>
-      new Map(
-        (items ?? []).flatMap((item, i): [number | string, PdfDict][] => {
-          const dict = valueOf(item);
+  const [old, now] = [before, after].map(items => {
+    const times = new Map<number, number>();
 
-          return dict instanceof PdfDict
-            ? [[item instanceof PdfRef ? item.num : `at ${i}`, dict]]
-            : [];
-        }),
-      ),
-  );
+    return new Map(
+      (items ?? []).flatMap((item, i): [string, PdfDict][] => {
+        const dict = valueOf(item);
+
+        if (!(dict instanceof PdfDict)) {
+          return [];
+        }
+
+        if (!(item instanceof PdfRef)) {
+          return [[`at ${i}`, dict]];
+        }
+
+        const time = (times.get(item.num) ?? 0) + 1;
+
+        times.set(item.num, time);
+
+        return [[`${item.num} ${time}`, dict]];
+      }),
+    );
+  });
   const left = [...old.keys()].filter(key => now.has(key));
 
   return {

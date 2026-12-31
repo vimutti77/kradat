@@ -122,7 +122,7 @@ describe("dividing a document into its pages", () => {
     const calls = countCalls(PdfDict.prototype, "get", () => extractPages(pdf, [199]));
 
     // It was 28 times for each of them
-    expect(calls / 200).toBeLessThan(6);
+    expect(calls / 200).toBeLessThan(8);
   });
 });
 

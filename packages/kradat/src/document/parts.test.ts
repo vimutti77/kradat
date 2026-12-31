@@ -13,7 +13,15 @@ import { drawGroup } from "../graphics/draw-group";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
-import { deref, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
+import {
+  deref,
+  PdfDict,
+  PdfName,
+  type PdfRef,
+  PdfString,
+  type PdfValue,
+  toDict,
+} from "../syntax/values";
 import { addPagesFrom } from "./add-pages-from";
 import { addAttachment, getAttachment, getAttachments, removeAttachment } from "./attachments";
 import {
@@ -112,6 +120,25 @@ describe("attachments", () => {
     expect(again.catalog.array("AF")).toHaveLength(3);
     expect(() => addAttachment(again, { name: "a.txt", data: bytesOf("4") })).toThrow("already");
     expect(getAttachments(again)).toHaveLength(3);
+  });
+
+  // The first one was the only one, and the others were gone after a change
+  it("can have the same key in a damaged file, or a key that is no text", () => {
+    const spec = (name: string) => `<</UF(${name}.txt)/EF<</F 4 0 R>>>>`;
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(a)${spec("one")}(a)${spec("two")}/b ${spec("three")}]>>>>>>`,
+          4: streamSource("1"),
+        },
+      }),
+    );
+    const names = (from: PdfDocument) => getAttachments(from).map(({ name }) => name);
+
+    expect(names(pdf)).toEqual(["one.txt", "two.txt", "three.txt"]);
+    removeAttachment(pdf, "one.txt");
+    expect(names(loadPdf(savePdf(pdf)))).toEqual(["two.txt", "three.txt"]);
   });
 
   it("can be removed by what the list of them has, also if several have one name", () => {
@@ -650,7 +677,7 @@ describe("bookmarks", () => {
 
     for (const [count, before, after] of [
       ["/Count 3", 1, 3],
-      ["", undefined, 2],
+      ["", 1, 3],
     ] as const) {
       const pdf = outline(count);
       const [bookmark] = getBookmarks(pdf);
@@ -665,6 +692,174 @@ describe("bookmarks", () => {
       updateBookmark(bookmark, { open: true });
       expect([bookmark.dict.number("Count"), countOf()]).toEqual([2, after]);
     }
+  });
+
+  /** Four of them, and the file does not say what is in front of each */
+  const withoutPrevious = (): PdfDocument =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+          4: "<</First 5 0 R/Last 8 0 R>>",
+          5: "<</Title(a)/Parent 4 0 R/Next 6 0 R>>",
+          6: "<</Title(b)/Parent 4 0 R/Next 7 0 R>>",
+          7: "<</Title(c)/Parent 4 0 R/Next 8 0 R>>",
+          8: "<</Title(d)/Parent 4 0 R>>",
+        },
+      }),
+    );
+
+  // A new one was the only one that counted, so that viewers showed too few of them
+  it("are counted when one is added or removed in a file that does not say how many there are", () => {
+    const pdf = withoutPrevious();
+    const [a, b] = getBookmarks(pdf);
+    const countOf = () => pdf.catalog.dict("Outlines")!.number("Count");
+
+    addBookmark(pdf, "new");
+    expect(countOf()).toBe(5);
+    addBookmark(a, "one");
+    addBookmark(a, "two");
+    expect([a.dict.number("Count"), countOf()]).toEqual([2, 7]);
+    removeBookmark(pdf, a);
+    removeBookmark(pdf, b);
+    expect(countOf()).toBe(3);
+  });
+
+  // Those further below did not count, so that one of them took all with it, and viewers showed the others again
+  it("stay closed when one further below is removed, or all of them", () => {
+    const pdf = loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          1: "<</Pages 2 0 R/Outlines 4 0 R>>",
+          4: "<</First 5 0 R/Last 5 0 R>>",
+          5: "<</Title(a)/Parent 4 0 R/First 6 0 R/Last 6 0 R>>",
+          6: "<</Title(b)/Parent 5 0 R/First 7 0 R/Last 8 0 R>>",
+          7: "<</Title(c)/Parent 6 0 R/Next 8 0 R>>",
+          8: "<</Title(d)/Parent 6 0 R/Prev 7 0 R>>",
+        },
+      }),
+    );
+    const [a] = getBookmarks(pdf);
+    const [b] = a.children;
+
+    updateBookmark(a, { open: false });
+    expect(a.dict.number("Count")).toBe(-3);
+    removeBookmark(pdf, b.children[0]);
+    expect([a.dict.number("Count"), b.dict.number("Count")]).toEqual([-2, 1]);
+    expect(getBookmarks(reload(pdf))[0].open).toBe(false);
+
+    removeBookmark(pdf, b);
+    addBookmark(a, "new");
+    expect([a.open, getBookmarks(reload(pdf))[0].open]).toEqual([false, false]);
+  });
+
+  // What was remembered about the next one still led to the one that was gone. The others stayed, or a new one was lost
+  it("can be removed one by one in any order, and get others in front of them", () => {
+    const orders = (left: readonly number[]): number[][] =>
+      left.length === 0
+        ? [[]]
+        : left.flatMap(i => orders(left.filter(j => j !== i)).map(rest => [i, ...rest]));
+
+    for (const make of [
+      withoutPrevious,
+      () => {
+        const pdf = createPdf();
+
+        addPage(pdf);
+        ["a", "b", "c", "d"].forEach(title => addBookmark(pdf, title));
+
+        return pdf;
+      },
+    ]) {
+      for (const order of orders([0, 1, 2, 3])) {
+        for (const isAdded of [false, true]) {
+          const pdf = make();
+          const all = getBookmarks(pdf);
+
+          removeBookmark(pdf, all[order[0]]);
+          // Nothing happens with one that is gone
+          removeBookmark(pdf, all[order[0]]);
+          removeBookmark(pdf, all[order[1]]);
+
+          const left = all.filter((_, i) => i === order[2] || i === order[3]);
+
+          if (isAdded) {
+            left.unshift(addBookmark(pdf, "new", { before: left[0] }));
+          }
+
+          const names = titles(left);
+
+          expect(titles(getBookmarks(pdf))).toBe(names);
+          expect(titles(getBookmarks(reload(pdf)))).toBe(names);
+          left.forEach(bookmark => removeBookmark(pdf, bookmark));
+          expect(getBookmarks(pdf)).toEqual([]);
+          expect(getBookmarks(reload(pdf))).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("say when something is gone that a target cannot say", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+
+    addPage(pdf);
+
+    for (const target of [null, { url: "https://example.com" }]) {
+      const bookmark = addBookmark(pdf, "Annex");
+
+      bookmark.dict.set(
+        "A",
+        new PdfDict({ S: PdfName.of("GoToR"), F: PdfString.ofText("annex.pdf"), D: [0] }),
+      );
+      expect(bookmark.target).toBe(undefined);
+      updateBookmark(bookmark, { title: "The annex" });
+      expect(told).toEqual([]);
+      updateBookmark(bookmark, { target });
+      expect(told.splice(0).join()).toContain('"GoToR"');
+      expect(bookmark.target).toEqual(target ?? undefined);
+      updateBookmark(bookmark, { target: null });
+      expect(told).toEqual([]);
+    }
+  });
+
+  // Only the place was there afterwards, although what was read had been written back
+  it("keep what comes after their target", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const page = addPage(pdf);
+    const next = new PdfDict({ S: PdfName.of("Named"), N: PdfName.of("Print") });
+    const bookmark = addBookmark(pdf, "Print");
+    const actionOf = () => bookmark.dict.dict("A");
+    const url = "https://example.com";
+
+    bookmark.dict.set(
+      "A",
+      new PdfDict({ S: PdfName.of("URI"), URI: PdfString.ofText(url), IsMap: true, Next: next }),
+    );
+
+    for (const target of [{ url }, { page }, { page, fit: "FitB" }, { url }] as const) {
+      updateBookmark(bookmark, { target });
+
+      const now = new Map<string, unknown>(Object.entries(bookmark.target ?? {}));
+
+      expect(Object.keys(target).map(key => now.get(key))).toEqual(Object.values(target));
+      expect(actionOf()?.dict("Next")).toBe(next);
+      expect(bookmark.dict.has("Dest")).toBe(false);
+      expect(told).toEqual([]);
+    }
+
+    // It is only for addresses
+    expect(actionOf()?.has("IsMap")).toBe(false);
+    actionOf()!.set("IsMap", true);
+    updateBookmark(bookmark, { target: { url: `${url}/2` } });
+    expect(actionOf()?.bool("IsMap")).toBe(true);
+    // Nothing happens anymore, which is more than what the target said
+    updateBookmark(bookmark, { target: null });
+    expect(actionOf()).toBeUndefined();
+    expect(told.join()).toContain("has several actions");
   });
 
   it("are only in the first list that has them", () => {
@@ -893,6 +1088,129 @@ describe("layers", () => {
     }
 
     expect(visible()).toEqual([true, false]);
+  });
+
+  // Firefox does not print a layer that is off, so that such a layer was nowhere to be seen
+  it("are on if they are only printed, and say themselves that they are not for the screen", () => {
+    const pdf = withPages(1);
+    const added = addLayer(pdf, "added", { visible: false, print: true });
+    const changed = addLayer(pdf, "changed", { visible: false });
+    const layers = [added, changed];
+    const config = pdf.catalog.dict("OCProperties")!.dict("D")!;
+    const events = (name: string): PdfValue[] =>
+      config
+        .array("AS")!
+        .map(toDict)
+        .find(event => event?.name("Event") === name)
+        ?.array("OCGs") ?? [];
+
+    expect(config.array("OFF")).toEqual([changed.ref]);
+    updateLayer(changed, { print: true });
+    expect(config.array("OFF")).toEqual([]);
+    expect([events("View"), events("Print")]).toEqual(
+      [layers, layers].map(all => all.map(({ ref }) => ref)),
+    );
+
+    for (const { dict, visible, print } of layers) {
+      expect(dict.dict("Usage")?.dict("View")?.name("ViewState")).toBe("OFF");
+      expect([visible, print]).toEqual([false, true]);
+    }
+
+    updateLayer(added, { print: null });
+    updateLayer(changed, { visible: true });
+    expect(config.array("OFF")).toEqual([added.ref]);
+    expect(layers.map(({ visible, print }) => [visible, print])).toEqual([
+      [false, undefined],
+      [true, true],
+    ]);
+  });
+
+  // The names of all layers were in one list, and people could switch on both languages at once
+  it("are below the same headings in a copy, and as visible as before", () => {
+    const layer = (name: string, usage = "") => `<</Type/OCG/Name(${name})${usage}>>`;
+    const using = (...layers: number[]) =>
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Resources<</Properties<<${layers
+        .map(num => `/L${num} ${num} 0 R`)
+        .join("")}>>>>/Contents ${layers[0] + 10} 0 R>>`;
+    const marks = (...layers: number[]) =>
+      streamSource(layers.map(num => `/OC /L${num} BDC EMC`).join(" "));
+    const load = () =>
+      loadPdf(
+        makePdf({
+          objects: {
+            1: `<</Type/Catalog/Pages 2 0 R/OCProperties<</OCGs[10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R]/D<<
+              /Order[[(Languages) 10 0 R 11 0 R] 12 0 R [13 0 R 14 0 R]]/RBGroups[[10 0 R 11 0 R]]/OFF[11 0 R]
+              /Locked[12 0 R]/AS[<</Event/Print/Category[/Print]/OCGs[12 0 R 13 0 R]>>]>>>>>>`,
+            2: "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>",
+            3: using(10, 13, 15),
+            4: using(11, 12, 14),
+            10: layer("en"),
+            11: layer("de"),
+            12: layer("Plan"),
+            13: layer("Pipes", "/Usage<</Print<</PrintState/OFF>>>>"),
+            14: layer("Wires"),
+            15: layer("Not listed", "/Usage<</View<</ViewState/OFF>>>>"),
+            20: marks(10, 13, 15),
+            21: marks(11, 12, 14),
+          },
+        }),
+      );
+    const namesIn = (value: PdfValue | undefined): unknown => {
+      const item = deref(value ?? null);
+
+      return Array.isArray(item)
+        ? item.map(namesIn)
+        : item instanceof PdfDict
+          ? item.text("Name")
+          : item instanceof PdfString
+            ? `# ${item.text}`
+            : item;
+    };
+    const listsOf = (pdf: PdfDocument) => {
+      const config = reload(pdf).catalog.dict("OCProperties")!.dict("D")!;
+      const lists = ["Order", "RBGroups", "OFF", "Locked"].map(key => namesIn(config.get(key)));
+      const events = config.array("AS")?.map(event => namesIn(toDict(event)?.get("OCGs")));
+
+      return [...lists, events];
+    };
+    const both = [
+      [["# Languages", "en", "de"], "Plan", ["Pipes", "Wires"]],
+      [["en", "de"]],
+      ["de"],
+      ["Plan"],
+    ];
+
+    expect(listsOf(extractPages(load(), [0, 1]))).toEqual([...both, [["Plan", "Pipes"]]]);
+    // The layer above it stays behind
+    expect(listsOf(extractPages(load(), [0]))).toEqual([
+      [["# Languages", "en"], "Pipes"],
+      null,
+      null,
+      null,
+      [["Pipes"]],
+    ]);
+
+    // Page by page, and once more
+    const source = load();
+    const pdf = createPdf();
+
+    for (const page of [1, 0, 1]) {
+      addPagesFrom(pdf, source, { pages: [page] });
+    }
+
+    expect(listsOf(pdf)).toEqual([
+      [["# Languages", "de", "en"], "Plan", ["Wires", "Pipes"]],
+      ...both.slice(1),
+      [["Plan", "Pipes"]],
+    ]);
+    expect(getLayers(pdf).map(({ name, visible, print }) => [name, visible, print])).toEqual([
+      ["de", false, undefined],
+      ["Plan", true, undefined],
+      ["Wires", true, undefined],
+      ["en", true, undefined],
+      ["Pipes", true, false],
+      ["Not listed", false, undefined],
+    ]);
   });
 
   it("come along with a page that is drawn on another one", () => {

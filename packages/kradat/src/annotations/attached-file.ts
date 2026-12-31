@@ -159,6 +159,9 @@ export function newFile(
     }),
     bytes,
   );
+
+  context.objects.security?.checkKeyFor(stream);
+
   const file = context.objects.add(stream);
 
   const dict = new PdfDict({

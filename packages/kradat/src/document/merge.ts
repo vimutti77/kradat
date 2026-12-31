@@ -1,5 +1,7 @@
+import type { ObjectCopier } from "../syntax/copy";
 import { PdfError } from "../syntax/errors";
 import { needKind, optionsOf, reporterOf } from "../syntax/options";
+import { PdfDict } from "../syntax/values";
 import {
   addPagesFrom,
   type AddPagesFromOptions,
@@ -16,7 +18,7 @@ import { updatePdf } from "./update-pdf";
 
 export interface MergePdfsOptions
   extends
-    Pick<AddPagesFromOptions, "continuePageLabels" | "mergeFields">,
+    Pick<AddPagesFromOptions, "continuePageLabels" | "keepPieceInfo" | "mergeFields">,
     Omit<CreatePdfOptions, "tagged"> {
   /**
    * Whether to keep the tags for screen readers. Defaults to true. With `false`, the file is
@@ -26,7 +28,8 @@ export interface MergePdfsOptions
 }
 
 /** The options of `createPdf()` default to those of the document that the pages come from */
-export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
+export interface ExtractPagesOptions
+  extends Pick<AddPagesFromOptions, "keepPieceInfo">, Omit<CreatePdfOptions, "tagged"> {
   /**
    * Whether the pages keep the numbers that viewers show, if the document has page labels. Defaults
    * to true
@@ -37,6 +40,16 @@ export interface ExtractPagesOptions extends Omit<CreatePdfOptions, "tagged"> {
    * smaller
    */
   keepTags?: boolean;
+  /**
+   * Whether to keep the `ViewerPreferences`: how viewers show and print the document, such as on both sides of the
+   * paper. Defaults to true
+   */
+  keepViewerPreferences?: boolean;
+  /**
+   * Whether to keep the `OutputIntents`: the color profile of the paper or screen that the document is made for. Print
+   * shops and PDF/A need it. Defaults to true
+   */
+  keepOutputIntents?: boolean;
 }
 
 /**
@@ -58,6 +71,7 @@ export function mergePdfs(
 ): PdfDocument {
   const {
     continuePageLabels = false,
+    keepPieceInfo,
     mergeFields,
     keepTags = true,
     ...settings
@@ -96,7 +110,7 @@ export function mergePdfs(
     copyPages(
       pdf,
       document,
-      { continuePageLabels: continuePageLabels && i > 0, mergeFields },
+      { continuePageLabels: continuePageLabels && i > 0, keepPieceInfo, mergeFields },
       lost,
       names,
     ),
@@ -112,6 +126,8 @@ export function mergePdfs(
  * Make a new document from some of the pages. If the document has page labels, page 5 is still page
  * 5 for viewers. With `keepPageLabels: false`, it is page 1.
  *
+ * The settings for viewing and printing stay, and the color profile of the output too. The page that viewers open first does not.
+ *
  * The new document has no password, so protect it with `protectPdf()` if you need one. It also has
  * no `info` such as the title, because that is about the whole document.
  *
@@ -125,7 +141,10 @@ export function extractPages(
   const { given } = pdf.context;
   const {
     keepPageLabels = true,
+    keepPieceInfo,
     keepTags = true,
+    keepViewerPreferences = true,
+    keepOutputIntents = true,
     plugins = given.plugins,
     onError = given.onError,
     onWarning = given.onWarning,
@@ -142,11 +161,79 @@ export function extractPages(
   updatePdf(extract, { language: mainLanguageOf(pdf), direction: pdf.direction });
 
   // Nothing is in front of them, so that going on means to begin with 1
-  const added = addPagesFrom(extract, pdf, { pages, continuePageLabels: !keepPageLabels });
+  const added = addPagesFrom(extract, pdf, {
+    ...{ pages, keepPieceInfo },
+    continuePageLabels: !keepPageLabels,
+  });
+
+  const copier = extract.context.copierFrom(pdf.context, keepPieceInfo);
+
+  if (keepViewerPreferences) {
+    copyPreferences(pdf, extract, pages, copier);
+  }
+
+  if (keepOutputIntents) {
+    const intents = pdf.catalog.array("OutputIntents");
+
+    extract.catalog.set("OutputIntents", intents && copier.copy(intents));
+  }
 
   warnOfRenamed(extract, [added]);
 
   return extract;
+}
+
+/** All that the standard has (ISO 32000-2, 12.2), because nobody knows what else a file can have there */
+const PREFERENCES = [
+  ...["HideToolbar", "HideMenubar", "HideWindowUI", "FitWindow", "CenterWindow", "DisplayDocTitle"],
+  ...["NonFullScreenPageMode", "ViewArea", "ViewClip", "PrintArea", "PrintClip", "PrintScaling"],
+  ...["Duplex", "PickTrayByPDFSize", "NumCopies", "Enforce"],
+];
+
+/** Copy how viewers show and print a document. The direction is always copied, because the pages are made for it. */
+function copyPreferences(
+  source: PdfDocument,
+  target: PdfDocument,
+  pages: readonly number[],
+  copier: ObjectCopier,
+): void {
+  const from = source.catalog.dict("ViewerPreferences");
+
+  if (!from || from.size === 0) {
+    return;
+  }
+
+  const to = target.catalog.dict("ViewerPreferences") ?? new PdfDict();
+
+  for (const key of PREFERENCES) {
+    if (from.has(key)) {
+      to.set(key, copier.copy(from.raw(key) ?? null));
+    }
+  }
+
+  const printed = printedPages(from.numbers("PrintPageRange") ?? [], pages);
+
+  to.set("PrintPageRange", printed.length > 0 ? printed : undefined);
+  target.catalog.set("ViewerPreferences", to);
+}
+
+/** The first and the last page of each range that is printed, where the pages are now. The first page is 1. */
+function printedPages(ranges: readonly number[], pages: readonly number[]): number[] {
+  const left: number[] = [];
+
+  for (const [i, page] of pages.entries()) {
+    const isPrinted = ranges.some(
+      (first, at) => at % 2 === 0 && first <= page + 1 && page + 1 <= ranges[at + 1],
+    );
+
+    if (isPrinted && left.at(-1) === i) {
+      left[left.length - 1]++;
+    } else if (isPrinted) {
+      left.push(i + 1, i + 1);
+    }
+  }
+
+  return left;
 }
 
 /** Tell that nothing says it for all pages of the new document, because the others do not say the same. */

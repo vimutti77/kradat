@@ -100,6 +100,21 @@ const COLORS: Case[] = [
     instead: "0 0 0 rg",
   },
   {
+    // The message was to have all of it, so that there was a TypeError also in production
+    name: "a color that contains itself",
+    draw: page => drawRectangle(page, BOX, { fill: page as unknown as Color }),
+    about: "This is not a color: a value of the type object",
+    outcome: "Kradat uses black instead",
+    instead: "0 0 0 rg",
+  },
+  {
+    name: "a color that JSON cannot write",
+    draw: page => drawRectangle(page, BOX, { fill: 5n as unknown as Color }),
+    about: "This is not a color: a value of the type bigint",
+    outcome: "Kradat uses black instead",
+    instead: "0 0 0 rg",
+  },
+  {
     // It was written with two numbers, which damages the page
     name: "a color with too few parts",
     draw: page =>
@@ -1286,7 +1301,7 @@ describe("wrong values elsewhere", () => {
     drawPath(page, "", { fill: RED_TO_BLUE });
     drawPath(page, " ", { stroke: "#f00" });
 
-    expect(contentOf(saved(pdf))).toEqual(EMPTY);
+    expect(contentOf(saved(pdf))).toEqual([]);
     expect(warnings).toEqual([]);
   });
 

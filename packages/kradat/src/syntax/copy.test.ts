@@ -43,6 +43,28 @@ describe("ObjectCopier", () => {
     expect(copied(other)).toBe(1);
   });
 
+  // The filter names a method of the other file. With a password, the stream was not encrypted in the new one
+  it("leaves out how a stream was encrypted", () => {
+    const [from, to] = [ObjectStore.create(), ObjectStore.create()];
+    const stream = new PdfStream(
+      new PdfDict({
+        Filter: [PdfName.of("Crypt"), PdfName.of("FlateDecode")],
+        DecodeParms: [
+          new PdfDict({ Name: PdfName.of("Identity") }),
+          new PdfDict({ Predictor: 12 }),
+        ],
+      }),
+      new Uint8Array(1),
+    );
+    const { dict } = new ObjectCopier(from, to).copy(stream) as PdfStream;
+
+    expect(dict.array("Filter")).toEqual([PdfName.of("FlateDecode")]);
+    expect(
+      dict.array("DecodeParms")!.map(params => (params as PdfDict).number("Predictor")),
+    ).toEqual([12]);
+    expect(stream.dict.array("Filter")).toHaveLength(2);
+  });
+
   it("looks only once at what cannot be shared", () => {
     const [from, to] = [ObjectStore.create(), ObjectStore.create()];
     const mask = from.add(new PdfDict({ Type: PdfName.of("Mask") }));

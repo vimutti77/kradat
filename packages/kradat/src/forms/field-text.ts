@@ -30,9 +30,12 @@ export interface FieldTextLook {
 const sideOf = (frame: Frame): number => 2 * Math.max(1, edgeOf(frame));
 
 /** How high a field has to be for a text of size 1. Acrobat leaves some space above and below */
-const ROOM = 1.35;
+export const ROOM = 1.35;
 const SMALLEST = 4;
-/** The largest size that is chosen for several lines, and for buttons */
+/**
+ * The largest size that is chosen for several lines, and for buttons. This and the space at the sides count in units
+ * of the page, as for viewers, which choose it again when somebody writes something.
+ */
 export const USUAL = 12;
 const LARGEST = 144;
 /** What viewers show behind the chosen lines of a list */
@@ -40,6 +43,10 @@ const CHOSEN: Color = { rgb: [0.6, 0.757, 0.855] };
 
 /** Something that is ready to be drawn. Whatever can go wrong did so before */
 export type Drawing = (canvas: Canvas) => void;
+
+/** A text without line breaks. Spaces first: the other way takes minutes for many of them. */
+export const oneLine = (text: string): string =>
+  text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
 
 /** One line of text, in the middle between the top and the bottom. */
 export function fitLine(
@@ -52,8 +59,7 @@ export function fitLine(
   const { fonts, color, align } = look;
   const side = sideOf(frame);
   const width = frame.width - 2 * side;
-  // Spaces first, and then those with the end of a line: the other way takes minutes for many spaces
-  const line = text.replace(/\s+/g, gap => (/[\r\n]/.test(gap) ? " " : gap));
+  const line = oneLine(text);
   const lay = (size: number) => layOut(line, { font: fonts, fontSize: size, color }, context);
   let { size } = look;
 

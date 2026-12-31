@@ -6,6 +6,7 @@ import { DocumentContext } from "./context";
 import type { CreatePdfOptions } from "./create";
 import { PdfDocument } from "./document";
 import { nameNumberedPages } from "./numbered-pages";
+import { tellRefusedChanges } from "./refused-changes";
 
 export interface LoadPdfOptions extends Omit<CreatePdfOptions, "tagged"> {
   /** The user password or the owner password. A protected file does not open without it */
@@ -29,6 +30,7 @@ export function loadPdf(file: Uint8Array | ArrayBuffer, options: LoadPdfOptions 
 
   pdf.followStandards = saving => followClaims(pdf, saving);
   pdf.nameNumberedPages = nameNumberedPages;
+  pdf.tellRefusedChanges = tellRefusedChanges;
 
   return pdf;
 }

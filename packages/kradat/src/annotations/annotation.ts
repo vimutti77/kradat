@@ -9,6 +9,7 @@ import { HIDDEN, NO_VIEW } from "./appearance";
 import { attachmentOf, type PdfAttachment } from "./attached-file";
 import { readGivenLook } from "./default-appearance";
 import { type MarkupStyle } from "./markup";
+import { RemovedAnnotations } from "./removed-annotations";
 import { innerBoxOf, lookOf } from "./shapes";
 import { type LinkTarget, targetIn } from "./target";
 
@@ -208,7 +209,10 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
     return file?.has("EF") ? attachmentOf(file, this.page.context, undefined) : undefined;
   }
 
-  /** What a link opens: a place with its `page`, or a `url`. */
+  /**
+   * What a link opens: a place with its `page`, or a `url`. Undefined if the link does something else, such as opening another
+   * PDF file. The action is then in `dict`.
+   */
   get target(): Readonly<LinkTarget> | undefined {
     return this.type === "Link" ? targetIn(this.dict, this.page.context) : undefined;
   }
@@ -255,9 +259,14 @@ function toQuad([a, b, c, d]: readonly [Point, Point, Point, Point]): Quad {
 /**
  * Take annotations off a page, with the answers to them. All at once, because each time takes a
  * look at everything that is there.
+ *
+ * @returns All that are gone
  */
-export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]): void {
-  const { objects, tags } = page.context;
+export function removeAll(
+  page: PdfPage,
+  annotations: readonly PdfAnnotation[],
+): ReadonlySet<PdfDict> {
+  const { context } = page;
   // The window that shows the text of a comment is an annotation too (12.5.6.14)
   const gone = new Set<PdfDict>(
     annotations.flatMap(({ dict }) => [dict, dict.dict("Popup") ?? dict]),
@@ -292,10 +301,11 @@ export function removeAll(page: PdfPage, annotations: readonly PdfAnnotation[]):
 
   for (const ref of new Set([...annotations.map(({ ref }) => ref), ...all.filter(isGone)])) {
     if (ref instanceof PdfRef) {
-      objects.remove(ref);
-      tags?.removed();
+      (context.removedAnnotations ??= new RemovedAnnotations(context)).add(ref, page.dict);
     }
   }
+
+  return gone;
 }
 
 const orNothing = <T>(items: T[]): T[] | undefined => (items.length > 0 ? items : undefined);
@@ -318,6 +328,7 @@ export const getAnnotations = (page: PdfPage): AnyAnnotation[] =>
  */
 export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void {
   if (isOnPage(page, annotation)) {
+    page.context.noteRemoval("annotation", annotation.dict);
     removeAll(page, [annotation]);
   }
 }

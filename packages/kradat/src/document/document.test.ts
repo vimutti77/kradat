@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { addMarkup } from "../annotations/add-comments";
 import { drawText } from "../graphics/draw-text";
 import type { PdfError } from "../syntax/errors";
+import { sameValue } from "../syntax/store";
 import { PdfDict, PdfRef, PdfStream } from "../syntax/values";
 import { extractText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
@@ -241,6 +242,34 @@ describe("pages", () => {
     expect(added.dict.dict("Resources")?.size).toBe(0);
   });
 
+  it("keep the usual size without one in the file, wherever they go", () => {
+    // Viewers show such a page as Letter. Below another node, it took the size of that
+    for (const entry of ["/MediaBox[200 200 0 0]", "/CropBox[0 0 50 50]"]) {
+      const load = () =>
+        loadPdf(
+          makePdf({
+            objects: {
+              ...TREE,
+              3: TREE[3].replace("/Rotate 90", entry),
+              6: "<</Type/Page/Parent 2 0 R>>",
+            },
+          }),
+        );
+      const letter = { x: 0, y: 0, width: 612, height: 792 };
+      const moved = load();
+      const added = load();
+
+      movePage(moved, { page: moved.pages[2], to: 1 });
+      addPagesFrom(added, load(), { pages: [2], at: 1 });
+
+      for (const pdf of [moved, added]) {
+        const { mediaBox, cropBox } = reload(pdf).pages[1];
+
+        expect([mediaBox, cropBox]).toEqual([letter, letter]);
+      }
+    }
+  });
+
   it("have indexes that exist", () => {
     const pdf = loadTree();
     const removed = pdf.pages[2];
@@ -422,11 +451,16 @@ describe("a page", () => {
   });
 
   it("has a rotation of 0, 90, 180 or 270", () => {
-    const rotations = ["0", "90", "-90", "450", "89.9", "/None"].map(
+    const rotations = ["0", "90", "-90", "450", "/None"].map(
       value => load(`/Rotate ${value}`).rotation,
     );
 
-    expect(rotations).toEqual([0, 90, 270, 90, 90, 0]);
+    expect(rotations).toEqual([0, 90, 270, 90, 0]);
+
+    // Kradat rounded them, but viewers show such a page as if it said nothing
+    for (const value of ["45", "60", "89.9", "-45"]) {
+      expect(load(`/Rotate ${value}`).rotation).toBe(0);
+    }
   });
 
   it("can change its boxes and rotation", () => {
@@ -441,6 +475,26 @@ describe("a page", () => {
 
     expect([saved.width, saved.height, saved.rotation]).toEqual([50, 100, 270]);
     expect(saved.mediaBox.width).toBe(300);
+  });
+
+  // Numbers such as 200.7 came back as 200.70000000000002, and a signed file had a changed page
+  it("stays the same with the values that it has", () => {
+    const boxes =
+      "/MediaBox[0.1 0.2 200.7 100.4]/CropBox[10.3 90.6 190.1 10.7]/TrimBox[11.1 11.2 80.6 80.1]";
+    const file = makePdf({
+      objects: { ...ONE_PAGE, 3: `<</Type/Page/Parent 2 0 R/Rotate -270${boxes}>>` },
+    });
+    const pdf = loadPdf(file);
+    const [added] = pdf.pages;
+    const { rotation, mediaBox, cropBox, trimBox, bleedBox } = added;
+    const before = added.dict.clone();
+
+    updatePage(added, { rotation, mediaBox, cropBox, trimBox });
+    expect(sameValue(added.dict, before)).toBe(true);
+    // It only takes this one from the crop box, and keeps it from now on
+    updatePage(added, { bleedBox });
+    updatePage(added, { cropBox: null });
+    expect(added.bleedBox).toEqual(bleedBox);
   });
 
   // Viewers showed all of the page, or nothing
@@ -468,6 +522,24 @@ describe("a page", () => {
     // Both at once
     updatePage(added, { cropBox: { ...box, x: 300 }, mediaBox: { ...box, x: 290 } });
     expect(reload(pdf).pages[0].cropBox.x).toBe(300);
+  });
+
+  // Only the crop box said what viewers show (14.11.2.1). So the others could not be written back
+  it("has all boxes only as far as there is paper", () => {
+    const boxes = "/TrimBox[300 300 400 400]/ArtBox[0 0 0 0]/BleedBox[-5 -5 250 50]";
+    const file = makePdf({
+      objects: {
+        ...ONE_PAGE,
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/CropBox[10 10 90 90]${boxes}>>`,
+      },
+    });
+    const [added] = loadPdf(file).pages;
+    const { cropBox, trimBox, artBox, bleedBox } = added;
+
+    expect([trimBox, artBox]).toEqual([cropBox, cropBox]);
+    expect(bleedBox).toEqual({ x: 0, y: 0, width: 200, height: 50 });
+    updatePage(added, { trimBox, artBox, bleedBox });
+    expect([added.trimBox, added.artBox, added.bleedBox]).toEqual([trimBox, artBox, bleedBox]);
   });
 
   // Without an entry of its own, it had the part of the pages above again
@@ -556,7 +628,7 @@ describe("addPagesFrom", () => {
           4: page(1, 3, "/Annots[8 0 R 9 0 R]/Contents 10 0 R"),
           8: "<</Subtype/Link/P 4 0 R/Dest[5 0 R/Fit]>>",
           9: "<</Subtype/Link/Dest[6 0 R/Fit]>>",
-          10: streamSource("content"),
+          10: streamSource("/F 9 Tf"),
         },
       }),
     );
@@ -575,7 +647,7 @@ describe("addPagesFrom", () => {
 
     expect(saved.rotation).toBe(90);
     expect(saved.dict.dict("Resources")?.dict("Font")?.text("F")).toBe("font");
-    expect(textOf(saved.dict.stream("Contents")?.data ?? new Uint8Array(0))).toBe("content");
+    expect(textOf(saved.dict.stream("Contents")?.data ?? new Uint8Array(0))).toBe("/F 9 Tf");
   });
 
   it("copies all pages, in any order, or several times", () => {
@@ -620,7 +692,16 @@ describe("addPagesFrom", () => {
   // Copying page by page used to copy shared fonts and images again for each one
   it("shares what pages share, also between calls", () => {
     const pdf = createPdf();
-    const from = loadTree();
+    const from = loadPdf(
+      makePdf({
+        objects: {
+          ...TREE,
+          4: page(1, 3, "/Contents 8 0 R"),
+          5: page(2, 3, "/Contents 8 0 R"),
+          8: streamSource("/F 9 Tf"),
+        },
+      }),
+    );
 
     addPagesFrom(pdf, from, { pages: [0] });
     addPagesFrom(pdf, from, { pages: [1] });
@@ -734,12 +815,16 @@ describe("save", () => {
         10: "<</Type/Sig/ByteRange[0 1 2 3]/Contents<00>>>",
       },
     });
-    const pdf = loadPdf(signed);
+    const told: string[] = [];
+    const pdf = loadPdf(signed, { onError: ({ message }) => told.push(message) });
 
     updatePage(pdf.pages[0], { rotation: 90 });
 
     expect(pdf.isSigned).toBe(true);
     expect(savePdf(pdf).subarray(0, signed.length)).toEqual(signed);
+    expect(told).toEqual([
+      'The signature "group.name" does not allow these changes: page 1. Make these changes before the document is signed',
+    ]);
     expect(savePdf(pdf, { incremental: false }).length).toBeLessThan(signed.length);
     expect(loadTree().isSigned).toBe(false);
   });

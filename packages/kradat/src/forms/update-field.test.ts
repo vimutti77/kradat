@@ -1,6 +1,6 @@
 /** Changing form fields. What all functions with `update` have in common is in `update.test.ts` of the test utils. */
 
-import { textOf } from "@kradat/test-utils";
+import { makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { createPdf } from "../document/create";
@@ -12,7 +12,7 @@ import { savePdf } from "../document/save";
 import { getStandardFont } from "../fonts/font";
 import { createStamp } from "../graphics/stamp";
 import { decodeStream } from "../syntax/filters";
-import { PdfDict, PdfString } from "../syntax/values";
+import { deref, PdfDict, type PdfStream, PdfString } from "../syntax/values";
 import {
   addButton,
   addCheckbox,
@@ -24,7 +24,7 @@ import {
 } from "./add-field";
 import { addFieldPlace } from "./field-place";
 import type { AnyField } from "./fields";
-import { getField, getTextField } from "./get-fields";
+import { getButton, getCheckbox, getField, getTextField } from "./get-fields";
 import { updateField } from "./update-field";
 
 const BOX = { x: 10, y: 20, width: 100, height: 20 };
@@ -163,6 +163,145 @@ describe("a new field", () => {
   });
 });
 
+describe("what a file only draws", () => {
+  const WIDGET = "/Type/Annot/Subtype/Widget";
+  const drawing = (content: string, size = "20 20") =>
+    streamSource(content, `/Type/XObject/Subtype/Form/BBox[0 0 ${size}]/Resources<<>>`);
+  const load = (field: string, objects: Record<number, string>): PdfDocument =>
+    loadPdf(
+      makePdf({
+        objects: {
+          ...ONE_PAGE,
+          ...objects,
+          1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DA(/Helv 0 Tf 0 g)>>>>",
+          3: "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Annots[4 0 R]>>",
+          4: `<<${WIDGET}/T(a)/FT/Btn${field}>>`,
+        },
+      }),
+    );
+  /** Where a drawing shows another one */
+  const drawnIn = (place: PdfDict): Array<{ name: string; at: number[] }> => {
+    const look = place.dict("AP")!.stream("N")!;
+
+    return [...lookOf(place).matchAll(/([-\d. ]+) cm\n\/(\w+) Do/g)].map(([, at, name]) => ({
+      name: textOf(decodeStream(look.dict.dict("Resources")!.dict("XObject")!.stream(name)!).data),
+      at: at.trim().split(" ").map(Number),
+    }));
+  };
+
+  // The box around it was gone, because the file does not say its color
+  it("stays around the sign of a check box", () => {
+    const pdf = load("/Rect[10 10 30 30]/V/On/AS/On/AP<</N<</On 5 0 R/Off 6 0 R>>>>", {
+      5: drawing("1 1 18 18 re S 4 4 m 16 16 l S"),
+      6: drawing("1 1 18 18 re S"),
+    });
+    const check = getCheckbox(pdf, "a");
+
+    updateField(check, { color: "#f00" });
+    updateField(check, { color: "#00f" });
+
+    const [{ dict }] = check.places;
+    const on = dict.dict("AP")!.dict("N")!.stream("On")!;
+    const boxes = on.dict.dict("Resources")!.dict("XObject")!.entries();
+
+    expect(lookOf(dict, "On")).toContain("0 0 1 rg");
+    expect(boxes.map(([, box]) => textOf((deref(box) as PdfStream).data))).toEqual([
+      "1 1 18 18 re S",
+    ]);
+    expect(lookOf(dict, "Off")).toBe("1 1 18 18 re S");
+  });
+
+  it("is also in another place of a check box", () => {
+    const pdf = load("/Rect[10 10 30 30]/V/On/AS/On/AP<</N<</On 5 0 R/Off 6 0 R>>>>", {
+      5: drawing("1 1 18 18 re S 4 4 m 16 16 l S"),
+      6: drawing("1 1 18 18 re S"),
+    });
+    const check = getCheckbox(pdf, "a");
+    const [page] = pdf.pages;
+    const shownIn = (dict: PdfDict, state: string): string[] =>
+      (
+        dict
+          .dict("AP")
+          ?.dict("N")
+          ?.stream(state)
+          ?.dict.dict("Resources")
+          ?.dict("XObject")
+          ?.entries() ?? []
+      ).map(([, inner]) => textOf(decodeStream(deref(inner) as PdfStream).data));
+
+    addFieldPlace(check, { page, x: 50, y: 10, width: 40, height: 40 });
+    addFieldPlace(check, { page, x: 100, y: 10, width: 40, height: 20 });
+    addFieldPlace(check, { page, x: 150, y: 10, width: 20, height: 20 }, { color: "#f00" });
+
+    const [, same, wide, red] = check.places.map(({ dict }) => dict);
+
+    expect(shownIn(same, "On")).toEqual(["1 1 18 18 re S 4 4 m 16 16 l S"]);
+    expect(shownIn(same, "Off")).toEqual(["1 1 18 18 re S"]);
+    // A sign must not become wider, so it is a new one
+    expect(lookOf(wide, "On")).toContain("0 g");
+    expect(lookOf(red, "On")).toContain("1 0 0 rg");
+
+    for (const dict of [wide, red]) {
+      expect(shownIn(dict, "Off")).toEqual(["1 1 18 18 re S"]);
+      expect(lookOf(dict, "On")).toContain(" Do");
+    }
+  });
+
+  // Only the text was there after a change of its color
+  it("stays next to the text of a button", () => {
+    const icon = "0 0 20 10 re f";
+    const lookWith = (place: number, more = ""): PdfDict => {
+      const pdf = load(
+        `/Ff 65536/Rect[0 0 100 50]/MK<</CA(Go)/I 5 0 R/TP ${place}${more}>>/AP<</N 6 0 R>>`,
+        { 5: drawing(icon, "20 10"), 6: drawing("0 0 5 5 re f", "100 50") },
+      );
+      const button = getButton(pdf, "a");
+
+      updateField(button, { color: "#f00", fontSize: 10 });
+      expect(button.text).toBe(place === 1 ? "" : "Go");
+
+      return button.places[0].dict;
+    };
+    /** Its width, its height, and where it is, from the left and from the top */
+    const iconIn = (dict: PdfDict): number[] => {
+      const [{ name, at }, ...others] = drawnIn(dict);
+      const [a, , , d, e, f] = at;
+
+      expect([name, others]).toEqual([icon, []]);
+
+      return [a * 20, -d * 10, e, f + d * 10].map(value => Math.round(value));
+    };
+    // There is 1 for the edge, and the text is about 14 high and 13 wide
+    const [below, above, right, left, on] = [2, 3, 4, 5, 6].map(place => lookWith(place));
+
+    for (const look of [below, above, right, left, on]) {
+      expect(lookOf(look)).toContain("(Go) Tj");
+      expect(lookOf(look)).toContain("1 0 0 rg");
+    }
+
+    expect([below, above, right, left, on].map(iconIn)).toEqual([
+      [73, 37, 14, 1],
+      [73, 37, 14, 13],
+      [85, 42, 1, 4],
+      [85, 42, 14, 4],
+      [96, 48, 2, 1],
+    ]);
+
+    // As large as it is, in a corner, or as large as the button
+    for (const [fit, expected] of [
+      ["/SW/N/A[0 0]", [20, 10, 1, 39]],
+      ["/SW/B", [20, 10, 40, 20]],
+      ["/SW/S", [96, 48, 2, 1]],
+      ["/S/A", [98, 48, 1, 1]],
+    ] as const) {
+      expect(iconIn(lookWith(6, `/IF<<${fit}>>`))).toEqual([...expected]);
+    }
+
+    // Only the picture is there, and stays as it was
+    expect(lookOf(lookWith(1))).toBe("0 0 5 5 re f");
+  });
+});
+
 describe("a button with a drawing", () => {
   const withStamp = () => {
     const { pdf, field } = newPage();
@@ -186,26 +325,44 @@ describe("a button with a drawing", () => {
   it("loses it with another text, or with null", () => {
     for (const [changes, text] of [
       [{ text: "Go" }, "Go"],
-      [{ stamp: null }, ""],
+      // Kradat had forgotten the text, so that nothing was on the button anymore
+      [{ stamp: null }, "Send"],
       [{ stamp: null, text: "Go" }, "Go"],
     ] as const) {
       const { pdf, button, place } = withStamp();
 
+      expect(button.text).toBe("");
+      expect(lookOf(place)).not.toContain("Tj");
       updateField(button, changes);
       expect(button.text).toBe(text);
       expect(lookOf(place)).not.toContain(" Do");
-      expect(lookOf(place).includes("Tj")).toBe(text !== "");
+      expect(lookOf(place)).toContain("Tj");
       expect(["I", "TP"].filter(key => place.dict("MK")!.has(key))).toEqual([]);
       expect(getField(loadPdf(savePdf(pdf)), "a")?.type).toBe("button");
     }
+  });
 
-    // Other programs can have both on a button
-    const { button, place } = withStamp();
+  it("shows its text again also after others, and after it was saved", () => {
+    const { pdf, button } = withStamp();
 
-    place.dict("MK")!.set("CA", PdfString.ofText("Send"));
-    updateField(button, { stamp: null });
-    expect(button.text).toBe("Send");
-    expect(lookOf(place)).toContain("Tj");
+    updateField(button, { stamp: createStamp(pdf, { width: 9, height: 9 }), color: "#f00" });
+
+    const again = getButton(loadPdf(savePdf(pdf)), "a");
+
+    expect(again.text).toBe("");
+    updateField(again, { stamp: null });
+    expect([again.text, lookOf(again.places[0].dict).includes("1 0 0 rg")]).toEqual(["Send", true]);
+  });
+
+  // Screen readers went on to say the text from before the drawing
+  it("is called like its new text", () => {
+    const { pdf, field } = newPage();
+    const button = addButton(pdf, { ...field, ...BOX }, { text: "Send", label: "Send" });
+
+    updateField(button, { stamp: createStamp(pdf, { width: 5, height: 5 }) });
+    expect(button.label).toBe("Send");
+    updateField(button, { text: "Go" });
+    expect(button.label).toBe("Go");
   });
 
   it("is the only one with it, although others had the same colors", () => {

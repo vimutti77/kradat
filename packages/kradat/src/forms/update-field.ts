@@ -27,7 +27,7 @@ import type { FieldAlign } from "./field-text";
 import { prepareValue } from "./field-value";
 import type { AnyField } from "./fields";
 import { drawFrame } from "./frame";
-import { type PdfButton, textOn } from "./push-button";
+import { type PdfButton, textFor, textOn } from "./push-button";
 import type { PdfSignatureField } from "./signature-field";
 import { setLook } from "./widget-look";
 
@@ -295,11 +295,16 @@ function prepareStyle(
       // Each place can have a look of its own, which stays but for what is new
       for (const place of new Set([dict, ...node.widgets])) {
         const now = objects.textStyleOf(chainAt(field, place));
+        const scale = objects.scaleAt(node.widgets.includes(place) ? place : node.widgets.at(0));
 
         place.set(
           "DA",
           writeDefaultAppearance(
-            { font: name ?? now.font, size: size ?? now.size, color: color ?? now.color },
+            {
+              font: name ?? now.font,
+              size: size === undefined ? now.size : size * scale,
+              color: color ?? now.color,
+            },
             context,
           ),
         );
@@ -349,7 +354,11 @@ function prepareStamp(field: PdfButton | PdfSignatureField, stamp: PdfStamp): ()
 
     for (const widget of node.widgets) {
       // Also for programs that draw it themselves (Table 189)
-      setOn(widget, { I: setLook(context, widget, stamp, drawFrame), TP: 1 });
+      const text = widget.dict("MK")?.get("CA") ?? undefined;
+
+      // The text is not shown then, and there again without the drawing
+      setOn(widget, { CA: text, I: setLook(context, widget, stamp, drawFrame), TP: 1 });
+      form.takeFromViewer(widget);
     }
   };
 }
@@ -374,8 +383,9 @@ function prepareAction(field: AnyField, action: ButtonAction | null | undefined)
 /** What a field says about itself. */
 function prepareFlags(field: AnyField, { label, readOnly, required, text }: Changes): Steps {
   const { form, node } = field;
-  // Screen readers go on to say what is written on a button
-  const isRead = field.type === "button" && text !== undefined && field.label === field.text;
+  const [first = field.dict] = node.widgets;
+  // Screen readers go on to say what is written on a button, also after a drawing was there
+  const isRead = field.type === "button" && text !== undefined && field.label === textFor(first);
   const name = label === undefined && isRead ? text || null : label;
 
   if (name === undefined && required === undefined && readOnly === undefined) {

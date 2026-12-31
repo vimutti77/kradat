@@ -35,6 +35,11 @@ large files on a web page, use [a Web Worker](#in-a-web-worker).
 | `incremental`   | `true` for documents with signatures | Keeps the original file and appends the changes, so that signatures stay valid. `pdf.canSaveIncrementally` tells whether that is possible. |
 | `objectStreams` | `true`, but `false` for PDF/A-1      | Packs objects together, which makes the file smaller. Very old readers need `false`.                                                       |
 
+With `incremental: true`, everything that you removed from the document is still in the file, and special programs can
+show it. If you removed a page, an annotation, an attachment, a form field or a bookmark, there is
+[a warning](#errors-in-development-and-production) when you save the document. To write a file without them, use
+`incremental: false`.
+
 ## Add, move and remove pages
 
 The first page has the index 0:
@@ -166,6 +171,18 @@ This is what happens to everything that belongs to the pages:
   warning.
 - **[Signatures](signatures.md)** are left out with a warning, because they are only valid in the document that was
   signed.
+- **Private data of programs** (`PieceInfo`) is left out, unless you set `keepPieceInfo: true`. Programs such as
+  Illustrator keep their own version of a page there. It makes files much larger, and can contain what was removed from
+  the page. No viewer shows it.
+- **Settings of the document** are left out, such as the page that a viewer opens first, and the `info`. Only
+  `extractPages()` keeps two of them:
+  - The settings for viewing and printing, such as printing on both sides of the paper. To leave them out, use
+    `keepViewerPreferences: false`.
+  - The color profile that print shops and PDF/A need. To leave it out, use `keepOutputIntents: false`.
+
+To give away only some pages of a document, use `extractPages()`. The new file contains nothing of the other pages. After
+`removePage()`, the content of the page is not in the file either, and neither are the names of places on this page. But
+the titles of bookmarks and articles stay, because they belong to the document.
 
 If several documents contain the same picture or font, such as a logo, the merged file stores it only once. That can
 also shrink a single file, if a program stored the same picture again for each page: `mergePdfs([file])` keeps one copy.
@@ -219,6 +236,19 @@ the document as its owner.
 Only the user password keeps people from reading a document. Permissions are a request to viewers, and not all viewers
 respect them.
 
+### Files with encrypted attachments
+
+In some files, only the attachments are encrypted, and everybody can read the pages. `loadPdf()` opens such a file without
+the password. You can read, change, sign and save the document, and the attachments stay as they are. If you do one of
+the following without the password, there is an error with the code `password`, also in production:
+
+- Read the `data` of an attachment.
+- Add an attachment.
+- Copy the attachments to another document, for example with `mergePdfs()`.
+- Change the protection with `protectPdf()` or `unprotectPdf()`.
+
+If this happens, ask for the password, and open the file again with it.
+
 ## Redact: black out names and numbers
 
 A black box that you draw over a name hides nothing, because people can still copy the text below it. `redact()` removes
@@ -269,8 +299,9 @@ k.redact(pdf, k.findText(pdf, /\S+@\S+/), {
 - **Lines and shapes** that begin, end or have a corner in the area: the part inside it. A line that only passes through
   the area stays whole, because it does not reveal what was there.
 - **Pixels of pictures** in the area. The rest of a picture stays as sharp as it is.
-- **Comments and links** in the area, and the text that [tags](accessibility.md) contain for it. A comment that only
-  touches the edge of the area stays, because the box of a comment is a little larger than what it shows.
+- **Comments and links** in the area, and the text that [tags](accessibility.md) contain for it. If a file shows the same
+  comment on several pages, `redact()` removes it from all of them. A comment that only touches the edge of the area
+  stays, because the box of a comment is a little larger than what it shows.
 - **Form fields**, always as a whole. They are also removed from all other places where they are shown, because these
   show the same value.
 
@@ -443,6 +474,7 @@ After some mistakes, Kradat can still finish the document:
 - [Tags](accessibility.md#available-tags) that do not exist or are in the wrong place
 - [Images](reading-text.md#images) that Kradat cannot read
 - [Links](annotations.md#add-links) in comments
+- Changes that a [signature](signatures.md#when-signatures-would-break) does not allow
 - Wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments
 
 You want to notice such a mistake while you develop, but it should not stop your app later. So `NODE_ENV` decides what
@@ -474,9 +506,9 @@ const pdf = k.loadPdf(formFile, {
 `onWarning` receives the warnings, for example to send them to your log. Without it, they go to the console.
 
 Some warnings are not about a mistake, but about a result that you may not expect. Examples are a shadow in an SVG file
-that Kradat cannot draw, pages without tags, or drawings on a removed page, which only
-[`drawPage()`](drawing.md#watermarks-logos-and-other-stamps) can still show. These are warnings during development too,
-and never go to `onError`.
+that Kradat cannot draw, pages without tags, removed pages that are still in the file, or drawings on a removed page,
+which only [`drawPage()`](drawing.md#watermarks-logos-and-other-stamps) can still show. These are warnings during
+development too, and never go to `onError`.
 
 `createPdf()`, `mergePdfs()` and `extractPages()` have the same options. A document from `extractPages()` uses the
 options of the original document, unless you pass others.

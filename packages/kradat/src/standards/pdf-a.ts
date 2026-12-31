@@ -15,7 +15,8 @@ import type { CheckedDocument } from "../document/standards";
 import { textOfName } from "../fonts/glyph-names";
 import { type PdfFont, readFont, type ShownGlyph } from "../fonts/read-font";
 import { writeToUnicode } from "../fonts/to-unicode";
-import { clearInterpolate, readContent } from "../graphics/read-content";
+import { clearInterpolate, isOperator, readContent } from "../graphics/read-content";
+import { CHAR_CLASS, REGULAR } from "../syntax/chars";
 import { decodeStream } from "../syntax/filters";
 import { visitNumberTree } from "../syntax/number-tree";
 import {
@@ -35,14 +36,6 @@ import { srgbProfile } from "./srgb";
 
 const INTENT = "GTS_PDFA1";
 
-/** All operators of ISO 32000-1, annex A. Others are not allowed, even between `BX` and `EX` (6.2.2) */
-const OPERATORS = /* @__PURE__ */ (() =>
-  new Set(
-    (
-      "b B b* B* BDC BI BMC BT BX c cm CS cs d d0 d1 Do DP EMC ET EX f F f* G g gs h i j J K k l m M MP n " +
-      "q Q re RG rg ri s S SC sc SCN scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y ' \""
-    ).split(" "),
-  ))();
 const MAX_NESTING = 28;
 const INTENTS = new Set([
   "RelativeColorimetric",
@@ -570,8 +563,23 @@ export class ContentChecker {
     const named = (kind: string, value: PdfValue | undefined): PdfValue | undefined =>
       value instanceof PdfName ? resources.dict(kind)?.get(value.text) : undefined;
 
-    readContent(content, (operator, operands, start) => {
+    /** Up to where the content has an operator that is not in the standard. None is allowed, even between `BX` and `EX` */
+    let unknownUntil = 0;
+    const reportOperator = (start: number): void => {
+      const length = content.subarray(start).findIndex(byte => CHAR_CLASS[byte] !== REGULAR);
+      const word = String.fromCharCode(...content.subarray(start, start + Math.min(length, 20)));
+
+      this.reportForArchive(`its content has an unknown operator, ${word}`);
+      unknownUntil = start + length;
+    };
+
+    readContent(content, (operator, operands, start, end) => {
       const [first] = operands;
+
+      // Without white space behind it, it is a part of another word, although some viewers find it there
+      if (end > unknownUntil && CHAR_CLASS[content[end]] === REGULAR) {
+        reportOperator(end - operator.length);
+      }
 
       switch (operator) {
         case "q":
@@ -658,8 +666,8 @@ export class ContentChecker {
           this.checkIntent(first);
           break;
         default:
-          if (!OPERATORS.has(operator)) {
-            this.reportForArchive(`its content has an unknown operator, ${operator.slice(0, 20)}`);
+          if (end > unknownUntil && !isOperator(operator)) {
+            reportOperator(end - operator.length);
           }
       }
     });
