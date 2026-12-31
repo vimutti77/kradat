@@ -5,6 +5,7 @@ import { decryptCbc, encryptCbc, md5, sha256, sha384, sha512 } from "./crypto";
 import { needWord, PdfError, type Words } from "./errors";
 import { encodeText } from "./text-string";
 import {
+  deref,
   isName,
   passwordNeeded,
   PdfDict,
@@ -402,7 +403,8 @@ export class Security {
       // Sometimes written as an unsigned number
       permissions: (dict.number("P") ?? 0) | 0,
       id,
-      encryptMetadata: dict.bool("EncryptMetadata") ?? true,
+      // Older versions do not have it, and encrypt all streams (table 20)
+      encryptMetadata: version < 4 || (dict.bool("EncryptMetadata") ?? true),
     };
 
     for (const bytes of passwordBytes(password, revision)) {
@@ -606,7 +608,7 @@ export class Security {
     const filter = dict.get("Filter");
     const params = dict.get("DecodeParms");
     const [first, firstParams] = [filter, params].map(item =>
-      Array.isArray(item) ? item[0] : item,
+      Array.isArray(item) ? deref(item[0]) : item,
     );
 
     // The stream can choose a method of its own

@@ -257,6 +257,31 @@ describe("Security", () => {
     expect((security.encrypt(stream, 1, 0) as PdfStream).data).toEqual(stream.data);
   });
 
+  it("finds the method of a stream also in another object", () => {
+    const security = Security.create(OPEN, ID);
+
+    security.dict.set("StmF", PdfName.of("Identity"));
+
+    const store = ObjectStore.open(makePdf({ objects: ONE_PAGE }));
+    const params = store.add(new PdfDict({ Name: PdfName.of("StdCF") }));
+    const stream = new PdfStream(
+      new PdfDict({ Filter: [PdfName.of("Crypt")], DecodeParms: [params] }),
+      bytesOf("a secret"),
+    );
+    const { data } = Security.open(security.dict, ID).encrypt(stream, 1, 0) as PdfStream;
+
+    // It stayed as it was
+    expect(textOf(data)).not.toContain("a secret");
+  });
+
+  it("reads the metadata of old versions, which cannot say that it is not encrypted", () => {
+    const file = textOf(encrypt({ ...OPEN, algorithm: "rc4-128" }));
+    const changed = file.replace(/\/V 2\b/, "/V 2/EncryptMetadata false");
+
+    expect(changed).not.toBe(file);
+    expect(secrets(ObjectStore.open(bytesOf(changed)))).toEqual(PLAIN);
+  });
+
   // Acrobat writes this for metadata that everybody can read. With another password, it was still not encrypted
   it("does not leave them alone with another protection", () => {
     const file = makePdf({

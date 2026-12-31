@@ -1,8 +1,7 @@
 /** Finds the objects of a file without its cross-reference tables, by looking at all of it. */
 
 import { ascii, find } from "./bytes";
-import { CHAR_CLASS, isDigit, SPACE } from "./chars";
-import { readObject } from "./objects";
+import { headerStart, ObjectReader } from "./objects";
 import { Reader } from "./reader";
 import { isName, PdfDict, type PdfRef, PdfStream, toDict } from "./values";
 import { MAX_OBJECT_NUMBER } from "./xref";
@@ -27,6 +26,9 @@ export interface FoundObjects {
 const OBJ = ascii("obj");
 const TRAILER = ascii("trailer");
 
+/** How much is read of all trailers, in sizes of the file. Like objects, they can have texts without an end */
+const MAX_READ = 20;
+
 export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): FoundObjects {
   const found: FoundObjects = {
     objects: new Map(),
@@ -37,10 +39,15 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
 
   // The end of the last object, behind which a trailer can be
   let end = 0;
+  let left = MAX_READ * bytes.length;
+  const objects = new ObjectReader(bytes, ref);
 
   const addTrailers = (from: number, to: number): void => {
-    for (let at = find(bytes, TRAILER, from, to); at >= 0;) {
-      const trailer = toDict(new Reader(bytes, at + TRAILER.length, { ref }).value());
+    for (let at = find(bytes, TRAILER, from, to); at >= 0 && left > 0;) {
+      const reader = new Reader(bytes, at + TRAILER.length, { ref });
+      const trailer = toDict(reader.value());
+
+      left -= reader.pos - at;
 
       if (trailer) {
         found.trailers.unshift(trailer);
@@ -52,7 +59,7 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
 
   for (let at = find(bytes, OBJ); at >= 0;) {
     const start = headerStart(bytes, at);
-    const object = start === undefined ? undefined : readObject(bytes, start, ref);
+    const object = start === undefined ? undefined : objects.read(start);
 
     let next = at + OBJ.length;
 
@@ -87,25 +94,4 @@ export function findObjects(bytes: Uint8Array, ref: (num: number) => PdfRef): Fo
   addTrailers(end, bytes.length);
 
   return found;
-}
-
-/** Where the number in front of `0 obj` starts, or undefined if there is none. */
-function headerStart(bytes: Uint8Array, obj: number): number | undefined {
-  let at = obj;
-
-  const skipBack = (test: (byte: number) => boolean): boolean => {
-    const from = at;
-
-    while (at > 0 && test(bytes[at - 1])) {
-      at--;
-    }
-
-    return at < from;
-  };
-
-  const isSpace = (byte: number): boolean => CHAR_CLASS[byte] === SPACE;
-
-  skipBack(isSpace);
-
-  return skipBack(isDigit) && skipBack(isSpace) && skipBack(isDigit) ? at : undefined;
 }

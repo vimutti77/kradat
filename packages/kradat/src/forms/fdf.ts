@@ -2,7 +2,7 @@
 
 import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
-import { readObject } from "../syntax/objects";
+import { ObjectReader } from "../syntax/objects";
 import { findObjects } from "../syntax/recover";
 import { deref, PdfDict, PdfRef, type PdfValue } from "../syntax/values";
 import { textOf } from "./field";
@@ -34,8 +34,10 @@ export function parseFdf(file: Uint8Array | ArrayBuffer): FdfData {
   const refTo = (num: number) => PdfRef.to(document, num);
   const { objects, trailers, catalogs } = findObjects(bytes, refTo);
 
+  const reader = new ObjectReader(bytes, refTo);
+
   for (const [num, { pos }] of objects) {
-    known.set(num, readObject(bytes, pos, refTo)?.value ?? null);
+    known.set(num, reader.read(pos)?.value ?? null);
   }
 
   const roots = [...trailers.map(trailer => trailer.get("Root")), ...catalogs.map(deref)];

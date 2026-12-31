@@ -3,7 +3,14 @@
  * change went through all the others again, they would run into the time limit.
  */
 
-import { makePdf, makeTrueType, ONE_PAGE, streamSource } from "@kradat/test-utils";
+import {
+  bytesOf,
+  makePdf,
+  makePdfText,
+  makeTrueType,
+  ONE_PAGE,
+  streamSource,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addLink } from "../annotations/add-link";
@@ -93,6 +100,74 @@ describe("many", () => {
 
     expect(pdf.pages).toHaveLength(100_000);
     expect(pdf.catalog.dict("Pages")?.number("Count")).toBe(100_000);
+  });
+
+  it("streams in a damaged file that have no end, or that lack a word at the end", () => {
+    const head =
+      "%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]>>endobj\n";
+    const files = {
+      // The next `endobj` was looked for in all the rest of the file
+      "no endobj": (i: number) => `${i + 10} 0 obj<</Length 9>>stream\nabcdefghijkl\nendstream\n`,
+      "no endstream": (i: number) => `${i + 10} 0 obj<</Length 9>>stream\nabcdefghijkl\nendobj\n`,
+      // And a trailer, up to the end of the file behind each object
+      "no letter t": (i: number) => `${i + 10} 0 obj 5 endobj\n`,
+    };
+
+    for (const objectOf of Object.values(files)) {
+      const pdf = loadPdf(bytesOf(head + numbers(60_000).map(objectOf).join("")));
+
+      expect([...pdf.objects.numbers()]).toHaveLength(60_002);
+    }
+  });
+
+  // Each of them was read up to the end of the file. 300 KB took half a minute
+  it("texts without an end in a damaged file", () => {
+    const pages =
+      "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R>>endobj\n";
+    const catalog = "\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj";
+
+    for (const [start, hasTrailer] of [
+      ["9 0 obj(", true],
+      ["9 0 obj<</A(", true],
+      ["9 0 obj<", true],
+      ["trailer(", true],
+    ] as const) {
+      const file = `%PDF-1.7${catalog}\n${pages}${start.repeat(100_000)}${hasTrailer ? "\ntrailer<</Root 1 0 R>>" : ""}`;
+
+      expect(loadPdf(bytesOf(file)).pages).toHaveLength(1);
+    }
+  });
+
+  // The same if a table leads to them, if they are in an object stream, and if nothing leads to the pages. Only the search
+  // for objects had a limit
+  it("texts without an end that a file leads to", () => {
+    const count = 6000;
+    const text = "(without an end\n";
+    const list = `[${numbers(count)
+      .map(i => `${10 + i} 0 R`)
+      .join(" ")}]`;
+    const index = `${numbers(count)
+      .map(i => `${10 + i} ${i * text.length}`)
+      .join(" ")} `;
+    const objects = { ...ONE_PAGE, 1: "<</Type/Catalog/Pages 2 0 R/A 4 0 R>>", 4: list };
+    const texts = numbers(count).map(i => [10 + i, text]);
+    const packed = streamSource(
+      index + text.repeat(count),
+      `/Type/ObjStm/N ${count}/First ${index.length}`,
+    );
+    const files = [
+      makePdf({ objects: { ...objects, ...Object.fromEntries(texts) } }),
+      // Without its table, the objects in the stream are looked for
+      bytesOf(makePdfText({ objects: { ...objects, 5: packed } }).replace("startxref", "")),
+    ];
+
+    for (const file of files) {
+      expect(savePdf(loadPdf(file), { incremental: false }).length).toBeGreaterThan(count);
+    }
+
+    const lost = texts.map(([num]) => `${num} 0 obj${text}`).join("");
+
+    expect(() => loadPdf(bytesOf(`%PDF-1.7\n${lost}`))).toThrow("too damaged to read");
   });
 
   it("pages with one list for all of their images, of which some are removed or extracted", () => {

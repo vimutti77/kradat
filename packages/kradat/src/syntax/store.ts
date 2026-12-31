@@ -3,7 +3,7 @@
 import { ascii, find, sameBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { decodeStream } from "./filters";
-import { type FileObject, readObject, readPackedIndex } from "./objects";
+import { type FileObject, ObjectReader, PackedReader } from "./objects";
 import { Reader } from "./reader";
 import { findObjects, type FoundObjects } from "./recover";
 import { Security } from "./security";
@@ -41,11 +41,6 @@ const IN_TRAILER = ["Root", "Info", "ID"];
 /** Values nested deeper than this contain themselves */
 const MAX_DEPTH = 1000;
 
-interface PackedObjects {
-  data: Uint8Array;
-  index: Array<[num: number, pos: number]>;
-}
-
 interface OpenOptions {
   password?: string;
 }
@@ -68,7 +63,7 @@ export class ObjectStore implements RefTarget {
   private readonly refOfValue = new WeakMap<object, PdfRef>();
   private readonly loading = new Set<number>();
   /** Object streams that are unpacked, by number */
-  private readonly packed = new Map<number, PackedObjects>();
+  private readonly packed = new Map<number, PackedReader>();
   private nextNum = 1;
   /** Numbers that did not come from the file */
   private readonly added = new Set<number>();
@@ -76,6 +71,8 @@ export class ObjectStore implements RefTarget {
   private fileSize = Infinity;
   /** All objects in the file, looked for when a position is wrong */
   private found?: FoundObjects;
+  /** Reads those of the file that is the source now */
+  private objects?: ObjectReader;
 
   /** @internal */
   static create(): ObjectStore {
@@ -330,6 +327,7 @@ export class ObjectStore implements RefTarget {
   rebase(source: SourceFile): void {
     this.source = { ...source, trailer: copyOf(source.trailer) };
     this.found = undefined;
+    this.objects = undefined;
     this.packed.clear();
     this.reserve(source);
     this.useSize(this.nextNum);
@@ -500,6 +498,7 @@ export class ObjectStore implements RefTarget {
 
   private reset(): void {
     this.source = undefined;
+    this.objects = undefined;
     this.security = undefined;
     this.loaded.clear();
     this.packed.clear();
@@ -543,7 +542,10 @@ export class ObjectStore implements RefTarget {
     }
 
     const { bytes } = this.source;
-    const object = readObject(bytes, pos, this.fileRef);
+
+    this.objects ??= new ObjectReader(bytes, this.fileRef);
+
+    const object = this.objects.read(pos);
 
     if (object?.num === num) {
       return object;
@@ -560,33 +562,23 @@ export class ObjectStore implements RefTarget {
 
     this.source.entries.set(num, actual);
 
-    return readObject(bytes, actual.pos, this.fileRef);
+    return this.objects.read(actual.pos);
   }
 
   private readPacked(num: number, entry: XrefEntry & { type: "packed" }): PdfValue {
-    const { data, index } = this.unpack(entry.stream);
-    const [, pos] =
-      index[entry.index]?.[0] === num
-        ? index[entry.index]
-        : (index.find(([packed]) => packed === num) ?? []);
-
-    return pos === undefined ? null : new Reader(data, pos, { ref: this.fileRef }).value();
+    return this.unpack(entry.stream).read(num, entry.index);
   }
 
-  private unpack(num: number): PackedObjects {
+  private unpack(num: number): PackedReader {
     let objects = this.packed.get(num);
 
     if (!objects) {
       const stream = this.source?.entries.get(num)?.type === "plain" ? this.read(num) : null;
 
-      if (stream instanceof PdfStream) {
-        const { data } = decodeStream(stream);
-
-        objects = { data, index: readPackedIndex(data, stream.dict) };
-      } else {
-        objects = { data: new Uint8Array(0), index: [] };
-      }
-
+      objects =
+        stream instanceof PdfStream
+          ? new PackedReader(decodeStream(stream).data, stream.dict, this.fileRef)
+          : new PackedReader(new Uint8Array(0), new PdfDict(), this.fileRef);
       this.packed.set(num, objects);
     }
 

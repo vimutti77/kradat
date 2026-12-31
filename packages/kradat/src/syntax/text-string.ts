@@ -71,9 +71,14 @@ export function encodeText(text: string): Uint8Array {
     bytes[i] = byte;
   }
 
-  // Bytes that would be read as a byte order mark
-  return startsWith(bytes, 0xfe, 0xff) || startsWith(bytes, 0xff, 0xfe) ? encodeUtf16(text) : bytes;
+  return hasMark(bytes) ? encodeUtf16(text) : bytes;
 }
+
+/** Whether the first bytes would be read as a byte order mark */
+const hasMark = (bytes: Uint8Array): boolean =>
+  startsWith(bytes, 0xfe, 0xff) ||
+  startsWith(bytes, 0xff, 0xfe) ||
+  startsWith(bytes, 0xef, 0xbb, 0xbf);
 
 function encodeUtf16(text: string): Uint8Array {
   const bytes = new Uint8Array(2 + text.length * 2);
