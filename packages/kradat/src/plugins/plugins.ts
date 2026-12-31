@@ -5,15 +5,48 @@ import type { TextShaper } from "../fonts/shaping";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { listFrom, optionsOf } from "../syntax/options";
 
-/** The pixels of an image */
-export interface DecodedImage {
+/** What a plugin returns for every image, as pixels or as a JPEG file */
+export interface DecodedImageInfo {
   /** The width in pixels */
   width: number;
   /** The height in pixels */
   height: number;
+  /**
+   * The ICC color profile of the file, which defines exactly how the colors look. Without it, each
+   * viewer shows the colors in its own way
+   */
+  colorProfile?: Uint8Array | undefined;
+  /**
+   * How to rotate and mirror the image to show it, from 1 to 8, as in the Exif data of cameras.
+   * Defaults to 1, which changes nothing
+   */
+  orientation?: number | undefined;
+}
+
+/** An image as pixels. Nothing of them is lost in the document */
+export interface DecodedPixels extends DecodedImageInfo {
   /** The red, green, blue and opacity values of each pixel, row by row from the top */
   rgba: Uint8Array;
+  jpeg?: undefined;
 }
+
+/**
+ * An image as a JPEG file, which the document contains as it is. For photos, this is many times
+ * smaller than pixels
+ */
+export interface DecodedJpeg extends DecodedImageInfo {
+  /** The JPEG file. It has to have the same width and height */
+  jpeg: Uint8Array;
+  /**
+   * The opacity of each pixel, from 0 to 255, row by row from the top. Without it, the image is not
+   * transparent
+   */
+  alpha?: Uint8Array | undefined;
+  rgba?: undefined;
+}
+
+/** An image that a plugin has read: its pixels, or a JPEG file */
+export type DecodedImage = DecodedPixels | DecodedJpeg;
 
 /** Reads images in a format that Kradat does not support */
 export interface ImageDecoder {
@@ -22,7 +55,10 @@ export interface ImageDecoder {
    * bytes
    */
   canDecode(file: Uint8Array): boolean;
-  /** Read the pixels of a file */
+  /**
+   * Read a file. Return its pixels, or a JPEG file if the image has lost some quality before, as
+   * most photos have
+   */
   decode(file: Uint8Array): DecodedImage;
 }
 
@@ -142,24 +178,47 @@ function decodeWith(name: string, decode: () => DecodedImage): DecodedImage {
   if (isPromise(image)) {
     throw new PdfError(
       "invalid-use",
-      `The decode() of the plugin ${name} cannot be async. It has to return the pixels directly`,
+      `The decode() of the plugin ${name} cannot be async. It has to return the image directly`,
     );
   }
 
-  const { width, height, rgba }: Partial<DecodedImage> = Object(image);
+  const {
+    width,
+    height,
+    rgba,
+    jpeg,
+    colorProfile,
+    orientation = 1,
+  }: Partial<DecodedImage> = Object(image);
 
-  if (!isSize(width) || !isSize(height) || rgba?.length === undefined) {
+  if (!isSize(width) || !isSize(height) || (rgba ?? jpeg)?.length === undefined) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} returned no image. An image needs a width, a height and the rgba of its pixels`,
+      `The plugin ${name} returned no image. An image needs a width, a height, and the rgba of its pixels or a jpeg`,
     );
   }
 
-  if (rgba.length !== image.width * image.height * 4) {
+  const values = image.jpeg ? image.alpha : image.rgba;
+
+  if (values && values.length !== image.width * image.height * (image.jpeg ? 1 : 4)) {
     throw new PdfError(
       "invalid-use",
-      `The plugin ${name} returned ${rgba.length} bytes for an image of ` +
+      `The plugin ${name} returned ${values.length} bytes for an image of ` +
         `${width} × ${height} pixels`,
+    );
+  }
+
+  if (![1, 2, 3, 4, 5, 6, 7, 8].includes(orientation)) {
+    throw new PdfError(
+      "invalid-use",
+      `The orientation of an image has to be a number from 1 to 8, and the plugin ${name} returned ${String(orientation)}`,
+    );
+  }
+
+  if (colorProfile !== undefined && Object(colorProfile).length === undefined) {
+    throw new PdfError(
+      "invalid-use",
+      `The plugin ${name} returned a colorProfile that is not a Uint8Array`,
     );
   }
 
@@ -181,6 +240,15 @@ function listOf<T>(made: T[], name: string, of: string): T[] {
 /** With the flags `g` and `y`, it goes on after what it has found, and would miss every other letter. */
 const scriptOf = ({ script }: PdfPlugin): RegExp | undefined =>
   script && new RegExp(script.source, script.flags.replace(/[gy]/g, ""));
+
+/** A plugin that knows the format of an image */
+export interface FoundDecoder {
+  name: string;
+  /** Always the same object for the same plugin */
+  decoder: ImageDecoder;
+  /** Read the image. What the plugin returns is checked */
+  decode: () => DecodedImage;
+}
 
 export class PluginSet {
   /** The one that is asked first comes first */
@@ -247,8 +315,8 @@ export class PluginSet {
     return splitByScript(text, owners);
   }
 
-  /** Decode an image, or give undefined if no plugin can. */
-  decodeImage(file: Uint8Array): DecodedImage | undefined {
+  /** The plugin that can decode an image, or undefined if none can. */
+  decoderFor(file: Uint8Array): FoundDecoder | undefined {
     for (const { name, imageDecoder } of this.plugins) {
       const canDecode: unknown = imageDecoder?.canDecode(file);
 
@@ -261,7 +329,11 @@ export class PluginSet {
       }
 
       if (imageDecoder && canDecode) {
-        return decodeWith(name, () => imageDecoder.decode(file));
+        return {
+          name,
+          decoder: imageDecoder,
+          decode: () => decodeWith(name, () => imageDecoder.decode(file)),
+        };
       }
     }
 

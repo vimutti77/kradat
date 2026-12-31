@@ -1,6 +1,6 @@
 {
   // AssemblyScript only looks like TypeScript
-  "exclude": ["**/node_modules", "**/dist", "docs", "output", "scripts/wasm/flate.as.ts"],
+  "exclude": ["**/node_modules", "**/dist", "docs", "output", "scripts/wasm/**/*.as.ts"],
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],

@@ -67,6 +67,9 @@ const merged = k.mergePdfs([file, otherFile]);
 PDF files can contain JPEG files as they are, so Kradat does not have to convert them. A photo in a PNG file is many
 times larger, and so is the PDF file. PNG is the better format for logos, screenshots and transparent images.
 
+If your photos are WebP files, use [`@kradat/plugin-webp`](drawing.md#webp-images), which converts them into JPEG. Do not convert them
+into PNG files.
+
 ## Save small changes to large files
 
 `savePdf()` writes a new file. With `incremental: true`, it only adds the changes at the end of the original file, which is
@@ -100,7 +103,8 @@ Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'
 If the policy does not allow WebAssembly, Kradat uses JavaScript instead. The documents are the same, but large images take about
 twice as long. The browser also reports one violation of the policy.
 
-[`@kradat/plugin-harfbuzz`](drawing.md#languages) always needs `'wasm-unsafe-eval'`.
+The plugins [`@kradat/plugin-harfbuzz`](drawing.md#languages) and [`@kradat/plugin-webp`](drawing.md#webp-images) always need
+`'wasm-unsafe-eval'`.
 
 ## Compare with other libraries
 

@@ -5,6 +5,7 @@
  */
 
 import { thaiBreak } from "@kradat/plugin-thai-break";
+import { webp } from "@kradat/plugin-webp";
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   addAttachment,
@@ -407,6 +408,7 @@ const PARAMETERS: Record<string, Call | readonly Call[]> = {
   "extractText(options)": (page, _, change) => extractText(page, change({})),
   "findText(options)": (page, _, change) => findText(page, "a", change({})),
   "thaiBreak(options)": (_, _pdf, change) => thaiBreak(change({})),
+  "webp(options)": (_, _pdf, change) => webp(change({})),
   "checkSignatures(options)": (_, _pdf, change) => checkSignatures(SIGNED, change({})),
   "extendSignatures(options)": (_, _pdf, change) => extendSignatures(SIGNED, [], change({})),
   "sign(signer)": async (_, pdf, change) => sign(pdf, change(await signer())),
@@ -580,6 +582,7 @@ const ALONE: Record<string, (value: never, page: PdfPage, pdf: PdfDocument) => u
 const STOPS = [
   ...["checkSignatures(options)", "extendSignatures(options)", "flattenLayers(options)"],
   ...["protectPdf(options)", "sign(options)", "thaiBreak(options)", "timestampPdf(options)"],
+  "webp(options)",
   "Permissions",
 ];
 

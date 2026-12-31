@@ -55,8 +55,8 @@ describe("PluginSet", () => {
     });
     const plugins = new PluginSet([decode(1), decode(2)]);
 
-    expect(plugins.decodeImage(Uint8Array.of(1))?.width).toBe(2);
-    expect(plugins.decodeImage(Uint8Array.of(0))).toBeUndefined();
+    expect(plugins.decoderFor(Uint8Array.of(1))?.decode().width).toBe(2);
+    expect(plugins.decoderFor(Uint8Array.of(0))).toBeUndefined();
   });
 
   it("says which plugin made a mistake", () => {
@@ -65,7 +65,9 @@ describe("PluginSet", () => {
     ]);
 
     expect(() => plugins.wordFinders[0].findWords("abc")).toThrow("bad one");
-    expect(() => plugins.decodeImage(new Uint8Array(1))).toThrow("bad one returned 4 bytes");
+    expect(() => plugins.decoderFor(new Uint8Array(1))?.decode()).toThrow(
+      "bad one returned 4 bytes",
+    );
   });
 
   // Each of these was an error of JavaScript that did not name the plugin, or an image without a size
@@ -77,14 +79,27 @@ describe("PluginSet", () => {
     const pixels = { width: 1, height: 1, rgba: new Uint8Array(4) };
 
     for (const made of [undefined, {}, { ...pixels, rgba: undefined }, { ...pixels, width: 0.5 }]) {
-      expect(() => decoderOf(made).decodeImage(new Uint8Array(1))).toThrow(
+      expect(() => decoderOf(made).decoderFor(new Uint8Array(1))?.decode()).toThrow(
         "bad one returned no image",
       );
     }
 
-    expect(() => decoderOf(Promise.resolve(pixels)).decodeImage(new Uint8Array(1))).toThrow(
-      "The decode() of the plugin bad one cannot be async",
-    );
+    const jpeg = { width: 2, height: 2, jpeg: new Uint8Array(9) };
+
+    expect(decoderOf(jpeg).decoderFor(new Uint8Array(1))?.decode()).toBe(jpeg as never);
+
+    for (const [made, message] of [
+      [{ ...jpeg, alpha: new Uint8Array(3) }, "returned 3 bytes for an image of 2 × 2 pixels"],
+      [{ ...jpeg, height: 0 }, "returned no image"],
+      [{ ...pixels, orientation: 9 }, "from 1 to 8, and the plugin bad one returned 9"],
+      [{ ...pixels, colorProfile: 5 }, "returned a colorProfile that is not a Uint8Array"],
+    ] as const) {
+      expect(() => decoderOf(made).decoderFor(new Uint8Array(1))?.decode()).toThrow(message);
+    }
+
+    expect(() =>
+      decoderOf(Promise.resolve(pixels)).decoderFor(new Uint8Array(1))?.decode(),
+    ).toThrow("The decode() of the plugin bad one cannot be async");
 
     const others = new PluginSet([
       {
@@ -121,7 +136,7 @@ describe("PluginSet", () => {
     const decoder = { canDecode: () => Promise.resolve(false) as never, decode: image.decode };
 
     expect(() =>
-      new PluginSet([{ name: "bad one", imageDecoder: decoder }]).decodeImage(new Uint8Array(1)),
+      new PluginSet([{ name: "bad one", imageDecoder: decoder }]).decoderFor(new Uint8Array(1)),
     ).toThrow("The canDecode() of the plugin bad one cannot be async");
   });
 

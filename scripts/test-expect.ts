@@ -45,6 +45,8 @@ const MATCHERS = {
   toHaveLength: (value: { length: number }, length: number) => value.length === length,
   toMatch: (value: string, pattern: string | RegExp) =>
     typeof pattern === "string" ? value.includes(pattern) : pattern.test(value),
+  toMatchObject: (value: any, expected: object) =>
+    Object.entries(expected).every(([name, part]) => isDeepStrictEqual(value?.[name], part)),
 } satisfies Record<string, Check>;
 
 /** Entries that are undefined count as missing, as they do in Bun */

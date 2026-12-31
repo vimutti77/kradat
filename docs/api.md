@@ -664,6 +664,8 @@ Guides: [PDF/A](pdf-a.md) and [PDF/UA](accessibility.md#check-a-document-for-pdf
   and others: `await harfbuzz()`
 - [`@kradat/plugin-thai-break`](../packages/plugin-thai-break/README.md) improves line breaks in Thai:
   `thaiBreak(options)`. The option `words` adds words that stay in one piece
+- [`@kradat/plugin-webp`](../packages/plugin-webp/README.md) draws WebP images: `await webp(options)`. The options are the
+  `quality` of photos, from 1 to 100, and `lossless`, which keeps every pixel
 
 Your own plugin is an object with a `name`, and any of these:
 
@@ -673,6 +675,14 @@ Your own plugin is an object with a `name`, and any of these:
 | `createShaper(font)` | Turn text into glyphs, for writing systems that Kradat does not support |
 | `script`             | The letters that these two are for, such as `/\p{Script=Thai}/u`        |
 | `imageDecoder`       | Read other image formats, with `canDecode(file)` and `decode(file)`     |
+
+`decode(file)` returns the `width`, the `height`, and one of these:
+
+- **`rgba`**: the pixels. The document contains them without any loss.
+- **`jpeg`**: a JPEG file, which the document contains as it is. `alpha` can add transparency. Use this for photos, because pixels
+  take many times more space.
+
+`colorProfile` and `orientation` are optional: the ICC color profile, and how to rotate the image, as in Exif data.
 
 If your package draws, report wrong values with `reportError(canvas, error)`. This is an error during development, and a
 warning in production. For something that is not a mistake, but can look a little different, use

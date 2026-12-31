@@ -1,6 +1,12 @@
 /** Images: JPEG and PNG files, and what plugins decode. */
 
-import type { DecodedImage, PluginSet } from "../plugins/plugins";
+import type {
+  DecodedJpeg,
+  DecodedPixels,
+  FoundDecoder,
+  ImageDecoder,
+  PluginSet,
+} from "../plugins/plugins";
 import { plainBytes, sameBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import type { ObjectStore } from "../syntax/store";
@@ -68,8 +74,12 @@ export class PdfImage {
   }
 }
 
+type KnownImages = WeakMap<Uint8Array | ArrayBuffer, PdfImage>;
+
 /** Known images, so that drawing the same file again does not add it again */
-const known = new WeakMap<Uint8Array | ArrayBuffer, PdfImage>();
+const known: KnownImages = new WeakMap();
+/** The same for each plugin, because another one, or the same one with other options, makes another image of a file */
+const knownByDecoder = new WeakMap<ImageDecoder, KnownImages>();
 
 /**
  * Load a JPEG or PNG file, to draw it with `drawImage()`. For other formats, pass the bytes to
@@ -81,11 +91,21 @@ export const loadImage = (file: Uint8Array | ArrayBuffer): PdfImage => imageFrom
 
 /** Read an image, also one that only a plugin can decode. */
 export function imageFrom(file: Uint8Array | ArrayBuffer, plugins?: PluginSet): PdfImage {
-  let image = known.get(file);
+  const bytes = plainBytes(file);
+  const read = readerOf(bytes);
+  const found = read ? undefined : plugins?.decoderFor(bytes);
+  let images = known;
+
+  if (found) {
+    images = knownByDecoder.get(found.decoder) ?? new WeakMap();
+    knownByDecoder.set(found.decoder, images);
+  }
+
+  let image = images.get(file);
 
   if (!image) {
-    image = new PdfImage(readImage(plainBytes(file), plugins));
-    known.set(file, image);
+    image = new PdfImage(read ? read(bytes) : fromPlugin(found, plugins !== undefined));
+    images.set(file, image);
   }
 
   return image;
@@ -111,31 +131,56 @@ export function dpiOf(x: number, y: number, perInch: number): number | undefined
   return dpi === other && dpi > 0 && Number.isFinite(dpi) ? dpi : undefined;
 }
 
-function readImage(bytes: Uint8Array, plugins: PluginSet | undefined): ImageData {
+/** What reads the formats that need no plugin. */
+function readerOf(bytes: Uint8Array): ((file: Uint8Array) => ImageData) | undefined {
   if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-    return readJpeg(bytes);
+    return readJpeg;
   }
 
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) {
-    return readPng(bytes);
-  }
+  return bytes[0] === 0x89 && bytes[1] === 0x50 ? readPng : undefined;
+}
 
-  const decoded = plugins?.decodeImage(bytes);
-
-  if (!decoded) {
+function fromPlugin(found: FoundDecoder | undefined, hasPlugins: boolean): ImageData {
+  if (!found) {
     throw new PdfError(
       "unsupported",
-      plugins
+      hasPlugins
         ? "This is not an image in the format JPEG or PNG, and no plugin can read it"
         : "This is not an image in the format JPEG or PNG. drawImage() can draw other formats if the document has a plugin for them",
     );
   }
 
-  return fromPixels(decoded);
+  const decoded = found.decode();
+  const image = decoded.jpeg ? fromJpeg(decoded, found.name) : fromPixels(decoded);
+
+  // A JPEG file can have both itself
+  return {
+    ...image,
+    profile: decoded.colorProfile ?? image.profile,
+    orientation: decoded.orientation ?? image.orientation,
+  };
+}
+
+/** An image from a JPEG file, which cannot be transparent itself. */
+function fromJpeg({ width, height, jpeg, alpha }: DecodedJpeg, plugin: string): ImageData {
+  const image = readJpeg(jpeg);
+
+  if (image.width !== width || image.height !== height) {
+    throw new PdfError(
+      "invalid-use",
+      `The plugin ${plugin} returned a JPEG file of ${image.width} × ${image.height} pixels for an image of ` +
+        `${width} × ${height} pixels`,
+    );
+  }
+
+  return {
+    ...image,
+    mask: alpha?.some(value => value < 255) ? { bits: 8, data: alpha } : undefined,
+  };
 }
 
 /** An image from its pixels, with the opacity apart if it matters. */
-export function fromPixels({ width, height, rgba }: DecodedImage): ImageData {
+function fromPixels({ width, height, rgba }: DecodedPixels): ImageData {
   const count = width * height;
   const colors = new Uint8Array(count * 3);
   const alpha = new Uint8Array(count);

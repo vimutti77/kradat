@@ -437,6 +437,58 @@ describe("PdfImage", () => {
     expect(() => imageFrom(Uint8Array.of(8), plugins)).toThrow("no plugin can read it");
   });
 
+  it("contains the JPEG file that a plugin returns, with its transparency apart", () => {
+    const jpeg = makeJpeg({ width: 2, height: 1, components: 3, segments: [[0xe1, exifOf(3)]] });
+    const profile = Uint8Array.from(makeProfile("RGB "));
+    const from = (more: object) =>
+      new PluginSet([
+        {
+          name: "decoder",
+          imageDecoder: {
+            canDecode: ([first]) => first === 7,
+            decode: () => ({ width: 2, height: 1, jpeg, ...more }),
+          },
+        },
+      ]);
+    const imageOf = (more: object) => imageFrom(Uint8Array.of(7), from(more));
+    const { dict, size, mask } = embed(
+      Uint8Array.of(7),
+      from({ alpha: Uint8Array.of(255, 9), colorProfile: profile }),
+    );
+
+    expect(dict.name("Filter")).toBe("DCTDecode");
+    expect(size).toBe(jpeg.length);
+    expect(mask).toEqual([255, 9]);
+    expect([...streamOf(dict.array("ColorSpace")?.[1]).data]).toEqual([...profile]);
+    // Nothing of it is transparent
+    expect(embed(Uint8Array.of(7), from({ alpha: Uint8Array.of(255, 255) })).mask).toBeUndefined();
+    // What the plugin says counts more than what the JPEG file says
+    expect(imageOf({}).image.orientation).toBe(3);
+    expect(imageOf({ orientation: 6 })).toMatchObject({ width: 1, height: 2 });
+    expect(() => imageOf({ width: 3 })).toThrow(
+      "The plugin decoder returned a JPEG file of 2 × 1 pixels for an image of 3 × 1 pixels",
+    );
+  });
+
+  // The second document got the image of the first one, although its plugin had other options
+  it("is another one for each plugin that decodes it", () => {
+    const file = Uint8Array.of(7);
+    const plugin = (value: number) => ({
+      name: "decoder",
+      imageDecoder: {
+        canDecode: () => true,
+        decode: () => ({ width: 1, height: 1, rgba: new Uint8Array(4).fill(value) }),
+      },
+    });
+    const [one, other] = [plugin(1), plugin(2)];
+
+    expect(embed(file, new PluginSet([one])).pixels).toEqual([1, 1, 1]);
+    expect(embed(file, new PluginSet([other])).pixels).toEqual([2, 2, 2]);
+    // Several documents can have the same plugin
+    expect(imageFrom(file, new PluginSet([one]))).toBe(imageFrom(file, new PluginSet([one])));
+    expect(() => loadImage(file)).toThrow("This is not an image in the format JPEG or PNG");
+  });
+
   it("is the same one for the same bytes", () => {
     const file = makeJpeg({ width: 1, height: 1, components: 1 });
     const images = new DocumentImages(ObjectStore.create());
