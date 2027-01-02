@@ -9,16 +9,39 @@ const TEXTS: ReadonlySet<string> = new Set([
   ...["userPassword", "value"],
 ]);
 
+/** Options in which nothing else belongs. Those that are not here can be something else, or have a check of their own */
+const ONLY_TEXTS: ReadonlySet<string> = new Set([
+  ...["alt", "author", "contact", "contents", "description", "label", "language"],
+  ...["location", "mimeType", "outcome", "password", "reason"],
+]);
+
+/** Options that can be a number, and never a text. What uses them says why one of them cannot be */
+const NUMBERS: ReadonlySet<string> = new Set([
+  ...["angle", "at", "bottom", "colSpan", "dashOffset", "face", "height", "left", "letterSpacing"],
+  ...["lineHeight", "maxLength", "maxLines", "maxPixels", "maxSize", "minHeight", "miterLimit"],
+  ...["opacity", "padding", "radius", "right", "rise", "rotate", "rotation", "rowSpan", "scale"],
+  ...["strokeWidth", "top", "width", "x", "y", "zoom"],
+]);
+
+/**
+ * Lists, functions and objects. What tells more about a text itself is not here, such as `link`: what uses it says
+ * why a text cannot be one
+ */
+const OBJECTS: ReadonlySet<string> = new Set([
+  ...["before", "columns", "createShaper", "created", "dash", "date", "draw", "features"],
+  ...["fetch", "fields", "findWords", "focus", "fonts", "foot", "footStyle", "head", "headStyle"],
+  ...["imageDecoder", "layers", "mask", "modified", "onError", "onWarning"],
+  ...["outline", "page", "pages", "permissions", "plugins", "script", "transform"],
+  ...["trustedCertificates", "words"],
+]);
+
 /**
  * Options that are never a text. In JavaScript, a wrong one does not show: `"false"` is true, and `"20" + 5` is
  * `"205"`. `missing.test.ts` finds what is not here
  */
 const NO_TEXTS: ReadonlySet<string> = new Set([
-  // Numbers
-  ...["angle", "at", "bottom", "colSpan", "dashOffset", "face", "height", "left", "letterSpacing"],
-  ...["lineHeight", "maxLength", "maxLines", "maxPixels", "maxSize", "minHeight", "miterLimit"],
-  ...["opacity", "padding", "radius", "right", "rise", "rotate", "rotation", "rowSpan", "scale"],
-  ...["strokeWidth", "top", "width", "x", "y", "zoom"],
+  ...NUMBERS,
+  ...OBJECTS,
   // True or false
   ...["accessibility", "annotate", "assemble", "autoTag", "baseline", "bold", "comb"],
   ...["continuePageLabels", "copy", "detectColumns", "editable", "ellipsis", "fillForms", "hollow"],
@@ -44,12 +67,6 @@ const NO_TEXTS: ReadonlySet<string> = new Set([
     "tagged",
   ],
   ...["underline", "visible", "wholeWords"],
-  // Lists, functions and objects. What tells more about a text itself is not here, such as `link`
-  ...["before", "columns", "createShaper", "created", "dash", "date", "draw", "features"],
-  ...["fetch", "fields", "findWords", "focus", "fonts", "foot", "footStyle", "head", "headStyle"],
-  ...["imageDecoder", "layers", "mask", "modified", "onError", "onWarning"],
-  ...["outline", "page", "pages", "permissions", "plugins", "script", "transform"],
-  ...["trustedCertificates", "words"],
 ]);
 
 /**
@@ -66,14 +83,16 @@ const tellNewName = (name: string, newName: string, reporter: Reporter): void =>
  * What a caller gave, without what is no value. Only `undefined` says that something is not given: with `null` or
  * an empty text, somebody meant something, and it is not there.
  *
- * @param special An option of these for which something else counts: `null` is something as well, or it is no text or
- *   not an empty one, although other options with its name are. Or the function has an option with a name that others
+ * @param special An option of these for which something else counts: `null` is something as well, it is no text or not an
+ *   empty one, although other options with its name are, or it is only a text. Or the function has an option with a name that others
  *   had in version 0.3
  */
 export function optionsOf<T extends object>(
   given: T | undefined,
   reporter: Reporter,
-  special: { [name in keyof T]?: "nullable" | "no text" | "not empty" | "not renamed" } = {},
+  special: {
+    [name in keyof T]?: "nullable" | "no text" | "not empty" | "only text" | "not renamed";
+  } = {},
 ): T {
   if (given === undefined) {
     return {} as T;
@@ -100,7 +119,25 @@ export function optionsOf<T extends object>(
     }
 
     // This runs for each call, so what is right costs as little as it can
+    if (value === undefined) {
+      continue;
+    }
+
     if (value !== null && typeof value !== "string") {
+      if ((special[name] ?? (ONLY_TEXTS.has(name) && "only text")) === "only text") {
+        options = {
+          ...options,
+          [name]: writeAsText(value, name, reporter, ". Kradat ignores it"),
+        };
+      } else if (
+        typeof value === "number" &&
+        (OBJECTS.has(name) || (Number.isNaN(value) && !NUMBERS.has(name) && name !== "fontSize"))
+      ) {
+        // Comparisons take NaN for nothing, and it would be in the file, which nobody can save then
+        reportValue(reporter, `"${name}" cannot be ${value}`, ". Kradat ignores it");
+        options = { ...options, [name]: undefined };
+      }
+
       continue;
     }
 
@@ -142,19 +179,32 @@ export function listFrom<T>(given: readonly T[], name: string, reporter: Reporte
 
 /** A text that a function needs. If it is none, it is what can be written of it, or empty. */
 export function textFrom(given: string, name: string, reporter: Reporter): string {
-  if (typeof given === "string") {
-    return given;
-  }
+  return typeof given === "string"
+    ? given
+    : (writeAsText(given, name, reporter, ". Kradat uses an empty text") ?? "");
+}
 
+/** @param nothing What happens if nothing can be written, to tell it */
+function writeAsText(
+  given: unknown,
+  name: string,
+  reporter: Reporter,
+  nothing: string,
+): string | undefined {
   const written = writtenAs(given);
 
   reportValue(
     reporter,
     `The ${name} has to be a text, and cannot be ${whatIs(given)}`,
-    written === undefined ? ". Kradat uses an empty text" : `. Kradat uses "${written}" instead`,
+    written === undefined
+      ? nothing
+      : // Nobody should find a password in the logs of a server
+        name === "password"
+        ? ". Kradat uses it as a text"
+        : `. Kradat uses "${written}" instead`,
   );
 
-  return written ?? "";
+  return written;
 }
 
 /** The same for a text that people find something by, such as the name of a layer. Without one, it is a mistake. */

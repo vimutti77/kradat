@@ -153,7 +153,7 @@ export function strokeOf<T extends StrokeOptions>(given: T, reporter: Reporter, 
   const join = wordOf(JOINS, options.join, "join of a line", reporter);
   let result = cap === options.cap && join === options.join ? options : { ...options, cap, join };
 
-  if (!(strokeWidth >= 0)) {
+  if (!(strokeWidth >= 0 && strokeWidth < Infinity)) {
     reportValue(
       reporter,
       `The strokeWidth of a line cannot be ${strokeWidth}`,

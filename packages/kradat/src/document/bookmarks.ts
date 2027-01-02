@@ -116,7 +116,7 @@ export function insertBookmark(
   }
 
   item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
-  item.set("C", color && rgbOf(color, context));
+  item.set("C", color ? rgbOf(color, context) : undefined);
 
   const spot = before && placeOf(before.dict, dict);
 

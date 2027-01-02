@@ -175,6 +175,10 @@ What is no property is not a part of this. `set…` replaces all of what it name
   `checkSignatures()` only tells about changes that can matter to people.
 - What makes `checkSignatures()` find a problem is a mistake, for all signatures. If the caller has chosen a file without
   valid signatures, with `incremental: false`, it is only a warning.
+- What can cover signed content needs the permission of who signed it. So `forms` and `comments` do not allow new signature
+  fields that people can see. What the first signature allows counts for all later versions.
+- Reading is lenient, but not for changes after a signature: they need to have one meaning in all programs. If other programs can
+  read something else there, `checkSignatures()` reports it as `other`, and does not guess.
 - If an option gets another name, whoever still uses the old one is told, until version 1.0. TypeScript does not see it in
   options that come in a variable. `optionsOf()` knows the old names.
 - Only `undefined` means that something is not given. `null` is a wrong value, and so is `""` where no text belongs, such
@@ -187,6 +191,8 @@ What is no property is not a part of this. `set…` replaces all of what it name
   as with a password that the algorithm cannot write.
 - A text is a wrong value where a number, `true` or `false`, a list or an object belongs: in JavaScript, `"false"` is true, and
   `"20" + 5` is `"205"`. `optionsOf()` tells it for the names in `NO_TEXTS`, and `missing.test.ts` finds those that are not there.
+- So is a number where a list, an object or a function belongs, and NaN everywhere: `optionsOf()` tells it for the names in
+  `OBJECTS`. Where only a text belongs, which are the names in `ONLY_TEXTS`, a number becomes one, and that is told.
 - A number outside of a range with two ends, such as 0 to 1, becomes the nearest one. All other wrong numbers are as if
   they were not given. Both are told.
 - If two values exclude each other, such as the `url` and the `page` of a `target`, none of them counts, and that is told.

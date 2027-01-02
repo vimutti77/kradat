@@ -1,5 +1,6 @@
 /** Draws the texts of an SVG file (https://www.w3.org/TR/SVG2/text.html). */
 
+import { isList } from "../fonts/font";
 import type { Canvas } from "../graphics/canvas";
 import { drawText, layoutText } from "../graphics/draw-text";
 import { type Box, Matrix } from "../graphics/matrix";
@@ -749,11 +750,8 @@ function fontsOf(style: Style, { usual, named }: FontMap): FontChoice[] {
   const fonts: FontChoice[] = [];
   const add = (font: Fonts | undefined): void => {
     fonts.push(
-      ...(font === undefined
-        ? []
-        : typeof font === "string" || !("length" in font)
-          ? [font]
-          : font),
+      // Without TypeScript, it can be anything. What writes the text looks at each of them
+      ...(font === undefined ? [] : isList(font) ? font : [font]),
     );
   };
 

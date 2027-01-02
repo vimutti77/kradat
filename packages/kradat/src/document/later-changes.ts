@@ -7,15 +7,24 @@
  * ("1 Trillion Dollar Refund", ACM CCS 2019, and "Shadow Attacks", NDSS 2021).
  */
 
+import { HIDDEN } from "../annotations/appearance";
+import { ObjectStore } from "../syntax/store";
+import { readUpdates } from "../syntax/updates";
 import { type PdfArray, PdfDict, PdfStream } from "../syntax/values";
-import type { PdfDocument } from "./document";
+import { DocumentContext } from "./context";
+import { PdfDocument } from "./document";
 import { isReadTheSame, pairTags } from "./later-tags";
 import { dictsIn, match, valueOf, Versions } from "./versions";
 
 /** A change after a signature */
 export type LaterChange =
-  /** Somebody else signed, or a server confirmed the date of the document */
-  | { readonly type: "signature" | "timestamp"; readonly field: string }
+  /**
+   * Somebody else signed. `page` is there if people can see the signature, and the document did not have this field
+   * before. Such a field can cover the content of the page. The first page is 0
+   */
+  | { readonly type: "signature"; readonly field: string; readonly page?: number }
+  /** A server confirmed the date of the document. Nobody can see this on a page */
+  | { readonly type: "timestamp"; readonly field: string }
   /** A field was filled in, or looks different now */
   | { readonly type: "field"; readonly field: string }
   /** A comment or a link was added, changed or removed. The first page is 0 */
@@ -69,16 +78,34 @@ const INFO_KEYS = new Set(["Metadata", "Version"]);
 const READ_ONLY = 1;
 
 /** All changes between two versions of a document. */
-export const laterChanges = (before: PdfDocument, after: PdfDocument): LaterChange[] =>
-  new Comparison(before, after).run();
+export function laterChanges(before: PdfDocument, after: PdfDocument): LaterChange[] {
+  const { source, security } = after.objects;
+  const removed = readUpdates(before.objects, after.objects);
+  const changes = new Comparison(before, after).run();
+
+  if (!removed) {
+    // Programs can show different things, and this has compared only one of them
+    changes.unshift({ type: "other" });
+  } else if (source && removed.size > 0) {
+    // What a later update removed again is still there for programs that search the file
+    const entries = new Map([...source.entries, ...removed]);
+    const store = ObjectStore.ofSource({ ...source, entries }, security);
+
+    changes.push(...new Comparison(before, new PdfDocument(new DocumentContext(store, {}))).run());
+  }
+
+  return [...new Map(changes.map(change => [Object.values(change).join(), change])).values()];
+}
 
 class Comparison {
   private readonly changes = new Map<string, LaterChange>();
   private readonly versions = new Versions();
   private readonly fields: FieldPair[] = [];
-  /** Where new signatures are on pages */
-  private readonly newWidgets = new Set<PdfDict>();
+  /** The places of new signatures, with the names of their fields */
+  private readonly newWidgets = new Map<PdfDict, string>();
   private readonly newFields = new Set<PdfDict>();
+  /** The names of the new ones that people can see */
+  private readonly shown = new Set<string>();
   private readonly removedComments = new Set<PdfDict>();
 
   constructor(
@@ -91,13 +118,6 @@ class Comparison {
     const [oldCatalog, catalog] = [before.catalog, after.catalog];
     const [oldForm, form] = [oldCatalog.dict("AcroForm"), catalog.dict("AcroForm")];
     const [oldTags, tags] = [oldCatalog, catalog].map(dict => dict.dict("StructTreeRoot"));
-
-    const [start, newStart] = [before, after].map(pdf => pdf.objects.source?.xrefStart);
-
-    // Without new tables that can be used, each program has its own way to find new objects
-    if (newStart === undefined || newStart === start) {
-      this.add({ type: "other" });
-    }
 
     versions.pair(oldCatalog, catalog);
 
@@ -141,6 +161,19 @@ class Comparison {
 
   private add(change: LaterChange): void {
     this.changes.set(Object.values(change).join(), change);
+  }
+
+  /** @param page Where people can see it, if the field is new */
+  private addSigned(name: string, field: PdfDict, page?: number): void {
+    const isShown = page !== undefined || placesOf(field).some(isShownAt);
+
+    // There is only one change for each field, also if it is on several pages
+    this.changes.set(
+      `signed ${name}`,
+      page !== undefined
+        ? { type: "signature", field: name, page }
+        : { type: isTimestamp(field) && !isShown ? "timestamp" : "signature", field: name },
+    );
   }
 
   private compareCatalog(areTagsFine: boolean): void {
@@ -270,8 +303,20 @@ class Comparison {
     for (const dict of added) {
       if (!isWidget(dict)) {
         this.add({ type: "comment", page });
-      } else if (!this.newWidgets.has(dict) && !this.addSignature(topOf(dict), TOP, 0)) {
+        continue;
+      }
+
+      if (!this.newWidgets.has(dict)) {
+        this.addSignature(topOf(dict), TOP, 0);
+      }
+
+      const name = this.newWidgets.get(dict);
+
+      if (name === undefined) {
         this.add({ type: "page", page });
+      } else if (isShownAt(dict) && !this.shown.has(name)) {
+        this.shown.add(name);
+        this.addSigned(name, dict, page);
       }
     }
 
@@ -347,11 +392,8 @@ class Comparison {
       return false;
     }
 
-    for (const widget of kids.length > 0 ? kids : [dict]) {
-      this.newWidgets.add(widget);
-    }
-
-    this.add({ type: isTimestamp(dict) ? "timestamp" : "signature", field: name });
+    placesOf(dict).forEach(widget => this.newWidgets.set(widget, name));
+    this.addSigned(name, dict);
 
     return true;
   }
@@ -373,7 +415,7 @@ class Comparison {
     } else if (!isSignature) {
       this.add({ type: "field", field: name });
     } else if (changed.includes("V")) {
-      this.add({ type: isTimestamp(after) ? "timestamp" : "signature", field: name });
+      this.addSigned(name, after);
     }
   }
 
@@ -433,6 +475,26 @@ interface Annotation extends AnnotationHolder {
 }
 
 const isWidget = (dict: PdfDict): boolean => dict.name("Subtype") === "Widget";
+
+/** Where a field without others below it is on pages. */
+function placesOf(field: PdfDict): PdfDict[] {
+  const kids = dictsIn(field.array("Kids"));
+
+  return kids.length > 0 ? kids : [field];
+}
+
+/** Whether people can see something at a place. Most signatures and all timestamps for archives have no size. */
+function isShownAt(widget: PdfDict): boolean {
+  if (!widget.array("Rect") || ((widget.number("F") ?? 0) & HIDDEN) !== 0) {
+    return false;
+  }
+
+  const numbers = widget.numbers("Rect") ?? [];
+  const [left, bottom, right, top] = numbers;
+
+  // Programs do different things with other areas
+  return numbers.length !== 4 || (left !== right && bottom !== top);
+}
 
 function topOf(widget: PdfDict): PdfDict {
   let top = widget;

@@ -166,7 +166,12 @@ const bytes = await k.sign(pdf, signer, { field: "buyer" });
 | `forms`          | Fill in the form and sign                |
 | `comments`       | Fill in the form, sign, and add comments |
 
-Without `allowedChanges`, others may sign, but programs do not agree on which other changes are fine.
+Only the first signature can have `allowedChanges`. It applies to all later versions of the document, also after more
+signatures. Without it, others may sign, but programs do not agree on which other changes are fine.
+
+**If others sign on a page**, [add their signature fields](#show-the-signature-on-the-page) before the first signature. A
+new field can cover the text that you signed. So `forms` and `comments` only allow new signature fields that nobody can
+see.
 
 ### When signatures would break
 
@@ -350,8 +355,14 @@ A signature is intact if it has no `problems`. These problems are possible:
 
 ### Changes after signing
 
-More signatures are always fine, unless `allowedChanges` is `nothing`. Changes to information such as the title are fine
-too. Filled in fields and new comments are only fine if the signature allows them. Everything else is a problem.
+Which changes are fine depends on the [`allowedChanges`](#sign-more-than-once) of the signature. If it has none, those of
+the first signature count:
+
+- **More signatures** are fine, unless the `allowedChanges` are `nothing`. With `forms` and `comments`, the signature
+  field has to be in the document already, or nobody can see it. Otherwise, it could cover the signed text.
+- **Timestamps, and information** such as the title, are always fine.
+- **Filled in fields and new comments** are only fine if the signature allows them.
+- **Everything else** is a problem.
 
 `laterChanges` lists all changes, including the allowed ones, so you can decide for yourself. This example accepts that
 somebody filled in the field `agree`, even if the signature does not allow it:
@@ -362,22 +373,26 @@ const isFine =
   first.problems.every(problem => problem === "later-changes") &&
   first.laterChanges.every(
     change =>
-      ["signature", "timestamp", "info"].includes(change.type) ||
+      ["timestamp", "info"].includes(change.type) ||
+      (change.type === "signature" && change.page === undefined) ||
       (change.type === "field" && change.field === "agree"),
   );
 ```
 
-| `type`                   | What was changed                                                     | Also has |
-| ------------------------ | -------------------------------------------------------------------- | -------- |
-| `signature`, `timestamp` | Somebody else signed, or a server confirmed the date                 | `field`  |
-| `field`                  | A field was filled in, or looks different                            | `field`  |
-| `comment`                | A comment or a link was added, changed or removed                    | `page`   |
-| `page`                   | The content of a page changed, or a page was added, moved or removed | `page`   |
-| `info`                   | Information about the document, such as its title                    |          |
-| `other`                  | Anything else, such as attachments, scripts or new fields            | `entry`  |
+| `type`      | What was changed                                                     | Also has                            |
+| ----------- | -------------------------------------------------------------------- | ----------------------------------- |
+| `signature` | Somebody else signed                                                 | `field`, and `page` if it is new    |
+| `timestamp` | A server confirmed the date                                          | `field`                             |
+| `field`     | A field was filled in, or looks different                            | `field`                             |
+| `comment`   | A comment or a link was added, changed or removed                    | `page`                              |
+| `page`      | The content of a page changed, or a page was added, moved or removed | `page`                              |
+| `info`      | Information about the document, such as its title                    |                                     |
+| `other`     | Anything else, such as attachments, scripts or new fields            | `entry`, if the file is not damaged |
 
-`page` is the index of the page, starting at 0. `entry` is the name of the changed entry in `pdf.catalog`, such as
-`Names` for attachments.
+- **`page`** is the index of the page, starting at 0. A `signature` only has it if the signature field was added after this
+  signature, and if people can see it.
+- **`entry`** is the name of the changed entry in `pdf.catalog`, such as `Names` for attachments. If it is missing, the part of
+  the file after the signature is damaged. Programs can then show different documents.
 
 To see what somebody signed, open the file as it was at that time:
 

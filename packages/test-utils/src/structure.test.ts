@@ -114,7 +114,7 @@ const withBuild = <T>(folder: string, use: (outdir: string) => T): T =>
       .scripts.build.split(" ")
       // The types of other packages would have to be built first
       .filter((arg: string) => arg !== "--dts")
-      .map((arg: string) => (arg === "dist" ? outdir : arg));
+      .map((arg: string) => (arg === "dist" ? outdir : arg.replaceAll("'", "")));
 
     execFileSync(command, args, { cwd: join(root, folder), stdio: "ignore" });
 

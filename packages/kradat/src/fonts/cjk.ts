@@ -3,11 +3,14 @@
  * (ISO 32000-1, 9.7.5.2).
  *
  * Adobe's tables for them take megabytes. But their codes are characters in well known
- * encodings, which every JavaScript runtime can decode. What is missing without the tables
+ * encodings, which every JavaScript runtime can decode, except for what came later
+ * to two of them, see `laterBig5()` and `laterKorean()`. What is missing without the tables
  * are the numbers of the glyphs, and only the widths need those: all glyphs are as wide as
  * high, except for Latin letters, whose numbers are simple.
  */
 
+// With its extension, because it stays a file of its own in the published package, which bundlers for browsers replace
+import { BIG5_LATER } from "./big5.generated.js";
 import { CMap, type CodeSpace } from "./cmap";
 
 /** Codes of one byte with the number of the glyph for the first of them */
@@ -89,13 +92,91 @@ function decoderFor(encoding: string): (code: Uint8Array) => string | undefined 
     return () => undefined;
   }
 
-  return code => {
+  const decode = (code: Uint8Array): string | undefined => {
     try {
       return decoder.decode(code);
     } catch {
       return undefined;
     }
   };
+  let missing: ReadonlyMap<number, string> | undefined;
+
+  return code => {
+    if (code.length === 1 || !(encoding === "big5" || encoding === "euc-kr")) {
+      return decode(code);
+    }
+
+    missing ??= encoding === "big5" ? laterBig5() : laterKorean(decode);
+
+    const text = missing.get((code[0] << 8) | code[1]) ?? decode(code);
+
+    // One character of two bytes. Node.js has private use for what is no character, or an error and a Latin letter
+    return text !== undefined && /^(?:[\ue000-\uf8ff]|[\0-\x9f].)/s.test(text) ? undefined : text;
+  };
+}
+
+/**
+ * What Node.js does not know of Big5, by the code. For all others, there is nothing here, because they have what the
+ * Encoding Standard asks for.
+ */
+function laterBig5(): ReadonlyMap<number, string> {
+  const texts = new Map<number, string>();
+
+  for (const [, start, characters] of BIG5_LATER.matchAll(/([0-9a-f]{4})([^ ]+)/g)) {
+    let code = Number.parseInt(start, 16);
+
+    // A few letters have a mark that is a character of its own
+    for (const [text] of characters.matchAll(/.[\u0300-\u036f]?/gsu)) {
+      texts.set(code, text);
+      code += (code & 0xff) === 0x7e ? 0xa1 - 0x7e : (code & 0xff) === 0xfe ? 0x42 : 1;
+    }
+  }
+
+  return texts;
+}
+
+/** The syllables of Korean in Unicode, which has all that there can be */
+const SYLLABLES = { first: 0xac00, last: 0xd7a3 };
+
+/**
+ * What came to the encoding for Korean later, by the code. Node.js does not know it. Windows put all syllables that were
+ * not there into the codes that were free, in the order of Unicode.
+ */
+function laterKorean(
+  decode: (code: Uint8Array) => string | undefined,
+): ReadonlyMap<number, string> {
+  const texts = new Map([
+    [0xa2e6, "€"],
+    [0xa2e7, "®"],
+  ]);
+  const older = new Set<string | undefined>();
+
+  for (let row = 0xb0; row <= 0xc8; row++) {
+    for (let column = 0xa1; column <= 0xfe; column++) {
+      older.add(decode(Uint8Array.of(row, column)));
+    }
+  }
+
+  let [row, column] = [0x81, 0x41];
+
+  for (let syllable = SYLLABLES.first; syllable <= SYLLABLES.last; syllable++) {
+    const text = String.fromCharCode(syllable);
+
+    if (older.has(text)) {
+      continue;
+    }
+
+    texts.set((row << 8) | column, text);
+    column = column === 0x5a ? 0x61 : column === 0x7a ? 0x81 : column + 1;
+
+    // From here on, the older ones have the rest of each row
+    if (column > (row <= 0xa0 ? 0xfe : 0xa0)) {
+      row++;
+      column = 0x41;
+    }
+  }
+
+  return texts;
 }
 
 /**

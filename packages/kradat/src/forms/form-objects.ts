@@ -426,6 +426,21 @@ export class FormObjects {
 
     this.below.clear();
     this.context.tags?.removed();
+    this.leaveCertification(valueIn(node.chain, "V"));
+  }
+
+  /** The catalog also names the signature that certifies the document. Without its field, it certifies nothing. */
+  private leaveCertification(signature: PdfValue | undefined): void {
+    const { catalog } = this;
+    const permissions = catalog?.dict("Perms");
+
+    if (signature instanceof PdfDict && permissions?.dict("DocMDP") === signature) {
+      permissions.delete("DocMDP");
+
+      if (permissions.size === 0) {
+        catalog?.delete("Perms");
+      }
+    }
   }
 
   /**

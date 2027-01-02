@@ -389,7 +389,7 @@ class EmbeddedFont implements DocumentFont {
   private get open(): EmbeddedFontPart {
     const last = this.parts[this.parts.length - 1];
 
-    if (!last.isSealed) {
+    if (last.canGrow) {
       return last;
     }
 
@@ -490,27 +490,31 @@ class EmbeddedFontPart {
     }
   }
 
+  /** Whether other glyphs can get a code. There are two bytes for one, and font files count their glyphs with two */
+  get canGrow(): boolean {
+    return !this.isSealed && this.glyphs.length < 0xffff;
+  }
+
   /** The code for a glyph. Undefined if it has none, and cannot get one anymore. */
   codeOf(glyph: number, text: string): number | undefined {
-    if (!this.isSubset) {
-      if (!this.texts.has(glyph)) {
-        if (this.isSealed) {
-          return undefined;
-        }
-
+    if (!this.isSubset && glyph !== 0) {
+      if (!this.texts.has(glyph) && !this.isSealed) {
         this.texts.set(glyph, text);
         this.isWritten = false;
       }
 
-      return glyph;
+      if (this.texts.get(glyph) === text) {
+        return glyph;
+      }
     }
 
-    // A glyph that stands for two texts gets two codes, so that copied text is right
+    // A glyph that stands for two texts gets two codes, so that copied text is right. In Arabic fonts, letters that look
+    // the same at the start of a word share one, such as "ي" and "ی"
     const codes = this.codes.get(glyph) ?? new Map<string, number>();
     let code = codes.get(text);
 
     if (code === undefined) {
-      if (this.isSealed) {
+      if (!this.canGrow) {
         return undefined;
       }
 

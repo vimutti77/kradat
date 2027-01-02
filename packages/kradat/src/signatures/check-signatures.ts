@@ -368,7 +368,7 @@ async function checkOne(
   }
 
   const checked = await checkContents(then.dict, range);
-  const rules = readRules(then.dict);
+  const rules = readRules(then.dict, then.document);
   const changes = isWhole ? [] : laterChanges(then.document, now.document);
 
   if (!changes.every(change => isAllowed(change, rules))) {

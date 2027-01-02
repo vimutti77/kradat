@@ -803,7 +803,9 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
       !isBlank(last.text) &&
       !isBlank(glyph.text) &&
       !isMark(glyph.text) &&
-      !isJoined(last.text)
+      !isJoined(last.text) &&
+      // The file says all of the text there, also where a part of a letter has no text of its own
+      !(glyph.glyph?.marked && glyph.glyph.marked === last.glyph?.marked)
     ) {
       result.push({ text: " ", start: end, end: start });
     }

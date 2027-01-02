@@ -258,7 +258,7 @@ function addShape<T extends "Line" | "PolyLine" | "Square" | "Circle" | "Polygon
     () => ({
       // Without a line, viewers would draw a black one
       C: stroke ? [...componentsOf(stroke, context)] : [],
-      IC: fill && [...componentsOf(fill, context)],
+      IC: fill ? [...componentsOf(fill, context)] : undefined,
       BS: new PdfDict({
         W: width * unit,
         S: PdfName.of(dash?.length ? "D" : "S"),

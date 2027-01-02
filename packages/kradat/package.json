@@ -43,6 +43,10 @@
   "sideEffects": false,
   "main": "./dist/index.js",
   "module": "./dist/index.js",
+  "browser": {
+    "./dist/big5.generated.js": "./dist/big5-none.js",
+    "./src/fonts/big5.generated.js": "./src/fonts/big5-none.ts"
+  },
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -55,7 +59,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
+    "build": "bun build src/index.ts src/fonts/big5.generated.ts src/fonts/big5-none.ts --outdir dist --entry-naming [name].[ext] --external '*/big5.generated.js' --target browser --packages external --define process.env.NODE_ENV=process.env.NODE_ENV --tsconfig-override ../../tsconfig.build.json --sourcemap=linked --dts"
   },
   "engines": {
     "node": ">=22"

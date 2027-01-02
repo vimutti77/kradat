@@ -36,7 +36,7 @@ export function tellRefusedChanges({ context }: PdfDocument, file: SourceFile): 
   const now = signaturesOf(after);
   const signed = [...signaturesOf(before)].flatMap(([name, dict]) =>
     // Nobody checks a signature that was removed
-    now.has(name) ? [{ name, rules: readRules(dict) }] : [],
+    now.has(name) ? [{ name, rules: readRules(dict, before) }] : [],
   );
   const changes = laterChanges(before, after);
   const broken = signed.filter(({ rules }) => !changes.every(change => isAllowed(change, rules)));
@@ -75,7 +75,9 @@ function nameOf(change: LaterChange): string {
   switch (change.type) {
     case "signature":
     case "timestamp":
-      return `the signature "${change.field}"`;
+      return change.type === "signature" && change.page !== undefined
+        ? `the new signature field "${change.field}" on page ${change.page + 1}`
+        : `the signature "${change.field}"`;
     case "field":
       return `the field "${change.field}"`;
     case "comment":

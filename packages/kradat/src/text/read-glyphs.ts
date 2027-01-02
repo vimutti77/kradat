@@ -42,6 +42,8 @@ export interface PlacedGlyph {
   font: PdfFont;
   /** Whether signs are known to be behind their letter, because the file has the text for it */
   isInOrder?: boolean;
+  /** All glyphs of the same `/ActualText`, if they say the same as that. There are no other spaces between them */
+  marked?: readonly PlacedGlyph[];
 }
 
 /**
@@ -359,6 +361,10 @@ export class GlyphReader extends ContentWalker<State> {
 
     // Most often the glyphs say the same, and know better where each part of the text is
     if (isSame(glyphs)) {
+      for (const glyph of glyphs) {
+        glyph.marked = glyphs;
+      }
+
       return;
     }
 

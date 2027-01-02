@@ -7,6 +7,7 @@
 
 import { formatDate, parseDate } from "./date";
 import { PdfError } from "./errors";
+import { reporterOf, textFrom } from "./options";
 import { decodeText, encodeText } from "./text-string";
 
 /**
@@ -82,8 +83,11 @@ export class PdfString {
    * @param text The text of the string
    */
   static ofText(text: string): PdfString {
+    const given =
+      typeof text === "string" ? text : textFrom(text, "text of a string", reporterOf());
+
     // Between two of them, viewers hide the text, such as in lines that somebody copied from a terminal
-    return new PdfString(encodeText(text.replace(ESCAPES, "$1")));
+    return new PdfString(encodeText(given.replace(ESCAPES, "$1")));
   }
 
   /**

@@ -160,7 +160,7 @@ export function fontFrom(
   return undefined;
 }
 
-const isList = (font: FontChoice | readonly FontChoice[]): font is readonly FontChoice[] =>
+export const isList = (font: FontChoice | readonly FontChoice[]): font is readonly FontChoice[] =>
   Array.isArray(font);
 
 /** The fonts of a style, of which there can be one or several. None if it does not say any that can be. */

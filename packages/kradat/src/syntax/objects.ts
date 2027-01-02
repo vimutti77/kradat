@@ -2,7 +2,7 @@
 
 import { ascii, find } from "./bytes";
 import { CHAR_CLASS, isDigit, REGULAR, SPACE } from "./chars";
-import { Reader } from "./reader";
+import { type MakeRef, Reader } from "./reader";
 import { PdfDict, type PdfRef, PdfStream, type PdfValue } from "./values";
 
 const END = ascii("end");
@@ -17,6 +17,8 @@ export interface FileObject {
   end: number;
   /** Whether it was read up to its own end, and not only up to the limit */
   isWhole: boolean;
+  /** Whether something in it is wrong, so that other programs can read another value than this one */
+  isUnclear: boolean;
 }
 
 /** More white space than any program writes in one place. Damaged files can lead there thousands of times */
@@ -86,7 +88,8 @@ export function nextHeader(bytes: Uint8Array, from: number, isBehindEnd = false)
   return bytes.length;
 }
 
-function isAfterEnd(bytes: Uint8Array, pos: number): boolean {
+/** Whether `endobj` is in front of this position. */
+export function isAfterEnd(bytes: Uint8Array, pos: number): boolean {
   while (pos > 0 && CHAR_CLASS[bytes[pos - 1]] === SPACE) {
     pos--;
   }
@@ -102,7 +105,7 @@ function isAfterEnd(bytes: Uint8Array, pos: number): boolean {
 export function readObject(
   bytes: Uint8Array,
   pos: number,
-  ref: (num: number) => PdfRef,
+  ref: MakeRef,
   limit = bytes.length,
 ): FileObject | undefined {
   const header = readHeader(bytes, pos);
@@ -141,11 +144,12 @@ function finish(
         value: new PdfStream(value, bytes.subarray(range.start, range.end)),
         end: range.end,
         isWhole: range.isWhole,
+        isUnclear: reader.isUnclear || !range.isLengthRight,
       };
     }
   }
 
-  return { num, gen, value, end, isWhole: !reader.isCut };
+  return { num, gen, value, end, isWhole: !reader.isCut, isUnclear: reader.isUnclear };
 }
 
 /** Where an object ends that has all of its parts. Many files have no `endobj` */
@@ -282,7 +286,7 @@ function findStreamData(
   pos: number,
   dict: PdfDict,
   limit: (from: number) => number,
-): { start: number; end: number; isWhole: boolean } {
+): { start: number; end: number; isWhole: boolean; isLengthRight: boolean } {
   let start = pos;
 
   while (bytes[start] === 0x20 || bytes[start] === 0x09) {
@@ -309,7 +313,7 @@ function findStreamData(
     }
 
     if (reader.take("endstream") || reader.take("endobj")) {
-      return { start, end: start + length, isWhole: true };
+      return { start, end: start + length, isWhole: true, isLengthRight: true };
     }
   }
 
@@ -327,7 +331,7 @@ function findStreamData(
     end -= end > start && bytes[end - 1] === 0x0d && usesReturns ? 1 : 0;
   }
 
-  return { start, end, isWhole };
+  return { start, end, isWhole, isLengthRight: false };
 }
 
 /**
@@ -359,11 +363,12 @@ export class PackedReader {
   /** The number of the last object at each place */
   private readonly owners = new Map<number, number>();
   private limits: Map<number, number> | undefined;
+  private readonly isIndexUnclear: boolean;
 
   constructor(
     private readonly data: Uint8Array,
     dict: PdfDict,
-    private readonly ref: (num: number) => PdfRef,
+    private readonly ref: MakeRef,
   ) {
     const reader = new Reader(data);
     const count = Math.min(dict.number("N") ?? 0, data.length);
@@ -386,6 +391,26 @@ export class PackedReader {
     }
 
     this.starts = Float64Array.from(this.owners.keys()).sort();
+    this.isIndexUnclear = reader.isUnclear || this.places.size < count;
+  }
+
+  /** All objects in the order of the index, or undefined if other programs can read other ones. */
+  readClearly(): Array<[num: number, value: PdfValue]> | undefined {
+    const { index, data } = this;
+    const objects: Array<[number, PdfValue]> = [];
+
+    for (const [i, [num, pos]] of index.entries()) {
+      const next = index[i + 1]?.[1] ?? data.length;
+      const reader = new Reader(data.subarray(0, next), pos, { ref: this.ref });
+
+      objects.push([num, reader.value()]);
+
+      if (pos >= next || reader.isUnclear || (reader.pos === next && isInWord(data, next))) {
+        return undefined;
+      }
+    }
+
+    return this.isIndexUnclear ? undefined : objects;
   }
 
   /**

@@ -998,6 +998,24 @@ describe("content", () => {
     expect(extractText(pageOf(marked(""))).text).toBe("c");
   });
 
+  // A part of a letter without a text of its own left a gap, such as in Telugu. That was read as a space, and nobody
+  // found the word
+  it("has no other spaces where the file says what it is", () => {
+    const gap = `[${show("ab").replace("Tj", "-400")}${show("c").replace("Tj", "] TJ")}`;
+    const line = (content: string) => `BT /F 10 Tf 1 0 0 1 10 100 Tm ${content} ET`;
+    const marked = (text: string, content: string) =>
+      `/Span << /ActualText (${text}) >> BDC ${content} EMC`;
+
+    expect(extractText(pageOf(line(gap))).text).toBe("ab c");
+    expect(extractText(pageOf(line(marked("abc", gap)))).text).toBe("abc");
+    expect(extractText(pageOf(line(marked("ab c", gap)))).text).toBe("ab c");
+    // Words that are next to each other have their own
+    expect(
+      extractText(pageOf(line(`${marked("ab", show("ab"))} 15 0 Td ${marked("c", show("c"))}`)))
+        .text,
+    ).toBe("ab c");
+  });
+
   it("can ask for a font that the page does not have", () => {
     expect(extractText(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET")).text).toBe("Hello");
   });

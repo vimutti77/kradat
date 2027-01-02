@@ -11,6 +11,15 @@ still change, and this says what you have to change then.
 `date` was invalid. For example, `new Date(undefined)` is an invalid date, which can come from an empty column of a database. Now an
 invalid `date` is always an error, also in production. This applies to all functions for signatures.
 
+`checkSignatures()` also did not report some changes that were made after a signature. Check files again if you accepted them because
+of `isIntact`. These changes are now in `laterChanges`, and the signature has the problem `later-changes`:
+
+- **New signature fields that people can see**, if the signature has `allowedChanges: "forms"` or `"comments"`. Such a field can cover the
+  signed text.
+- **Changes after a later signature:** the `allowedChanges` of the first signature now count for all later versions.
+- **Files that programs read in different ways:** if the part after the signature is damaged, other programs can show something else than
+  Kradat. This is a change with the `type` `other`.
+
 **If your app uses `redact()`** and changes pages before that: if you changed the `rotation` or the `cropBox` of a page after `findText()`,
 the matches were at the wrong place. `redact()` removed something else, and the text that you wanted to remove was still in the file. Now
 the matches stay at the right place, also for `addMarkup()`, `addLink()` and `extractTextIn()`. The same applies to the areas of lines,
@@ -28,6 +37,7 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 - **Plugins for images:** `decode()` can return a `jpeg` file instead of pixels, with the transparency in `alpha`. It can also return
   the `colorProfile` and the `orientation` of the image.
 - **SVG files:** `drawSvg()` also draws embedded images that a plugin can read, such as WebP images.
+- **Checking signatures:** in `laterChanges`, a change with the type `signature` has the `page` if the signature field is new and people can see it.
 
 ### Changed
 
@@ -45,6 +55,10 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 - **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as lengths with `calc()`,
   `clip-path: circle()`, colors with `color-mix()`, and style rules with selectors that Kradat does not support. Kradat left them
   out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
+
+- **Signature fields on a page after `allowedChanges`:** if the first signature has `allowedChanges: "forms"` or `"comments"`, a new signature field
+  that people can see is now an error during development. In production, there is a warning, and the first signature is no longer
+  valid. Add the fields for all signatures before the first one. See [Sign more than once](docs/signatures.md#sign-more-than-once).
 
 - **Passwords with `aes-128` or `rc4-128`:** these algorithms only support the letters of Western European languages. If a password has others, such as Thai or Chinese ones,
   `protectPdf()` now throws an error, also in production. Other programs could not open such a file. With `aes-256`, which is the default,
@@ -144,6 +158,10 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
   titles with a gap between all letters, there are still no spaces.
 - **Justified columns** with wide gaps between the words are read column by column in more cases. Kradat read them row by row.
 - **Brackets in text from right to left** are at the right place, and have the right direction. `(12)` was `)12(`.
+- **Korean and Hong Kong characters in Node.js:** files without a table for their text lost some characters, such as 똠, 咗 and 嘅. Browsers
+  and Bun read them already. The package for Node.js and Bun is 17 KB larger, compressed with gzip. Bundles for browsers stay as they are.
+- **Spaces inside of words** in Telugu, Kannada, Marathi and others: if the file says what a part of the text is, Kradat no longer
+  adds spaces to it. `findText()` did not find such words.
 
 **Other changes**
 
@@ -169,6 +187,14 @@ file. `parseFdf()` had the same problem. So had files with thousands of objects 
 - **Metadata without a password:** `protectPdf()` with `plainMetadata: true` now adds metadata (XMP) that search engines can read, if the
   document has none. The option had no effect in most documents that Kradat made. With `rc4-128`, which does not support this option,
   there is an error during development, and a warning in production.
+- **Fonts with `subset: false`:** letters that look the same stay different in the text that programs copy and search. In some Arabic fonts,
+  `ي` became `ی`. In Tamil, the order of some signs was wrong.
+- **Removing the first signature** with `removeField()` also removes its `allowedChanges`. If these were `nothing`, nobody could sign the document
+  anymore.
+- **Numbers and `NaN` as options:** a number in place of a text, such as `author: 5`, is now written as a text. In place of a list or an object,
+  Kradat ignores the number. `NaN` is ignored everywhere. All of this is an error during development, and a warning in production. Some of
+  these values caused a `TypeError`, or a file that Kradat could not save.
+- **Messages about wrong names:** the one for an attachment with a number as its name no longer says that the document already has this file.
 - **Wrong arguments:** if you pass `undefined` or a name instead of a field, an annotation, a bookmark, a layer or a page, the message now
   says what is wrong. It was a `TypeError` about the code of Kradat, for example if `getField()` found nothing.
 - **Files with an old protection** (RC4) that say that their metadata is not encrypted: Kradat now reads the metadata. Viewers do not

@@ -258,7 +258,7 @@ export function addTextBoxAnnotation(
         { report: () => {} },
       ),
       Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
-      C: fill && [...componentsOf(fill, context)],
+      C: fill ? [...componentsOf(fill, context)] : undefined,
       BS: new PdfDict({ W: line * scaleOf(matrix) }),
       // Not in the standard, but programs that draw it again look for it (see `frameOf()`)
       Rotate: page.rotation || undefined,

@@ -565,6 +565,7 @@ Kradat does with a wrong value when it continues:
 | An empty name of a layer or an attachment, or an empty title of a bookmark  | Leaves it empty                           |
 | `null`, or an empty text where a text is needed, such as `link: ""`         | Ignores the option                        |
 | Something else in place of a text, such as a number, `null` or `NaN`        | Writes the number as a text, or nothing   |
+| `NaN` or a number in place of something else, such as a list or an object   | Ignores the option                        |
 | A property such as `pdf.info.title`, or one of the XMP metadata             | Keeps the old one                         |
 
 **`null` and `undefined` are different.** Only `undefined` means that you leave something out. Data from a database
