@@ -7,7 +7,7 @@ import { type Color, componentsOf } from "../graphics/color";
 import { type Box, boxToArray } from "../graphics/matrix";
 import type { PdfTag } from "../graphics/tags";
 import { strokeOf } from "../graphics/values";
-import { PdfError } from "../syntax/errors";
+import { PdfError, whatIs } from "../syntax/errors";
 import { needKind } from "../syntax/options";
 import { type DictEntries, PdfDict, PdfName, PdfString, type PdfValue } from "../syntax/values";
 import type { ButtonAction } from "./button-action";
@@ -197,7 +197,14 @@ export function writeOptions(options: ReadonlyArray<string | FieldOption>): PdfV
       return PdfString.ofText(option);
     }
 
-    needKind(option?.value, "text", "value of an option");
+    if (typeof option !== "object" || option === null) {
+      throw new PdfError(
+        "invalid-use",
+        `An option of a field has to be a text, or an object with a value and a label, and cannot be ${whatIs(option)}`,
+      );
+    }
+
+    needKind(option.value, "text", "value of an option");
     needKind(option.label, "text", "label of an option");
 
     return [PdfString.ofText(option.value), PdfString.ofText(option.label)];
@@ -221,8 +228,9 @@ export function newWidget(
     MK: new PdfDict({
       // So that it stands upright for people who see the page
       R: page.rotation || undefined,
-      BG: fill && [...componentsOf(fill, context)],
-      BC: stroke && [...componentsOf(stroke, context)],
+      // As in drawings, `false` is none in apps without TypeScript, such as from `isOpen && "#f00"`
+      BG: fill ? [...componentsOf(fill, context)] : undefined,
+      BC: stroke ? [...componentsOf(stroke, context)] : undefined,
       CA: mark && PdfString.ofText(codeOfMark(mark)),
     }),
     BS: new PdfDict({ W: strokeWidth * scaleOf(page.matrix) }),
@@ -232,13 +240,19 @@ export function newWidget(
 /** Make sure that a field can be there. */
 export function checkPosition(
   { objects: { context } }: Form,
-  { page, width, height, tag }: FieldPosition,
+  { page, x, y, width, height, tag }: FieldPosition,
   canBeEmpty = false,
 ): void {
   if (!context.list.pages.includes(page)) {
     throw page instanceof Object && page.context !== context
       ? new PdfError("foreign-object", "The page belongs to another document")
       : new PdfError("invalid-use", "The page was removed from the document");
+  }
+
+  const wrong = [x, y, width, height].find(value => !Number.isFinite(value));
+
+  if (wrong !== undefined) {
+    throw new PdfError("invalid-use", `A position or a size cannot be ${wrong}`);
   }
 
   if (!(width > 0 && height > 0) && !(canBeEmpty && width === 0 && height === 0)) {

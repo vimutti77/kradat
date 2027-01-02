@@ -34,8 +34,8 @@ export function parseFdf(file: Uint8Array | ArrayBuffer): FdfData {
   const refTo = (num: number) => PdfRef.to(document, num);
   const { objects, trailers, catalogs } = findObjects(bytes, refTo);
 
-  for (const [num, { pos }] of objects) {
-    known.set(num, readObject(bytes, pos, refTo)?.value ?? null);
+  for (const [num, { pos, limit }] of objects) {
+    known.set(num, readObject(bytes, pos, refTo, limit)?.value ?? null);
   }
 
   const roots = [...trailers.map(trailer => trailer.get("Root")), ...catalogs.map(deref)];

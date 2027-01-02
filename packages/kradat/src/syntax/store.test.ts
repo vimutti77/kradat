@@ -1,5 +1,6 @@
 import {
   bytesOf,
+  countCalls,
   makePdf,
   makePdfText,
   ONE_PAGE,
@@ -10,6 +11,7 @@ import {
 import { describe, expect, it } from "bun:test";
 
 import { PdfError } from "./errors";
+import { Reader } from "./reader";
 import { ObjectStore } from "./store";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "./values";
 
@@ -200,6 +202,92 @@ describe("damaged files", () => {
     const store = open(`${text.slice(0, text.indexOf("xref\n0 1"))}4 0 obj (newer) endobj`);
 
     expect(String(store.get(4))).toBe("newer");
+  });
+
+  // The search began again for each length that was not found yet, so 4000 pages took minutes or all of the stack
+  it("are found if the table is wrong and the lengths of streams are objects behind them", () => {
+    const pages = Array.from({ length: 50 }, (_, i) => 10 + i * 2);
+    const file = makePdfText({
+      objects: {
+        ...ONE_PAGE,
+        ...Object.fromEntries(
+          pages.flatMap(num => [
+            [num, `<</Length ${num + 1} 0 R>>\nstream\nendobj ${num}\nendstream`],
+            [num + 1, `${`endobj ${num}`.length}`],
+          ]),
+        ),
+      },
+    });
+    let read: Array<string | undefined> = [];
+    const count = countCalls(Reader.prototype, "value", () => {
+      const store = open(file.replace(/^\d{10} 00000 n/gm, "0000000001 00000 n"));
+
+      read = pages.map(num => streamText(store.get(num)));
+    });
+
+    expect(read).toEqual(pages.map(num => `endobj ${num}`));
+    expect(count).toBeLessThan(1000);
+  });
+
+  // The text was taken for the beginning of an object, and the comment lost everything after it
+  it("do not end at a text that looks like an object, also below an object without an end", () => {
+    const store = open(
+      `%PDF-1.7\n1 0 obj${ONE_PAGE[1]}endobj\n2 0 obj${ONE_PAGE[2]}endobj\n3 0 obj${ONE_PAGE[3]}endobj\n` +
+        "4 0 obj\n<</Title(smile :( now)>>\nendobj\n" +
+        "5 0 obj\n<</Contents(It begins with 12 0 obj and ends)/T(Mali)>>\nendobj\ntrailer\n<</Root 1 0 R>>",
+    );
+    const comment = store.get(5) as PdfDict;
+
+    expect(comment.text("Contents")).toBe("It begins with 12 0 obj and ends");
+    expect(comment.text("T")).toBe("Mali");
+    expect(store.get(12)).toBeNull();
+  });
+
+  // Each was read to find the end of the one before it, until the stack was full
+  it("can have streams that give another stream as their length, again and again", () => {
+    const pages = Array.from({ length: 4000 }, (_, i) => 10 + i);
+    const file = makePdfText({
+      objects: {
+        ...ONE_PAGE,
+        ...Object.fromEntries(
+          pages.map(num => [num, `<</Length ${num + 1} 0 R>>\nstream\ntext ${num}\nendstream`]),
+        ),
+      },
+    });
+
+    // All of them behind the first one are read for it
+    for (const order of [pages, pages.toReversed()]) {
+      const store = open(file);
+      const read = new Map(order.map(num => [num, streamText(store.get(num))]));
+
+      expect(pages.map(num => read.get(num))).toEqual(pages.map(num => `text ${num}`));
+    }
+  });
+
+  // A text that is not closed made all others end at the next number that looks like an object
+  it("can have no endobj at all", () => {
+    const store = open(
+      `%PDF-1.7\n1 0 obj\n${ONE_PAGE[1]}\n2 0 obj\n${ONE_PAGE[2]}\n3 0 obj\n${ONE_PAGE[3]}\n` +
+        "4 0 obj\n<</Title(smile :( now)>>\n5 0 obj\n<</Title(It says 3 0 obj here)>>\n6 0 obj\n(six)\n" +
+        "trailer\n<</Root 1 0 R>>",
+    );
+
+    expect(hasPage(store)).toBe(true);
+    expect((store.get(5) as PdfDict).text("Title")).toBe("It says 3 0 obj here");
+    expect(String(store.get(6))).toBe("six");
+  });
+
+  // Each of them moved all others, so a file with 300,000 trailers took minutes on Node.js
+  it("can have many trailers", () => {
+    const count = countCalls(Array.prototype, "unshift", () => {
+      const opened = open(
+        `${text.slice(0, text.indexOf("xref\n0 1"))}${"trailer\n<</Info 4 0 R>>\n".repeat(1000)}`,
+      );
+
+      expect(hasPage(opened)).toBe(true);
+    });
+
+    expect(count).toBeLessThan(100);
   });
 
   it("do not take objects from inside of a stream", () => {

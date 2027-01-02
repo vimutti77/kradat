@@ -49,7 +49,7 @@ const damaged = (what: string): PdfError =>
   new PdfError("invalid-file", `The PNG file is damaged: ${what}`);
 
 export function readPng(file: Uint8Array): ImageData {
-  const { header, data, palette, transparency, profile, dpi } = readChunks(file);
+  const { header, data, palette, transparency, profile, dpi, isCut } = readChunks(file);
   const { width, height, bits, type, interlaced } = header;
   const hasAlpha = type === ColorType.GrayAlpha || type === ColorType.ColorAlpha;
   const isGray = type === ColorType.Gray || type === ColorType.GrayAlpha;
@@ -77,12 +77,13 @@ export function readPng(file: Uint8Array): ImageData {
         : undefined,
   });
 
-  // PDF has the same compression and the same predictors
-  if (!interlaced && !hasAlpha && !(palette && transparency)) {
+  // PDF has the same compression and the same predictors. But there, the data of a file that was cut off would be damaged
+  if (!isCut && !interlaced && !hasAlpha && !(palette && transparency)) {
     return { width, height, dict, data, profile, dpi };
   }
 
-  const pixels = readPixels(data, header);
+  const { pixels, isWhole } = readPixels(data, header);
+  const missing = isWhole ? undefined : isCut ? "cut" : "damaged";
 
   if (hasAlpha) {
     const parts = splitAlpha(pixels, header);
@@ -95,6 +96,7 @@ export function readPng(file: Uint8Array): ImageData {
       mask: parts.mask && { bits: 8, data: parts.mask },
       profile,
       dpi,
+      missing,
     };
   }
 
@@ -109,6 +111,7 @@ export function readPng(file: Uint8Array): ImageData {
         : undefined,
     profile,
     dpi,
+    missing,
   };
 }
 
@@ -121,6 +124,8 @@ interface Chunks {
   profile?: Uint8Array;
   /** Pixels per inch */
   dpi?: number;
+  /** Whether the file ends before its last chunk */
+  isCut: boolean;
 }
 
 function readChunks(file: Uint8Array): Chunks {
@@ -131,6 +136,7 @@ function readChunks(file: Uint8Array): Chunks {
   let transparency: Uint8Array | undefined;
   let profile: Uint8Array | undefined;
   let dpi: number | undefined;
+  let isCut = true;
 
   for (let at = 8; at + 8 <= file.length;) {
     const size = view.getUint32(at);
@@ -158,6 +164,7 @@ function readChunks(file: Uint8Array): Chunks {
     } else if (type === "IDAT") {
       data.append(chunk);
     } else if (type === "IEND") {
+      isCut = false;
       break;
     }
 
@@ -183,17 +190,17 @@ function readChunks(file: Uint8Array): Chunks {
     throw damaged("it has no palette");
   }
 
-  return { header, data: data.finish(), palette, transparency, profile, dpi };
+  return { header, data: data.finish(), palette, transparency, profile, dpi, isCut };
 }
 
 /** Deflate cannot make data smaller than by this factor */
 const MAX_COMPRESSION = 1032;
 
-/** All pixels, row by row, without predictors and interlacing */
+/** All pixels, row by row, without predictors and interlacing. Those that the file does not have are 0. */
 function readPixels(
   data: Uint8Array,
   { width, height, bits, type, interlaced }: Header,
-): Uint8Array {
+): { pixels: Uint8Array; isWhole: boolean } {
   const bitsPerPixel = SAMPLES[type] * bits;
   const pixelSize = Math.max(1, bitsPerPixel >> 3);
   const size = rowSize(width, bitsPerPixel);
@@ -210,15 +217,14 @@ function readPixels(
     const rows = undoPngPredictor(raw.subarray(0, (size + 1) * height), size, pixelSize);
 
     if (rows.length === size * height) {
-      return rows;
+      return { pixels: rows, isWhole: true };
     }
 
-    // The file is damaged, and what is missing at its end stays 0
     const pixels = new Uint8Array(size * height);
 
     pixels.set(rows);
 
-    return pixels;
+    return { pixels, isWhole: false };
   }
 
   const pixels = new Uint8Array(size * height);
@@ -262,7 +268,7 @@ function readPixels(
     }
   }
 
-  return pixels;
+  return { pixels, isWhole: raw.length >= at };
 }
 
 /** A sample of less than 8 bits */

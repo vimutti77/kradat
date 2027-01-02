@@ -100,9 +100,7 @@ export function finishRemoval(pdf: PdfDocument, incremental: boolean): void {
     forgetObjects({ gone, objects, tree: list.tree });
   }
 
-  const isLost = (dict: PdfDict): boolean =>
-    removedPages.has(placeIn(dict, catalog)?.[0]) && urlOf(dict) === undefined;
-
+  const isLost = (dict: PdfDict): boolean => leadsToRemoved(dict, pdf);
   const lost = countLostTargets(list.pages, isLost);
 
   eachBookmark(catalog, bookmark => {
@@ -112,15 +110,41 @@ export function finishRemoval(pdf: PdfDocument, incremental: boolean): void {
   });
 
   warnOfLostTargets(context, lost, "were removed");
+  removeNames(pdf);
+}
 
-  if (!incremental) {
-    removeNames(pdf);
+/**
+ * What led to a removed page when the document was saved before, and how. If that was a name, it is gone since then, but
+ * the next time has the same to tell
+ */
+const lostBefore = new WeakMap<PdfDict, PdfValue>();
+
+/** Whether a link, a button or a bookmark leads to a page that `removePage()` has removed. */
+export function leadsToRemoved(dict: PdfDict, pdf: PdfDocument): boolean {
+  const { catalog, list, removedPages } = pdf;
+  const target = dict.raw("Dest") ?? dict.raw("A");
+
+  if (removedPages.size === 0 || target === undefined || urlOf(dict) !== undefined) {
+    return false;
   }
+
+  const place = placeIn(dict, catalog);
+  const page = place?.[0];
+
+  // Some files have the number of the page
+  if (removedPages.has(typeof page === "number" ? list.numbered(page)?.ref : page)) {
+    lostBefore.set(dict, target);
+
+    return true;
+  }
+
+  return !place && lostBefore.get(dict) === target;
 }
 
 /**
  * Remove the names of places on pages that were removed. Nobody sees them, but they can say what was there, such as the
- * heading that a program made them from.
+ * heading that a program made them from. If changes are added at the end of the file, the old names are still in it. But
+ * nobody could find out later that they have to go from a new file.
  */
 function removeNames({ catalog, removedPages }: PdfDocument): void {
   const trees = catalog.dict("Names");

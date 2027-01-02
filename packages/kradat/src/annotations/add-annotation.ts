@@ -90,13 +90,15 @@ export function addComment<A extends PdfAnnotation>(
   draw: (look: PdfStamp, comment: { annotation: A; box: Box; opacity?: number }) => void,
 ): A {
   const { context, matrix } = page;
+  // One by one, because another annotation can be these, and a copy with "..." would lose them
+  const { author, contents } = options;
 
   return addAnnotation(page, Kind, type, place, options.tag, (annotation, box) => {
     const opacity = opacityOf(options.opacity, context);
     const look = newAppearance(context, box, matrix);
 
     assign(annotation.dict, {
-      ...commentEntries({ ...options, opacity }),
+      ...commentEntries({ author, contents, opacity }),
       ...entries(),
       AP: new PdfDict({ N: look.ref }),
     });

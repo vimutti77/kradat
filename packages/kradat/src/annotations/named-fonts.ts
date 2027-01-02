@@ -53,7 +53,7 @@ export function fontNamed(
   }
 
   for (const holder of holders) {
-    const fonts = (holder?.dict("Font") ? holder : holder?.dict("Resources"))?.dict("Font");
+    const fonts = fontsOf(holder);
     const dict = fonts?.dict(name);
     const font = dict && fontOf(dict, fonts?.ref(name), context);
 
@@ -65,6 +65,30 @@ export function fontNamed(
   const usual = Object.hasOwn(USUAL_NAMES, name) ? USUAL_NAMES[name] : standardFontName(name);
 
   return usual && getStandardFont(usual);
+}
+
+/** The fonts that a drawing or a form lists, by their names there */
+const fontsOf = (holder: PdfDict | undefined): PdfDict | undefined =>
+  (holder?.dict("Font") ? holder : holder?.dict("Resources"))?.dict("Font");
+
+/** A font of a drawing that has all letters of a text. */
+export function fontFor(
+  text: string,
+  drawing: PdfDict,
+  context: DocumentContext,
+): Font | undefined {
+  const fonts = fontsOf(drawing);
+
+  for (const [name] of fonts?.entries() ?? []) {
+    const dict = fonts?.dict(name);
+    const font = dict && fontOf(dict, fonts?.ref(name), context);
+
+    if (font && canWrite([font], text)) {
+      return font;
+    }
+  }
+
+  return undefined;
 }
 
 function fontOf(

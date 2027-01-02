@@ -215,6 +215,113 @@ describe("later changes", () => {
     expect(isIntact).toBe(true);
   });
 
+  // Whoever adds the field chooses its place and its drawing, which can cover all of the page. The signature that
+  // certified the page stayed valid, also for a timestamp that is none
+  it("cannot be new signatures that people can see, if the document is certified", async () => {
+    const cover = (pdf: PdfDocument, page = pdf.pages[1]): void => {
+      const area = { x: 0, y: 0, width: 200, height: 200 };
+
+      updateField(addSignatureField(pdf, { name: "new", page }, area), {
+        stamp: stampOf(pdf, "Pay 900"),
+      });
+    };
+    const signNew = (pdf: PdfDocument): Promise<Uint8Array> => {
+      cover(pdf);
+
+      return signAs(pdf, "new");
+    };
+    const timestampNew = (pdf: PdfDocument): void => {
+      cover(pdf);
+      getSignatureField(pdf, "new").dict.set(
+        "V",
+        new PdfDict({
+          SubFilter: PdfName.of("ETSI.RFC3161"),
+          Contents: new PdfString(new Uint8Array(1), true),
+        }),
+      );
+    };
+
+    for (const change of [signNew, timestampNew]) {
+      for (const [allowedChanges, isFine] of [
+        [undefined, true],
+        ["forms", false],
+        ["comments", false],
+      ] as const) {
+        const { laterChanges, isIntact } = await changed(change, { allowedChanges });
+
+        expect(laterChanges).toEqual([{ type: "signature", field: "new", page: 1 }]);
+        expect(isIntact).toBe(isFine);
+      }
+    }
+
+    const { list, isIntact } = await changed(timestampNew, { allowedChanges: "nothing" });
+
+    expect(list).toEqual(["signature new 1"]);
+    expect(isIntact).toBe(false);
+
+    // The one who certified the document has seen this place
+    const known = await changed(pdf => signAs(pdf, "buyer"), { allowedChanges: "forms" });
+
+    expect(known.list).toEqual(["signature buyer"]);
+    expect(known.isIntact).toBe(true);
+  });
+
+  // The field was taken for a new signature, and nobody looked if this place belongs to it
+  it("are found at places that only say that they belong to a signature", async () => {
+    const { list } = await changed(async pdf => {
+      await signAs(pdf, "witness");
+
+      const { dict } = getSignatureField(pdf, "witness");
+      const fields = pdf.catalog.dict("AcroForm")!;
+
+      // Not listed, so that only the page leads to it
+      fields.set("Fields", fields.array("Fields")!.slice(0, -1));
+      pdf.pages[0].dict.set("Annots", pdf.pages[0].dict.array("Annots")!.slice(0, -1));
+      pdf.pages[1].dict.set("Annots", [
+        pdf.objects.add(
+          new PdfDict({
+            ...{ Subtype: PdfName.of("Widget"), Rect: [0, 0, 200, 200] },
+            Parent: pdf.objects.refOf(dict),
+            AP: new PdfDict({ N: stampOf(pdf, "Pay 900").ref }),
+          }),
+        ),
+      ]);
+    });
+
+    expect(list).toContain("page 1");
+  });
+
+  // The timestamp of the level B-LTA did not say what it allows, so it forbade what the signature before it allows
+  it("are fine for signatures that say nothing, if the one who certified the document allows them", async () => {
+    for (const [allowedChanges, isFine] of [
+      ["nothing", false],
+      ["forms", true],
+      [undefined, false],
+    ] as const) {
+      const told: string[] = [];
+      const pdf = loadPdf(await sign(makeForm(), signer, { field: "seller", allowedChanges }), {
+        onError: ({ message }) => told.push(message),
+      });
+
+      await saveSignedPdf(pdf, {
+        size: 10,
+        entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
+        sign: () => Promise.resolve(new Uint8Array(1)),
+      });
+      fillForm(pdf, { name: "Mali" });
+
+      const checks = await checkSignatures(savePdf(pdf));
+
+      expect(checks.map(({ laterChanges }) => laterChanges.length)).toEqual([2, 1]);
+      expect(checks.map(({ problems }) => problems.includes("later-changes"))).toEqual([
+        !isFine,
+        !isFine,
+      ]);
+      expect(checks[1].allowedChanges).toBeUndefined();
+      expect(told).toHaveLength(isFine ? 0 : 1);
+    }
+  });
+
   it("are never fine in the form itself", async () => {
     const field = (pdf: PdfDocument, name: string): PdfDict => getField(pdf, name)?.dict as PdfDict;
     const addField = (pdf: PdfDocument, entries: ConstructorParameters<typeof PdfDict>[0]) =>
@@ -453,6 +560,19 @@ describe("later changes", () => {
       addNote(page, { x: 9, y: 50, contents: "Second" });
       addSignatureField(pdf, { name: "seller", page }, place);
 
+      // Some programs give names to tags. The missing one of a comment was a change that no signature allows
+      const root = pdf.catalog.dict("StructTreeRoot")!;
+
+      root.set(
+        "IDTree",
+        new PdfDict({
+          Names: tags(pdf).flatMap((tag, i) => [
+            PdfString.ofText(`id${i}`),
+            pdf.objects.refOf(tag)!,
+          ]),
+        }),
+      );
+
       return pdf;
     };
     const tags = (pdf: PdfDocument): PdfDict[] => {
@@ -483,6 +603,16 @@ describe("later changes", () => {
           removeNote(pdf, 0);
           parent.set("K", parent.array("K")!.slice(1));
         },
+      ],
+      // The headers of a table are found by their names
+      [
+        ["other StructTreeRoot"],
+        pdf =>
+          pdf.catalog
+            .dict("StructTreeRoot")!
+            .dict("IDTree")!
+            .array("Names")!
+            .push(PdfString.ofText("x"), pdf.objects.refOf(tags(pdf)[0])!),
       ],
       // The comment is still there, and nobody hears it
       [

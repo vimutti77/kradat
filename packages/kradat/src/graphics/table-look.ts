@@ -63,7 +63,7 @@ export function drawRows(
   for (const [i, { contents }] of rows.entries()) {
     for (const content of contents) {
       const { column, colSpan, rowSpan } = content;
-      const box = boxOf(rows.slice(i, i + rowSpan), columns.slice(column, column + colSpan));
+      const box = boxOf(rowsOf(rows, i, rowSpan), columns.slice(column, column + colSpan));
 
       drawContent(canvas, content, box, look);
     }
@@ -76,6 +76,10 @@ export function drawRows(
     reporter,
   );
 }
+
+/** The rows of a cell that are on this page. The next ones can be on another page, and here is the foot. */
+const rowsOf = (rows: readonly DrawnRow[], from: number, rowSpan: number): DrawnRow[] =>
+  rows.slice(from, from + rowSpan).filter(({ part }) => part === rows[from].part);
 
 /** Find out which cell is where, for each column of each row. */
 function areasOf(
@@ -92,7 +96,7 @@ function areasOf(
       // Colors can be the same without being the same object
       const look = fill && !isGradient(fill) ? JSON.stringify(fill) : fill;
 
-      for (const row of areas.slice(i, i + rowSpan)) {
+      for (const row of areas.slice(i, i + rowsOf(rows, i, rowSpan).length)) {
         row.fill({ content, fill, look }, column, column + colSpan);
       }
     }

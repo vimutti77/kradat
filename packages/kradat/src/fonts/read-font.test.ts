@@ -1,5 +1,6 @@
 import { makeCff, makeTrueType, makeType1 } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
+import { crc32 } from "node:zlib";
 
 import { ascii } from "../syntax/bytes";
 import { type DictEntries, PdfDict, PdfName, PdfStream, PdfString } from "../syntax/values";
@@ -121,8 +122,33 @@ describe("CMaps", () => {
     expect(read("GBK2K-H", 0x81, 0x30, 0x81, 0x30, 0x41)).toBe("\u0080A");
     expect(read("ETen-B5-H", 0xa4, 0xe9)).toBe("日");
     expect(read("KSCms-UHC-H", 0xc7, 0xd1)).toBe("한");
+    // Node.js does not know these, and had other letters for them, which findText() did not find
+    expect(read("KSCms-UHC-H", 0x81, 0x41, 0x8c, 0x63, 0xb9, 0xe6, 0xa0, 0xfe, 0xa1, 0x41)).toBe(
+      "갂똠방좤좥",
+    );
+    expect(read("KSC-EUC-H", 0xc6, 0x52, 0xa2, 0xe6, 0x41)).toBe("힣€A");
+    expect(read("HKscs-B5-H", 0x96, 0xf5, 0x9d, 0xf7, 0x87, 0x40, 0xfe, 0xfe)).toBe("埗咗䏰秔");
+    expect(read("HKscs-B5-H", 0x88, 0x62, 0x88, 0x63, 0x88, 0x7e, 0x88, 0xa1)).toBe("Ê̄Ếǚǜ");
+    expect(read("ETen-B5-H", 0xc6, 0xa1, 0xf9, 0xd6)).toBe("①碁");
+    // Private use says nothing, and neither does half of a letter
+    expect(read("ETen-B5-H", 0x87, 0x7f)).toBe("");
+    expect(read("KSCms-UHC-H", 0xc9, 0x41)).toBe("");
     expect(predefinedCMap("EUC-V")?.vertical).toBe(true);
     expect(predefinedCMap("Nonsense-H")).toBeUndefined();
+  });
+
+  it("have the characters of the Encoding Standard on every platform", () => {
+    const all = (cmapName: string) => {
+      const cmap = predefinedCMap(cmapName)!;
+      const codes = Array.from({ length: 0x7f00 }, (_, i) => 0x8100 + i);
+      const texts = codes.map(code => cmap.textOf(code, 2) ?? "");
+
+      return [texts.filter(Boolean).length, crc32(texts.join(" "))];
+    };
+
+    // The index of Big5 has 18590 of them, and the standard four more
+    expect(all("HKscs-B5-H")).toEqual([18_594, 316_231_774]);
+    expect(all("KSCms-UHC-H")).toEqual([17_048, 2_998_026_306]);
   });
 });
 

@@ -232,6 +232,21 @@ describe("Copies", () => {
     expect(drawn(`${symbol}<use href="#a"/>`)[0]).toBe("10 0 0 10 0 0 cm");
   });
 
+  // The clip and the mask stayed where they are without x and y
+  it("take their clips and masks with them", () => {
+    const parts = `<defs><rect id="r" width="8" height="6"/>
+      <clipPath id="a"><rect width="4" height="3"/></clipPath>
+      <mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="8" height="6">
+        <rect width="4" height="3" fill="white"/></mask></defs>`;
+
+    expect(drawn(`${parts}<use href="#r" x="20" y="10" clip-path="url(#a)"/>`)).toEqual([
+      ...["1 0 0 1 20 10 cm", "[0 0 4 3] W", "0 0 0 rg", "[0 0 8 6] f"],
+    ]);
+    expect(drawn(`${parts}<use href="#r" x="20" y="10" mask="url(#b)"/>`).slice(0, 3)).toEqual([
+      ...["1 0 0 1 20 10 cm", "mask (", "[0 0 8 6] W"],
+    ]);
+  });
+
   it("can take the colors from where they are used", () => {
     expect(
       drawn(`<defs><path id="a" d="M0 0H9V9H0Z" fill="context-fill" stroke="context-stroke"/></defs>
@@ -320,6 +335,31 @@ describe("Clips", () => {
     ).toBe("[10 24 58 64.8] W");
     // Something without a size has nothing in it
     expect(cut(clip, '<g clip-path="url(#a)"/>')).toEqual([]);
+  });
+
+  // The box had the size that the shapes have in their own units, and a part of them was cut off
+  it("are as large as files and symbols in what they cut", () => {
+    const clip = `<clipPath id="a" clipPathUnits="objectBoundingBox">
+      <rect width="1" height="1"/></clipPath>
+      <symbol id="s" viewBox="0 0 10 5"><rect width="10" height="5"/></symbol>`;
+    const place = 'x="50" y="40" width="20" height="10"';
+    const file = `<svg ${place} viewBox="0 0 10 5"><rect width="10" height="5"/></svg>`;
+
+    expect(cut(clip, `<g clip-path="url(#a)">${file}</g>`)[0]).toBe("[50 40 70 50] W");
+    expect(cut(clip, `<g clip-path="url(#a)"><use href="#s" ${place}/></g>`)[0]).toBe(
+      "[50 40 70 50] W",
+    );
+    // The symbol itself is not drawn, but it made the box larger
+    expect(
+      cut(
+        clip,
+        `<g clip-path="url(#a)"><symbol id="b"><rect width="99" height="99"/></symbol><use href="#s" ${place}/></g>`,
+      )[0],
+    ).toBe("[50 40 70 50] W");
+    // In the units of the copy, which are moved
+    expect(cut(clip, `<use href="#s" ${place} clip-path="url(#a)"/>`).slice(0, 2)).toEqual([
+      ...["1 0 0 1 50 40 cm", "[0 0 20 10] W"],
+    ]);
   });
 
   it("can be moved, and cut off themselves", () => {
@@ -548,6 +588,176 @@ describe("Marks on lines", () => {
   });
 });
 
+// All of this is as Chrome draws it
+describe("Backgrounds", () => {
+  const filled = (style: string, inside = ""): string[] => {
+    const page = newPage();
+
+    drawSvg(page, { svg: svgOf(inside, `style="${style}"`), x: 0, y: 0 });
+
+    return contentOf(page).slice(1);
+  };
+  const RED = ["1 0 0 rg", "[0 0 100 100] f"];
+  const AREA = "[0 0 100 100] W";
+
+  it("are below everything else", () => {
+    expect(filled("background: #f00", '<rect width="9" height="9"/>')).toEqual([
+      ...[...RED, AREA, "0 0 0 rg", "[0 0 9 9] f"],
+    ]);
+
+    for (const style of [
+      "background-color: red",
+      "background: no-repeat red",
+      "--a: red none; background: var(--a)",
+      "color: red; background: currentColor",
+      "background: light-dark(red, blue)",
+      "background: none; background-color: red",
+    ]) {
+      expect(filled(style)).toEqual([...RED, AREA]);
+    }
+
+    for (const style of ["background: none", "background-color: red; background: none"]) {
+      expect(filled(style)).toEqual([AREA]);
+    }
+
+    // On a page with a color, a white one can be seen
+    expect(filled("background: white")).toEqual(["1 1 1 rg", RED[1], AREA]);
+    expect(filled("background: rgba(255, 0, 0, 0.5)")).toContain("opacity 0.5");
+  });
+
+  it("are the same if nothing else can be seen", () => {
+    expect(filled("background: red; display: none")).toEqual(RED);
+    expect(filled("background: red; opacity: 0; transform: rotate(45deg)")).toEqual(RED);
+  });
+
+  // In the group, there was only the color of the background below, and not the paper: the shape had another color
+  it("do not blend with what is on them", () => {
+    const lines = filled(
+      "background: #9cf",
+      '<rect width="9" height="9" fill="#fc0" style="mix-blend-mode: multiply"/>',
+    );
+
+    expect(lines.indexOf(RED[1])).toBeGreaterThan(-1);
+    expect(lines.indexOf(RED[1])).toBeLessThan(lines.findIndex(line => line.includes("(")));
+  });
+
+  it("stay as they are if a later one has a mistake", () => {
+    for (const style of [
+      ...["background: red; background: foo", "background: red; background: red blue"],
+      ...["background: red; background-color: foo", "background-color: red; background: 1px foo"],
+    ]) {
+      expect([style, filled(style)]).toEqual([style, [...RED, AREA]]);
+    }
+  });
+
+  it("are only for the file itself", () => {
+    expect(
+      drawn('<svg width="9" height="9" style="background: red"/><g style="background: red"/>'),
+    ).toEqual(["[0 0 9 9] W"]);
+  });
+});
+
+// All of this is as Chrome draws it
+describe("Lines that keep their width", () => {
+  const KEEP = 'vector-effect="non-scaling-stroke"';
+  const scaled = (inside: string, attributes = "", options = {}): string[] => {
+    const page = newPage();
+
+    drawSvg(page, { svg: svgOf(inside, `viewBox="0 0 10 10" ${attributes}`), x: 0, y: 0 }, options);
+
+    return contentOf(page).slice(3);
+  };
+  const line = (attributes = KEEP): string =>
+    `<path d="M0 5H10V6" fill="none" stroke="#000" stroke-width="4" ${attributes}/>`;
+
+  it("have it in pixels of the page", () => {
+    expect(scaled(line(""))).toEqual(["0 0 0 RG", "4 w", "4 M", "0 5 m 10 5 l 10 6 l S"]);
+    expect(scaled(line())).toEqual([
+      ...["0.1 0 0 0.1 0 0 cm", "0 0 0 RG", "4 w", "4 M", "0 50 m 100 50 l 100 60 l S"],
+    ]);
+    expect(scaled(line('style="vector-effect: non-scaling-stroke"'))).toEqual(scaled(line()));
+    // Four times as large, with the same line
+    expect(scaled(line(), "", { width: 300 })).toEqual([
+      ...["0.025 0 0 0.025 0 0 cm", "0 0 0 RG", "4 w", "4 M", "0 200 m 400 200 l 400 240 l S"],
+    ]);
+    // It belongs to the shape, and not to those in a group
+    expect(scaled(`<g ${KEEP}>${line("")}</g>`)).toEqual(scaled(line("")));
+  });
+
+  it("are as wide in both directions if the drawing is stretched", () => {
+    const [matrix, , width, , path] = scaled(line(), 'preserveAspectRatio="none"', {
+      ...{ width: 225, height: 75, fit: "stretch" },
+    });
+
+    expect([matrix, width, path]).toEqual([
+      ...["0.03333333 0 0 0.1 0 0 cm", "4 w", "0 50 m 300 50 l 300 60 l S"],
+    ]);
+  });
+
+  it("have dashes in the same pixels", () => {
+    expect(scaled(line(`${KEEP} stroke-dasharray="10 5"`))).toContain("[10 5] 0 d");
+    // All browsers take the length without the scale, which is 11 here
+    expect(scaled(line(`${KEEP} stroke-dasharray="10 5" pathLength="22"`))).toContain(
+      "[5 2.5] 0 d",
+    );
+  });
+
+  // All browsers take the place that a mask has in the file. In that of the shape, less of it could be seen
+  it("do not have the scale of a mask, a pattern or a marker around them", () => {
+    const widths = (inside: string): string[] => {
+      const lines = scaled(inside);
+      const at = lines.findIndex(text => text.endsWith(" l S"));
+
+      return [lines.slice(0, at).findLast(text => text.endsWith(" cm")) ?? "", lines[at]];
+    };
+    const mask = (group: string): string =>
+      `${group}<mask id="k" maskContentUnits="objectBoundingBox">${line().replaceAll("#000", "#fff")}</mask>
+        ${group && "</g>"}<rect width="5" height="5" mask="url(#k)"/>`;
+
+    expect(widths(mask(""))).toEqual(["0.1 0 0 0.1 0 0 cm", "0 50 m 100 50 l 100 60 l S"]);
+    expect(widths(mask('<g transform="scale(2)">'))).toEqual([
+      ...["0.05 0 0 0.05 0 0 cm", "0 100 m 200 100 l 200 120 l S"],
+    ]);
+    expect(
+      widths(`<pattern id="p" width="1" height="1" viewBox="0 0 50 50">${line()}</pattern>
+        <rect width="10" height="10" fill="url(#p)"/>`),
+    ).toEqual(["0.1 0 0 0.1 0 0 cm", "0 50 m 100 50 l 100 60 l S"]);
+  });
+
+  it("can have a gradient", () => {
+    const lines = scaled(`<linearGradient id="g"><stop stop-color="red"/><stop offset="1"/>
+      </linearGradient><path d="M0 5H10V6" fill="none" stroke="url(#g)" ${KEEP}/>`);
+
+    expect(lines.slice(0, 6)).toEqual([
+      ...["mask (", "0.1 0 0 0.1 0 0 cm", "1 1 1 RG", "4 M", "0 50 m 100 50 l 100 60 l S", ")"],
+    ]);
+  });
+
+  it("can be around letters", () => {
+    expect(
+      scaled(`<text y="9" fill="none" stroke="#000" stroke-width="2" ${KEEP}>I</text>`),
+    ).toContain("0.2 w");
+  });
+
+  it("have markers of the same size", () => {
+    expect(
+      scaled(`<marker id="m" markerWidth="4" markerHeight="4"><path d="M0 0H4V4"/></marker>
+        ${line(`${KEEP} marker-start="url(#m)"`)}`),
+    ).toContain("0.4 0 0 0.4 0 5 cm");
+  });
+
+  it("are scaled with a picture that they are in", () => {
+    const file = `<svg width="100" height="100" viewBox="0 0 10 10">${line()}</svg>`;
+
+    // In the picture, a unit is a pixel, and each of them is ten on the page
+    expect(
+      scaled(
+        `<image width="10" height="10" href="data:image/svg+xml,${encodeURIComponent(file)}"/>`,
+      ).slice(-4),
+    ).toEqual(["0 0 0 RG", "4 w", "4 M", "0 5 m 10 5 l 10 6 l S"]);
+  });
+});
+
 describe("Pictures", () => {
   const photo = btoa(String.fromCharCode(...makeJpeg({ width: 20, height: 10, components: 3 })));
   const image = (attributes: string, data = `data:image/jpeg;base64,${photo}`): string[] =>
@@ -572,6 +782,60 @@ describe("Pictures", () => {
 
     expect(image("", `data:image/svg+xml,${encodeURIComponent(file)}`)).toEqual(lines);
     expect(image("", `data:image/svg+xml;utf8;base64,${btoa(file)}`)).toEqual(lines);
+  });
+
+  // As in Chrome and in Firefox
+  it("can be SVG files with other sides than their place", () => {
+    const file = (attributes: string): string =>
+      `data:image/svg+xml,${encodeURIComponent(`<svg ${attributes}><rect width='5' height='5'/></svg>`)}`;
+    const placed = (attributes: string): string[] =>
+      image('width="40" height="10"', file(attributes));
+    const shape = ["0 0 0 rg", "[0 0 5 5] f"];
+
+    // The background was only where the rest of the file is
+    expect(
+      placed("width='20' height='20' viewBox='0 0 20 20' style='background: red'").slice(0, 4),
+    ).toEqual(["[0 0 40 10] W", "1 0 0 rg", "[0 0 40 10] f", "0.5 0 0 0.5 15 0 cm"]);
+    // Without a viewBox, it is stretched
+    expect(placed("width='20' height='20'")).toEqual([
+      ...["[0 0 40 10] W", "2 0 0 0.5 0 0 cm", "[0 0 20 20] W", ...shape],
+    ]);
+    // Without a size, it was as large as one on a page, and so much too small here
+    expect(placed("")).toEqual(["[0 0 40 10] W", "[0 0 40 10] W", ...shape]);
+    // Only the side that the file has is stretched. The other one was that of a file on a page
+    expect(placed("width='20'")[1]).toBe("2 0 0 1 0 0 cm");
+    expect(placed("height='20'")[1]).toBe("1 0 0 0.5 0 0 cm");
+    expect(placed("width='50%'")[1]).toBe("2 0 0 1 0 0 cm");
+    // Styles do not count for an image
+    expect(placed("style='width: 20px; height: 20px'")).toEqual(placed(""));
+    // The size of the file has no say if it has a viewBox
+    expect(placed("width='20' height='40' viewBox='0 0 20 20'")).toEqual(
+      placed("viewBox='0 0 20 20'"),
+    );
+  });
+
+  // Measured in Chrome, Firefox and WebKit
+  it("can be SVG files that do not say how large they are", () => {
+    const areaOf = (place: string, attributes: string): string =>
+      image(
+        place,
+        `data:image/svg+xml,${encodeURIComponent(`<svg ${attributes}><path d='M0 0h9v9z'/></svg>`)}`,
+      )[0];
+
+    for (const [attributes, ...areas] of [
+      ["", "300 150", "60 150", "300 60"],
+      ["width='100'", "100 150", "60 150", "100 60"],
+      ["height='50'", "300 50", "60 50", "300 60"],
+      ["width='100' height='50'", "100 50", "60 30", "120 60"],
+      ["viewBox='0 0 50 50'", "150 150", "60 60", "60 60"],
+      ["viewBox='0 0 200 50'", "300 75", "60 15", "240 60"],
+      ["viewBox='0 0 100 50' height='40'", "80 40", "60 30", "120 60"],
+    ]) {
+      expect([
+        attributes,
+        ...["", 'width="60"', 'height="60"'].map(place => areaOf(place, attributes)),
+      ]).toEqual([attributes, ...areas.map(area => `[0 0 ${area}] W`)]);
+    }
   });
 
   it("are left out if they are not in the file, or cannot be read", () => {

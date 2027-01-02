@@ -2,6 +2,7 @@
 
 import type { Color } from "../graphics/color";
 import { Matrix } from "../graphics/matrix";
+import { fromColorSpace } from "./color-spaces";
 
 /** Larger numbers are mistakes. With these, products of them can still be written */
 export const LIMIT = 1e9;
@@ -114,10 +115,53 @@ export interface Paint {
 
 const BLACK: Paint = { color: "#000", opacity: 1 };
 
+/**
+ * The color for light backgrounds, such as paper, if there is another one for dark ones. It takes two colors, and is
+ * no color without one of them (https://www.w3.org/TR/css-color-5/#light-dark).
+ */
+export function lightOf(text: string): string {
+  // One can be in another one. They are read from the inside to the outside, so that nothing is read twice
+  const [starts] = LIGHT_DARK.exec(text) ?? [];
+
+  if (starts === undefined) {
+    return text;
+  }
+
+  let at = starts.length;
+  const upToSign = (): string => {
+    const from = at;
+
+    for (let depth = 0; at < text.length; at++) {
+      const char = text[at];
+
+      if (depth === 0 && (char === "," || char === ")")) {
+        break;
+      }
+
+      depth += char === "(" ? 1 : char === ")" ? -1 : 0;
+    }
+
+    return text.slice(from, at).trim();
+  };
+  const light = upToSign();
+
+  for (let count = starts.split("(").length - 1; count > 0; count--) {
+    const hasDark = text[at++] === "," && upToSign() !== "" && text[at++] === ")";
+
+    if (!hasDark || upToSign() !== "") {
+      return text;
+    }
+  }
+
+  return at === text.length && light !== "" ? light : text;
+}
+
+const LIGHT_DARK = /^(?:\s*light-dark\()+/i;
+
 /** Read a color. Undefined if it is none. */
 export function colorOf(text: string): Paint | undefined {
   // Colors for printers used to stand behind the usual ones, for programs that know their profile
-  const value = text.toLowerCase().split("icc-color(", 1)[0].trim();
+  const value = lightOf(text).toLowerCase().split("icc-color(", 1)[0].trim();
 
   if (value === "transparent") {
     return { ...BLACK, opacity: 0 };
@@ -154,8 +198,12 @@ export function colorOf(text: string): Paint | undefined {
         ? { color: { cmyk: [cyan, magenta, yellow, black] }, opacity: shareOf(parts[4]) ?? 1 }
         : undefined;
     }
-    default:
-      return undefined;
+    default: {
+      const [before, opacity] = inside?.split("/") ?? [];
+      const rgb = before && fromColorSpace(name, before.split(/\s+/).filter(Boolean), turnOf);
+
+      return rgb ? paintFrom(rgb, opacity?.trim() === "none" ? "0" : opacity) : undefined;
+    }
   }
 }
 

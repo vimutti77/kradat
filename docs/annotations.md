@@ -187,14 +187,15 @@ const left = k.flattenAnnotations(page);
 ```
 
 After that, nobody can move or remove the comments. Their replies and hidden comments are removed.
-`flattenAnnotations()` returns the annotations that it leaves as they are:
+Two kinds of annotations stay as they are:
 
-- **Links and files**, because nobody could open them anymore. To remove one, use `removeAnnotation()`. For a file,
-  `flattenAnnotation()` keeps only the picture of the paper clip.
+- **Links and files**, because nobody could open them anymore. `flattenAnnotations()` does not return them. To remove one,
+  use `removeAnnotation()`. For a file, `flattenAnnotation()` keeps only the picture of the paper clip.
 - **Comments without a known look**, such as a note that has no icon in the file, or a text box with letters that no
-  font in the file has. You can decide what to do with them.
+  font in the file has. `flattenAnnotations()` returns them, so that you can decide what to do with them.
 
-`flattenPdf()` flattens the comments on all pages, and the form as well. It returns everything that is left on any page:
+`flattenPdf()` flattens the comments on all pages, and the form as well. It returns the comments without a known look of all
+pages:
 
 ```ts
 for (const { page, type, contents } of k.flattenPdf(pdf)) {

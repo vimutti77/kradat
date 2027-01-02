@@ -240,6 +240,35 @@ describe("PNG files", () => {
     expect(withPalette.mask).toEqual([255, 255, 255, 50, 50, 50]);
   });
 
+  // They went into the PDF as they were, and nobody heard of it. The data was damaged, which Acrobat can refuse
+  it("are written anew if the end of the file is missing", () => {
+    const rows = [
+      [0, 1, 2],
+      [0, 3, 4],
+      [0, 5, 6],
+    ];
+    const file = (count: number) => {
+      const whole = png({
+        ...{ width: 2, height: 3, bits: 8, type: 0 },
+        rows: rows.slice(0, count),
+      });
+
+      // Without the last chunk
+      return whole.subarray(0, whole.length - 12);
+    };
+    const [cut, whole] = [file(2), file(3)];
+
+    expect(embed(cut).pixels).toEqual([1, 2, 3, 4, 0, 0]);
+    expect(loadImage(cut).image.missing).toBe("cut");
+    // The end of the file is there, but not all rows. The message said that the end was missing
+    const short = png({ width: 1, height: 3, bits: 8, type: 4, rows: rows.slice(0, 2) });
+
+    expect(loadImage(short).image.missing).toBe("damaged");
+    // All pixels are there
+    expect(embed(whole).pixels).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(loadImage(whole).image.missing).toBeUndefined();
+  });
+
   it("keep their color profile, once for all images", () => {
     const profile = Uint8Array.from(makeProfile("RGB "));
     const file = (value: number, space = profile) =>
@@ -376,6 +405,25 @@ describe("JPEG files", () => {
     );
 
     expect([...streamOf(dict.array("ColorSpace")?.[1]).data]).toEqual(profile);
+  });
+
+  it("know if their end is missing", () => {
+    const header = makeJpeg({
+      ...{ width: 1, height: 1, components: 3 },
+      // A small picture in the header has its own end
+      segments: [[0xe1, [0xff, 0xd8, 0xff, 0xd9]]],
+    });
+    const pixels = [0xff, 0xda, 0, 4, 1, 1, 7, 7, 7];
+    const file = (...end: number[]) =>
+      Uint8Array.from([...header.subarray(0, header.length - 2), ...pixels, ...end]);
+    const missing = (...end: number[]) => loadImage(file(...end)).image.missing;
+
+    expect(missing()).toBe("perhaps");
+    expect(missing(0xff)).toBe("perhaps");
+    expect(missing(0xff, 0xd9)).toBeUndefined();
+    // Phones put other data behind it
+    expect(missing(0xff, 0xd9, 1, 2, 3)).toBeUndefined();
+    expect(() => loadImage(header.subarray(0, header.length - 2))).toThrow("no pixels");
   });
 
   it("say what is wrong with them", () => {

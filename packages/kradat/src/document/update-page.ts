@@ -1,6 +1,6 @@
 import { type Box, boxFromArray, boxToArray, intersect, toBox } from "../graphics/matrix";
 import { type Reporter, reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf } from "../syntax/options";
+import { type ChangeKind, changesOf, needKind } from "../syntax/options";
 import { isRotation, type PdfPage, type Rotation } from "./page";
 
 /**
@@ -51,6 +51,8 @@ const BOXES = [
  * k.updatePage(pdf.pages[0], { rotation: 90 });
  */
 export function updatePage(page: PdfPage, changes: PageChanges): void {
+  needKind(page, "object", "page");
+
   const { context, dict } = page;
   const { rotation, ...boxes } = changesOf(changes, KINDS, "a page", context);
   const steps: Array<() => void> = [];

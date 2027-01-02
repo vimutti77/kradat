@@ -1,8 +1,10 @@
 import type { PdfPage } from "../document/page";
 import { type Color, colorFrom } from "../graphics/color";
 import { type Box, boxFromArray, type Point } from "../graphics/matrix";
+import { placedIn, viewOf } from "../graphics/places";
 import { parseDate } from "../syntax/date";
 import { PdfError, reportValue } from "../syntax/errors";
+import { needKind } from "../syntax/options";
 import { deref, PdfDict, PdfRef, PdfString, type PdfValue, toDict } from "../syntax/values";
 import { type Quad, quadsOf } from "../text/page-text";
 import { HIDDEN, NO_VIEW } from "./appearance";
@@ -105,8 +107,9 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
       (isShape ? innerBoxOf(dict, Math.max(0, lookOf(dict, 1).strokeWidth) / 2) : undefined) ??
       boxFromArray(dict.numbers("Rect"));
 
-    return (
-      (rect && this.page.matrix.inverse?.applyToBox(rect)) ?? { x: 0, y: 0, width: 0, height: 0 }
+    return placedIn(
+      viewOf(this.page),
+      (rect && this.page.matrix.inverse?.applyToBox(rect)) ?? { x: 0, y: 0, width: 0, height: 0 },
     );
   }
 
@@ -127,7 +130,13 @@ export class PdfAnnotation<T extends AnnotationType = AnnotationType> {
       quads.push(toQuad([point(0), point(1), point(2), point(3)]));
     }
 
-    return quads.length > 0 ? quads : [...quadsOf(this.box)];
+    if (quads.length === 0) {
+      quads.push(...quadsOf(this.box));
+    }
+
+    placedIn(viewOf(this.page), quads, ...quads);
+
+    return quads;
   }
 
   /** The text of a comment, or a description of any other annotation */
@@ -335,6 +344,8 @@ export function removeAnnotation(page: PdfPage, annotation: PdfAnnotation): void
 
 /** Whether an annotation is still on its page. An error if that is not the page that the caller names. */
 export function isOnPage(page: PdfPage, annotation: PdfAnnotation): boolean {
+  needKind(annotation, "object", "annotation");
+
   if (annotation.page !== page) {
     throw new PdfError("foreign-object", "The annotation is on another page");
   }

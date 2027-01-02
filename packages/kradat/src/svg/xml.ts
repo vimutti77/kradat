@@ -48,10 +48,13 @@ const MAX_ENTITY_TEXT = 10_000_000;
 
 const ATTRIBUTE = /[\s/]*([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?/y;
 
-/** Read a file, and give its first element. Undefined if there is none. */
-export function parseXml(text: string): XmlElement | undefined {
-  return new XmlParser(text).parse();
-}
+/**
+ * Read a file, and give its first element. Undefined if there is none.
+ *
+ * @param onCut Called if the file ends before this element does
+ */
+export const parseXml = (text: string, onCut?: () => void): XmlElement | undefined =>
+  new XmlParser(text).parse(onCut);
 
 class XmlParser {
   private pos = 0;
@@ -69,7 +72,7 @@ class XmlParser {
 
   constructor(private readonly text: string) {}
 
-  parse(): XmlElement | undefined {
+  parse(onCut?: () => void): XmlElement | undefined {
     const { text } = this;
 
     while (this.pos < text.length) {
@@ -87,6 +90,10 @@ class XmlParser {
       if (this.root && this.open.length === 0) {
         break;
       }
+    }
+
+    if (this.open.length > 0) {
+      onCut?.();
     }
 
     return this.root;

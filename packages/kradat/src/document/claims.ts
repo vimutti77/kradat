@@ -5,12 +5,21 @@
  */
 
 import { PdfError } from "../syntax/errors";
+import { decodeStream } from "../syntax/filters";
 import { sameValue } from "../syntax/store";
 import { deref, PdfDict, PdfRef, PdfStream, type PdfValue, toDict } from "../syntax/values";
 import { usedChanges, type WriteOptions } from "../syntax/writer";
 import type { PdfDocument } from "./document";
+import { parseXmp, XMP_PROPERTIES } from "./info";
 import type { SavePdfOptions } from "./save";
-import { claimedStandards, problemsOfFile, removeClaims, standardError } from "./standards";
+import {
+  claimedStandards,
+  NO_LANGUAGE,
+  NO_TITLE,
+  problemsOfFile,
+  removeClaims,
+  standardError,
+} from "./standards";
 
 /** What can change in an object, because what is new there is an object of its own, or breaks nothing */
 const HARMLESS = new Set([
@@ -49,6 +58,7 @@ export function followClaims(
       standard,
       problems: [
         ...problemsOfFile(pdf, standard, incremental),
+        ...(standard === "PDF/UA-1" ? lostIn(pdf) : []),
         ...(isWithoutStreams(standard) && objectStreams && !incremental
           ? ["The document: it is saved with objectStreams"]
           : []),
@@ -81,6 +91,25 @@ export function followClaims(
   }
 
   return { objectStreams: left.some(isWithoutStreams) ? false : undefined };
+}
+
+/**
+ * What PDF/UA asks for, and somebody has removed. If the file never had it, that is its own mistake, and to correct it
+ * would be a change after a signature.
+ */
+function lostIn({ catalog, info, context: { objects } }: PdfDocument): string[] {
+  const before = (value: PdfValue | undefined): PdfValue =>
+    value instanceof PdfRef ? objects.read(value.num) : null;
+  const metadata = before(catalog.raw("Metadata"));
+  const hadTitle =
+    metadata instanceof PdfStream &&
+    parseXmp(decodeStream(metadata).data).get(XMP_PROPERTIES.Title);
+  const hadLanguage = toDict(before(objects.trailer.raw("Root")))?.text("Lang");
+
+  return [
+    ...(hadTitle && !info.title ? [`The document: ${NO_TITLE}`] : []),
+    ...(hadLanguage && !catalog.text("Lang") ? [`The document: ${NO_LANGUAGE}`] : []),
+  ];
 }
 
 /**

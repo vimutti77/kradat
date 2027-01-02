@@ -42,7 +42,7 @@ import {
   toDict,
 } from "../syntax/values";
 import { extractText, findText } from "../text/extract-text";
-import type { Area } from "../text/page-text";
+import { type Area, extractTextIn } from "../text/page-text";
 import { addPagesFrom } from "./add-pages-from";
 import { createPdf } from "./create";
 import type { PdfDocument } from "./document";
@@ -51,6 +51,7 @@ import { pageContent } from "./page-content";
 import { addPage } from "./pages";
 import { type AreaOnPage, redact } from "./redact";
 import { savePdf } from "./save";
+import { updatePage } from "./update-page";
 
 /** Everything in a file as text, also what is packed */
 function everythingIn(pdf: PdfDocument): string {
@@ -1416,6 +1417,70 @@ describe("Pages with parts that are taken out", () => {
     expect(pdf.pages.map(page => extractText(page).text)).toEqual(["One", "", "Three  and"]);
   });
 
+  // Nothing was removed, because the matches still had the place of before
+  it("finds the text again if the page was turned or cropped since", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 100 } });
+
+    for (const [i, text] of ["One 11", "Two 22", "Six 66", "Ten 10"].entries()) {
+      drawText(page, { text, x: 10, y: 10 + i * 20 });
+    }
+
+    const read = extractText(page);
+    const [first] = findText(pdf, "11");
+    const [second] = findText(read, "22");
+    const [third] = findText(page, "66");
+    const [last] = findText(page, "10");
+
+    updatePage(page, { rotation: 90, cropBox: { x: 5, y: 5, width: 190, height: 90 } });
+    // What was read before has its text at the places of before
+    expect(extractTextIn(read, findText(page, "22")[0])).toBe("22");
+
+    // Also copies of a match, and only its box
+    redact(pdf, { ...first });
+    redact(page, [second, third.box]);
+    updatePage(page, { rotation: 180 });
+    redact(page, { quads: last.quads });
+
+    expect(findText(page, /\d/)).toEqual([]);
+    updatePage(page, { rotation: 0 });
+    expect(extractText(page).lines.map(({ text }) => text)).toEqual(["One", "Two", "Six", "Ten"]);
+  });
+
+  // Only whole matches stayed at the right place
+  it("finds everything again that Kradat returned before", () => {
+    const pdf = createPdf();
+    const page = addPage(pdf, { size: { width: 200, height: 200 } });
+    const names = ["One 11", "Two 22", "Six 66", "Ten 10"];
+
+    for (const [i, text] of names.entries()) {
+      drawText(page, { text, x: 10, y: 10 + i * 20 });
+    }
+
+    const data = deflateSync(new Uint8Array(6));
+    const image = makePng({ width: 2, height: 2, bits: 8, type: 0, data });
+
+    drawImage(page, { image, x: 10, y: 100 }, { width: 20 });
+    addNote(page, { contents: "Secret", x: 10, y: 150 });
+
+    const text = extractText(page);
+    const [first, second] = text.lines;
+    const [found] = extractImages(page);
+    const [{ box }] = getAnnotations(page);
+
+    updatePage(page, { rotation: 90 });
+    redact(page, {
+      quads: [...findText(text, "10"), ...findText(text, "66")].flatMap(m => m.quads),
+    });
+    redact(page, [first.box, { quads: [second.spans[0].quad] }, found.box, box]);
+
+    expect(extractText(page).text).toBe("Six\nTen");
+    expect(extractImages(page)).toEqual([]);
+    expect(getAnnotations(page)).toEqual([]);
+    // In text that was read before, the numbers of the caller are still the places of before
+    expect(extractTextIn(text, { x: 10, y: 10, width: 90, height: 12 })).toBe("One 11");
+  });
+
   // It stayed on the other page, and in the file, with what somebody had to remove
   it("removes a comment from all pages that have it", () => {
     const pdf = loadPdf(
@@ -1475,6 +1540,8 @@ describe("Pages with parts that are taken out", () => {
     const pdf = load(TEXT, "", {}, { onError: ({ message }) => messages.push(message) });
     const [page] = pdf.pages;
     const area = { x: Number.NaN, y: 0, width: 10, height: 10 };
+    // There is nothing in it, so nobody can want that
+    const empty = { x: 20, y: 40, width: 18, height: 0 };
     const right = at(44, 40, 18, 20);
     const before = contentOf(pdf);
 
@@ -1484,6 +1551,7 @@ describe("Pages with parts that are taken out", () => {
       for (const wrong of [
         () => redact(page, area),
         () => redact(page, [right, area]),
+        () => redact(page, [right, empty]),
         // Those of other pages come first
         () =>
           redact(pdf, [

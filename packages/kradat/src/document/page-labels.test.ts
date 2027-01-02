@@ -429,6 +429,19 @@ describe("labels of pages that change", () => {
     expect(labelsOf(extractPages(withPages(4, [{ from: 0 }]), [2, 3]))).toBe("1 2");
   });
 
+  // Pages that count from 1 in two parts got the labels 1 2 3 1 2
+  it("count all pages if a file says in several parts that they count from 1", () => {
+    const labels = [{ from: 0 }, { from: 1, start: 2 }];
+
+    expect(labelsOf(mergePdfs([withPages(3, labels), withPages(2)]))).toBe("1 2 3 4 5");
+    expect(labelsOf(mergePdfs([withPages(2), withPages(3, labels)]))).toBe("1 2 3 4 5");
+
+    const pdf = withPages(3, labels);
+
+    addPagesFrom(pdf, withPages(2));
+    expect(labelsOf(reload(pdf))).toBe("1 2 3 4 5");
+  });
+
   it("come along when a document gets its own pages again", () => {
     const pdf = book();
 

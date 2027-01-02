@@ -26,7 +26,7 @@ import { ContentEditor, type OpenMark, spacingOf } from "../text/edit-content";
 import { isBlank, isMark } from "../text/letters";
 import type { Quad } from "../text/page-text";
 import { type FontCache, type PlacedGlyph, type ReadOptions, sizeOf } from "../text/read-glyphs";
-import { countMarks, markOf } from "./page-content";
+import { markOf } from "./page-content";
 import { looksOn, usedResources } from "./used-resources";
 
 /** What was taken out of a page */
@@ -250,7 +250,6 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     if (labels && context.tags) {
       changes.nextNumber = Math.max(
         changes.nextNumber,
-        countMarks(content, resources),
         context.tags.knownParentsOf(owner)?.length ?? 0,
       );
     }
@@ -1099,7 +1098,11 @@ export class AreaEditor extends ContentEditor<AreaMark> {
     if (form !== undefined && form !== "same" && form.last) {
       this.divide({ draw, last: form.last });
     } else {
-      this.forgetParts(count);
+      // An image has no parts itself. Those that are new then are around it
+      if (type === "Form" && !result) {
+        this.forgetParts(count);
+      }
+
       draw();
     }
   }

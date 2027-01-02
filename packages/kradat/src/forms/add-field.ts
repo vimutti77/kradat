@@ -233,7 +233,7 @@ export function addButton(
   field: PlacedField,
   options: AddButtonOptions = {},
 ): PdfButton {
-  options = optionsOf(options, pdf.context);
+  options = optionsOf(options, pdf.context, { text: "only text" });
 
   const { text = "", label = text || undefined, action, print = true } = options;
 
@@ -244,7 +244,7 @@ export function addButton(
       FT: PdfName.of("Btn"),
       // Looks as if it goes down while somebody presses it
       H: PdfName.of("P"),
-      A: action && writeAction(action, pdf.context),
+      A: action ? writeAction(action, pdf.context) : undefined,
       ...(!print && { F: undefined }),
     },
   });

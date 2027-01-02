@@ -93,6 +93,28 @@ describe("Fonts in documents", () => {
     expect(codes).toEqual([3, 2]);
   });
 
+  // Each glyph had only one text, so Arabic fonts wrote "ی" for "ي", and nobody found the words
+  it("keep texts apart that look the same, also with all glyphs", () => {
+    const { text, codes } = roundTrip(loadFont(file, { subset: false }), "AΑA \u00a0Α");
+
+    expect(text).toBe("AΑA \u00a0Α");
+    // The others are behind those of the font, whose codes stay the same
+    expect(codes).toEqual([2, 6, 2, 1, 7, 6]);
+  });
+
+  it("go on in another font if there are no codes left", () => {
+    const many = makeTrueType([
+      { name: ".notdef", width: 500 },
+      { name: "A", chars: "AΑ𝐀", width: 600, box: [10, 0, 590, 700] },
+      ...Array.from({ length: 0xffff - 3 }, () => ({ name: "", width: 1 })),
+    ]);
+    const { text, refs, widths } = roundTrip(loadFont(many, { subset: false }), "AΑ𝐀A");
+
+    expect(text).toBe("AΑ𝐀A");
+    expect(widths).toEqual([600, 600, 600, 600]);
+    expect(refs.size).toBe(2);
+  });
+
   it("have a name that tells subsets apart", () => {
     const nameOf = (text: string): string | undefined => {
       const fonts = new DocumentFonts(ObjectStore.create());

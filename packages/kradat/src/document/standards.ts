@@ -124,6 +124,11 @@ function checkStandards(
   return passed;
 }
 
+/** What PDF/UA asks of each document (7.1 and 7.2) */
+export const NO_TITLE = "it has no title. Set it with updateInfo()";
+export const NO_LANGUAGE =
+  'it does not say which language it is in. Set it with updatePdf(), such as to "en"';
+
 /** What a standard does not allow in how the file is written, and not in what it has */
 export function problemsOfFile(pdf: PdfDocument, standard: string, incremental: boolean): string[] {
   const { security } = pdf;

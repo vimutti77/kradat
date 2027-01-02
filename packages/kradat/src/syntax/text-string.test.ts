@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { ascii } from "./bytes";
 import { decodeText, encodeText } from "./text-string";
+import { PdfString } from "./values";
 
 describe("text strings", () => {
   it("take one byte for each character if they can", () => {
@@ -19,6 +20,7 @@ describe("text strings", () => {
       "emoji 😀",
       "þÿ",
       "ÿþ",
+      "ï»¿ is the mark of UTF-8",
       "line\nend\t",
     ]) {
       expect(decodeText(encodeText(text))).toBe(text);
@@ -40,5 +42,12 @@ describe("text strings", () => {
       ),
     ).toBe("Hi");
     expect(decodeText(Uint8Array.from([0xfe, 0xff, 0, 0x48, ...mark, 0, 0x69]))).toBe("H\u001bi");
+  });
+
+  it("have no escape characters that would hide a part of the text", () => {
+    // "red" was not there anymore after saving, as if it were the code of a language
+    expect(PdfString.ofText("a \u001b[31mred\u001b[0m b").text).toBe("a [31mred[0m b");
+    expect(PdfString.ofText("\u001bthTH\u001bก").text).toBe("ก");
+    expect(PdfString.ofText("\u001bthTH\u001bก").bytes).toHaveLength(2 + 2 * 7);
   });
 });

@@ -4,15 +4,15 @@ import { type Box, Matrix } from "../graphics/matrix";
 import { plainBytes } from "../syntax/bytes";
 import { PdfError } from "../syntax/errors";
 import { StyleSheet } from "./css";
-import { Styles } from "./style";
+import { type Style, Styles } from "./style";
 import { type LengthContext, lengthOf, numbersOf } from "./values";
 import { allElements, parseXml, textOf, type XmlElement } from "./xml";
 
 /** Pixels, as SVG files count them, to points */
-const POINTS = 72 / 96;
+export const POINTS = 72 / 96;
 
 /** What browsers take if a file does not say how large it is */
-const DEFAULT_SIZE = { width: 300, height: 150 };
+export const DEFAULT_SIZE = { width: 300, height: 150 };
 
 /** A drawing from an SVG file. You can use it as often as you like. */
 export class Svg {
@@ -26,10 +26,16 @@ export class Svg {
   readonly styles: Styles;
   /** @internal Whether something in it is mixed with what is behind it */
   readonly hasBlending: boolean;
+  /** @internal The selectors and conditions of its style sheets that Kradat does not know */
+  readonly unknownRules: ReadonlySet<string>;
   private readonly ids = new Map<string, XmlElement>();
 
   /** @internal */
-  constructor(root: XmlElement) {
+  constructor(
+    root: XmlElement,
+    /** @internal Whether the file ends too early, such as after an upload that was interrupted */
+    readonly isCut: boolean,
+  ) {
     const sheet = new StyleSheet();
 
     this.root = root;
@@ -50,11 +56,12 @@ export class Svg {
       hasBlending ||= /mix-blend-mode/i.test(css ?? "");
 
       if (element.name === "style" && css && /^(?:text\/css)?$/i.test(type)) {
-        sheet.add(css);
+        sheet.add(css, element.attributes.get("media"));
       }
     }
 
     this.hasBlending = hasBlending;
+    this.unknownRules = sheet.unknown;
 
     const { width, height } = this.size;
 
@@ -71,17 +78,12 @@ export class Svg {
 
   /** @internal In pixels. Without a height, it follows from the width, and the other way round. */
   get size(): { width: number; height: number } {
-    const { attributes } = this.root;
     const box = viewBoxOf(this.root);
+    const { attributes } = this.root;
     const style = this.styles.of(this.root);
-    const [width, height] = (["width", "height"] as const).map(side => {
-      const text = style.get(side) ?? attributes.get(side);
-      const length = text?.includes("%")
-        ? undefined
-        : lengthOf(text, style.context({ width: 0, height: 0 }));
-
-      return length !== undefined && length > 0 ? length : undefined;
-    });
+    const [width, height] = (["width", "height"] as const).map(side =>
+      ownLength(style.get(side) ?? attributes.get(side), style),
+    );
 
     return box
       ? {
@@ -90,6 +92,65 @@ export class Svg {
         }
       : { width: width ?? DEFAULT_SIZE.width, height: height ?? DEFAULT_SIZE.height };
   }
+
+  /**
+   * @internal The size as an image in another file. Browsers look only at the attributes then, and not at the styles. What
+   * is undefined depends on the place of the image.
+   */
+  get sizeAsImage(): Sides {
+    const { root } = this;
+    const [width, height] = ["width", "height"].map(side =>
+      ownLength(root.attributes.get(side), this.styles.of(root)),
+    );
+    const { width: x, height: y } = width && height ? { width, height } : (viewBoxOf(root) ?? {});
+
+    return { width, height, ratio: x && y && x / y };
+  }
+
+  /** @internal What of the file is shown in the place of an image, and how. */
+  viewAsImage(place: Box, align: string | undefined): View {
+    const { root } = this;
+    const viewBox = viewBoxOf(root);
+
+    if (viewBox) {
+      return { viewBox, align };
+    }
+
+    const { width, height } = areaOf(root, this.styles.of(root).context(place), place);
+
+    // Without a box, it is stretched
+    return {
+      viewBox: {
+        ...{ x: 0, y: 0 },
+        width: width > 0 ? width : place.width,
+        height: height > 0 ? height : place.height,
+      },
+      align: "none",
+    };
+  }
+}
+
+/** What an image says about its size */
+export interface Sides {
+  width?: number | undefined;
+  height?: number | undefined;
+  /** The width for a height of 1 */
+  ratio?: number | undefined;
+}
+
+export interface View {
+  viewBox: Box;
+  /** As in `preserveAspectRatio` */
+  align: string | undefined;
+}
+
+/** Undefined if it depends on something else than the file */
+function ownLength(text: string | undefined, style: Style): number | undefined {
+  const length = text?.includes("%")
+    ? undefined
+    : lengthOf(text, style.context({ width: 0, height: 0 }));
+
+  return length !== undefined && length > 0 ? length : undefined;
 }
 
 /**
@@ -101,7 +162,10 @@ export class Svg {
  */
 export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
   const text = typeof file === "string" ? file : decode(file);
-  const root = parseXml(text);
+  let isCut = false;
+  const root = parseXml(text, () => {
+    isCut = true;
+  });
 
   if (root?.name !== "svg") {
     throw new PdfError(
@@ -110,7 +174,7 @@ export function loadSvg(file: string | Uint8Array | ArrayBuffer): Svg {
     );
   }
 
-  return new Svg(root);
+  return new Svg(root, isCut);
 }
 
 function decode(file: Uint8Array | ArrayBuffer): string {

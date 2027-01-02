@@ -140,13 +140,15 @@ export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 /** Where the pattern first occurs in `bytes[from..to]`, or -1. */
 export function find(bytes: Uint8Array, pattern: Uint8Array, from = 0, to = bytes.length): number {
   const last = to - pattern.length;
+  // Without this, a letter that is not there was looked for up to the end of the file each time
+  const part = to < bytes.length ? bytes.subarray(0, Math.max(to, 0)) : bytes;
 
-  for (let at = bytes.indexOf(pattern[0], from); at >= 0 && at <= last;) {
+  for (let at = part.indexOf(pattern[0], from); at >= 0 && at <= last;) {
     if (matches(bytes, pattern, at)) {
       return at;
     }
 
-    at = bytes.indexOf(pattern[0], at + 1);
+    at = part.indexOf(pattern[0], at + 1);
   }
 
   return -1;

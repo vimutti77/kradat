@@ -7,7 +7,14 @@ import {
 } from "../annotations/target";
 import { type Color, colorFrom, colorOf, componentsOf, toRgb } from "../graphics/color";
 import { PdfError, reportValue } from "../syntax/errors";
-import { type ChangeKind, changesOf, madeOf, optionsOf, textFrom } from "../syntax/options";
+import {
+  type ChangeKind,
+  changesOf,
+  madeOf,
+  nameFrom,
+  needKind,
+  optionsOf,
+} from "../syntax/options";
 import { PdfDict, PdfName, PdfString } from "../syntax/values";
 import type { DocumentContext } from "./context";
 import type { PdfDocument } from "./document";
@@ -72,6 +79,15 @@ export function addBookmark(
   title: string,
   options: AddBookmarkOptions = {},
 ): PdfBookmark {
+  return insertBookmark(parent, nameFrom(title, "title of a bookmark", parent.context), options);
+}
+
+/** The same for a title that comes from a file, where it can be empty. */
+export function insertBookmark(
+  parent: PdfDocument | PdfBookmark,
+  title: string,
+  options: AddBookmarkOptions,
+): PdfBookmark {
   if (parent instanceof PdfBookmark && !isThere(parent)) {
     reportValue(
       parent.context,
@@ -89,8 +105,7 @@ export function addBookmark(
     throw new PdfError("foreign-object", "The bookmark in `before` belongs to another document");
   }
 
-  const words = textFrom(title, "title of a bookmark", context);
-  const item = new PdfDict({ Title: PdfString.ofText(words), Parent: objects.refOf(dict) });
+  const item = new PdfDict({ Title: PdfString.ofText(title), Parent: objects.refOf(dict) });
   const bookmark = bookmarkOf(level, item, open);
 
   tellOldTarget(options, context);
@@ -101,7 +116,7 @@ export function addBookmark(
   }
 
   item.set("F", (bold ? BOLD : 0) | (italic ? ITALIC : 0) || undefined);
-  item.set("C", color && rgbOf(color, context));
+  item.set("C", color ? rgbOf(color, context) : undefined);
 
   const spot = before && placeOf(before.dict, dict);
 
@@ -146,7 +161,7 @@ export interface BookmarkChanges {
 }
 
 const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
-  ...{ title: "text", target: "any or nothing", bold: "no text" },
+  ...{ title: "name", target: "any or nothing", bold: "no text" },
   ...{ italic: "no text", color: "any or nothing", open: "no text" },
 };
 
@@ -158,6 +173,8 @@ const KINDS: { readonly [name in keyof BookmarkChanges]-?: ChangeKind } = {
  * k.updateBookmark(bookmark, { bold: true, target: { page: pdf.pages[2] } });
  */
 export function updateBookmark(bookmark: PdfBookmark, changes: BookmarkChanges): void {
+  needKind(bookmark, "object", "bookmark");
+
   const { context, dict } = bookmark;
   const { title, target, bold, italic, color, open } = changesOf(
     changes,
@@ -226,6 +243,8 @@ function tellOldTarget(
  * @param bookmark A bookmark of this document, such as from `getBookmarks()`
  */
 export function removeBookmark(pdf: PdfDocument, bookmark: PdfBookmark): void {
+  needKind(bookmark, "object", "bookmark");
+
   const { dict, parent } = bookmark;
   const { objects } = bookmark.context;
 

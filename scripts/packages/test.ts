@@ -28,6 +28,8 @@ const NO_ANSWER = "No answer";
 /** A page whose Content Security Policy forbids WebAssembly. The app needs it for its plugins, so this one does less */
 const STRICT = "strict";
 const STRICT_RESULT = "Paid, without WebAssembly";
+/** Node.js does not know these characters, so it has a file for them that bundles for browsers do not have */
+const ASIA = "\ub620\ubc29\uac01\ud558 \u57d7";
 
 // Nothing of the repository is there, which could hide that something is missing
 const project = await mkdtemp(join(tmpdir(), "kradat-"));
@@ -47,6 +49,7 @@ try {
   results.set("Bun", texts[0]).set("Node.js", texts[1]);
   await testBrowsers();
   report("Types", types);
+  report("Names in Korean and from Hong Kong", texts[0].includes(ASIA) ? "" : "They are not there");
 
   for (const [name, result] of results) {
     const isRight = name.endsWith(`, ${STRICT}`)
@@ -94,6 +97,7 @@ async function makeProject(): Promise<void> {
       fvar: makeFvar([{ tag: "wght", min: 400, usual: 400, max: 900 }]),
       gvar: makeGvar(1, [[], [{ peak: [1], x: [0, 100, 0, 0], y: [0, 0, 0, 0] }]]),
     }),
+    "asia.pdf": makeAsia(),
     "logo.png": makePng({ ...image, data: deflateSync(Uint8Array.of(0, 128)) }),
     "package.json": JSON.stringify({
       type: "module",
@@ -156,6 +160,22 @@ async function makeProject(): Promise<void> {
   ]);
 }
 
+/** A document whose fonts only say which encoding they have. */
+function makeAsia(): string {
+  const font = (encoding: string, ordering: string) =>
+    `<</Type/Font/Subtype/Type0/BaseFont/A/Encoding/${encoding}/DescendantFonts[<</Type/Font/Subtype/CIDFontType0/BaseFont/A/DW 1000/CIDSystemInfo<</Registry(Adobe)/Ordering(${ordering})/Supplement 0>>>>]>>`;
+  const content = "BT /K 20 Tf 40 700 Td <8c63b9e6b0a2c7cf20> Tj /H 20 Tf <96f5> Tj ET";
+
+  return `%PDF-1.4
+1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</K ${font("KSCms-UHC-H", "Korea1")}/H ${font("HKscs-B5-H", "CNS1")}>>>>>> endobj
+4 0 obj <</Length ${content.length}>> stream
+${content}
+endstream endobj
+trailer <</Root 1 0 R>>`;
+}
+
 /** Run a command in the project, and give what it says. */
 async function run(command: string[]): Promise<string> {
   const { exited, stdout, stderr } = Bun.spawn(command, {
@@ -192,6 +212,15 @@ async function testBrowsers(): Promise<void> {
       return (await outputs[0].text()).replaceAll("</script", "<\\/script");
     }),
   );
+
+  // The file for Node.js would make all apps larger. It begins with this character
+  report(
+    "Bundle",
+    /\u43f0|\\u43f0/i.test(bundle + strictBundle)
+      ? "It has the characters that only Node.js needs"
+      : "",
+  );
+
   const imports = {
     ...Object.fromEntries(
       packages.flatMap(({ name, exports }) =>

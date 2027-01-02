@@ -3,7 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import { addSignatureField, addTextField } from "../forms/add-field";
 import { fillForm } from "../forms/fill-form";
+import { flattenForm } from "../forms/flatten-form";
 import { getFields, getSignatureField } from "../forms/get-fields";
+import { removeField } from "../forms/remove-field";
 import { drawText } from "../graphics/draw-text";
 import { createStamp } from "../graphics/stamp";
 import type { PdfError } from "../syntax/errors";
@@ -368,6 +370,48 @@ describe("saveSigned", () => {
       entries: { Type: PdfName.of("DocTimeStamp"), SubFilter: PdfName.of("ETSI.RFC3161") },
     });
     expect(getFields(pdf)).toHaveLength(2);
+  });
+
+  // The catalog still named the signature. So nobody could sign the document again, and the new file still had it
+  it("does not certify the document anymore without its field", async () => {
+    const ways: Record<string, (pdf: PdfDocument) => void> = {
+      "removeField()": pdf => removeField(pdf, getSignatureField(pdf, "seller")),
+      "flattenForm()": flattenForm,
+      "removePage()": pdf => {
+        addPage(pdf);
+        removePage(pdf, pdf.pages[0]);
+      },
+    };
+
+    for (const [name, remove] of Object.entries(ways)) {
+      const { file: signed } = await sign(load(), { field: "seller", allowedChanges: "nothing" });
+      const pdf = loadPdf(signed, { onWarning() {} });
+
+      remove(pdf);
+
+      const file = savePdf(pdf, { incremental: false, objectStreams: false });
+      const loaded = loadPdf(file);
+
+      expect(loaded.isSigned).toBe(false);
+      expect([name, loaded.catalog.has("Perms"), textOf(file).includes("ByteRange")]).toEqual([
+        name,
+        false,
+        false,
+      ]);
+      await sign(loaded, { allowedChanges: "forms" });
+      expect(loaded.isSigned).toBe(true);
+    }
+  });
+
+  it("does not mind if another program left the certification without its field", async () => {
+    const { file: signed } = await sign(load(), { field: "seller", allowedChanges: "nothing" });
+    const pdf = loadPdf(signed, { onWarning() {} });
+    const signature = pdf.catalog.dict("Perms")?.raw("DocMDP");
+
+    removeField(pdf, getSignatureField(pdf, "seller"));
+    pdf.catalog.set("Perms", new PdfDict({ DocMDP: signature }));
+    await sign(pdf);
+    expect(pdf.isSigned).toBe(true);
   });
 
   it("says which fields it locks", async () => {

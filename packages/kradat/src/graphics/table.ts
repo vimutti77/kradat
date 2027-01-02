@@ -218,8 +218,16 @@ export class TableRest {
     readonly rows: readonly TableRow[],
     /** @internal */
     readonly state: TableState,
-  ) {}
+  ) {
+    rowsOnly.set(rows, state);
+  }
 }
+
+/**
+ * What was said about the space for the rows of a rest. Callers can pass only these, as a new table with other options.
+ * But a row that is higher than each page would go to the next page forever then.
+ */
+const rowsOnly = new WeakMap<object, Pick<TableState, "hadNoSpace">>();
 
 /** What the next page has to know of those before it */
 export interface TableState {
@@ -356,6 +364,8 @@ class TablePage {
   private readonly source: readonly TableRow[];
   /** What the page before says, if there is one */
   private readonly last: TableState | undefined;
+  /** The same if a caller has passed only the rows that it left */
+  private readonly before: Pick<TableState, "hadNoSpace"> | undefined;
   private readonly reports: Reports;
   private readonly cells: Cells;
   /** How much space there is */
@@ -382,6 +392,7 @@ class TablePage {
 
     this.source = isRest ? rows.rows : listFrom(rows, "rows of a table", canvas.context);
     this.last = isRest ? rows.state : undefined;
+    this.before = this.last ?? rowsOnly.get(this.source);
     this.reports = this.last?.reports ?? new Reports(canvas.context);
     this.cells = new Cells(canvas, toPoint(table).x, options, this.reports);
     this.height = Number.isNaN(height) ? Infinity : height;
@@ -516,7 +527,7 @@ class TablePage {
    * @param left What is left without it. Gives that, or more if the foot needs the space
    */
   private addFoot(left: Left | undefined): Left | undefined {
-    const { canvas, body, foot, height, last, lastGroup, options, source } = this;
+    const { before, body, canvas, foot, height, lastGroup, options, source } = this;
     const isPage = height > canvas.height / 2;
 
     if (foot.rows.length === 0 || (left && (!options.repeatFoot || body.length === 0))) {
@@ -531,7 +542,7 @@ class TablePage {
     }
 
     // Nothing is above it, and the next page has no more space either
-    if (body.length === 0 && last && (last.hadNoSpace || isPage)) {
+    if (body.length === 0 && before && (before.hadNoSpace || isPage)) {
       reportValue(
         this.reports,
         `A height of ${height} has no space for the foot of the table`,
@@ -544,7 +555,7 @@ class TablePage {
 
     // At least one row goes with it to the next page, if that leaves another one here
     const count =
-      body.length > lastGroup.count || (last === undefined && !isPage) ? lastGroup.count : 0;
+      body.length > lastGroup.count || (before === undefined && !isPage) ? lastGroup.count : 0;
 
     if (count > 0) {
       this.rows.splice(-count);
@@ -556,11 +567,11 @@ class TablePage {
 
   /** Put as many rows below the head as there is space for. Gives what is left. */
   private fill(): Left | undefined {
-    const { canvas, cells, height, last, options, reserved, source } = this;
+    const { before, canvas, cells, height, options, reserved, source } = this;
     const { splitRows = false } = options;
     const placed = placeRows(source, cells.widths.length, this.reports);
     // On the next page, there can be more space than at the end of this one
-    const isPage = last !== undefined || height > canvas.height / 2;
+    const isPage = before !== undefined || height > canvas.height / 2;
     /** Rows that belong together, because they share cells */
     let stack = new RowStack();
     /** How many rows are above them */
@@ -591,7 +602,7 @@ class TablePage {
       }
 
       // There was no space on the page before, or this is all that a page has
-      if (!part && isFirst && last && (last.hadNoSpace || height > canvas.height / 2)) {
+      if (!part && isFirst && before && (before.hadNoSpace || height > canvas.height / 2)) {
         part = this.leastOf(row);
       }
 

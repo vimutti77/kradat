@@ -1,21 +1,43 @@
 /** The fonts of a form, which its fields only name. */
 
-import { fontNamed, rememberFont, USUAL_NAMES } from "../annotations/named-fonts";
+import {
+  canWrite,
+  chooseFonts,
+  fontFor,
+  fontNamed,
+  rememberFont,
+  USUAL_NAMES,
+} from "../annotations/named-fonts";
 import type { Font } from "../fonts/font";
 import { PdfDict, PdfStream } from "../syntax/values";
 import type { FormObjects } from "./form-objects";
 
-/** The font that a name in `/DA` stands for. */
+/**
+ * The font for a text that a name in `/DA` stands for. If it does not have all letters, but one that the field looks like
+ * now has them, that is the right one. So it is after a signature, which a font with more letters would break.
+ *
+ * @param given What somebody has chosen for all fields. These know more about their letters than what is left in a file,
+ * such as where signs above others are
+ */
 export function fontIn(
   { context, dict }: FormObjects,
   name: string | undefined,
   widget: PdfDict,
+  text: string,
+  given: readonly Font[],
 ): Font | undefined {
   const look = widget.dict("AP")?.get("N");
+  const drawing = look instanceof PdfStream ? look.dict : undefined;
   // The form should list it. If it does not, what the field looks like now can know it
-  const holders = [dict?.dict("DR"), look instanceof PdfStream ? look.dict : undefined];
+  const named = fontNamed(name, [dict?.dict("DR"), drawing], context);
 
-  return fontNamed(name, holders, context);
+  if (!named || !drawing || canWrite([named], text)) {
+    return named;
+  }
+
+  return given.length > 0 && canWrite(chooseFonts(text, [named], given), text)
+    ? named
+    : (fontFor(text, drawing, context) ?? named);
 }
 
 /** The name of a font for `/DA`. The form gets the font if it does not have it. */

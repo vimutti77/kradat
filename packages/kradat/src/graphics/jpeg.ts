@@ -9,6 +9,8 @@ const APP0 = 0xe0;
 const APP1 = 0xe1;
 const APP2 = 0xe2;
 const APP14 = 0xee;
+/** The pixels are behind it (SOS) */
+const SCAN = 0xda;
 
 /** Markers of the header with the size (SOF), without those for tables between them */
 const isFrameHeader = (marker: number): boolean =>
@@ -77,6 +79,12 @@ export function readJpeg(file: Uint8Array): ImageData {
         );
       }
 
+      const isWhole = hasEnd(file, segment.end);
+
+      if (!isWhole && !hasScan(file)) {
+        throw new PdfError("invalid-file", "The JPEG file is damaged: it has no pixels");
+      }
+
       return {
         width: (wide << 8) | narrow,
         height: (high << 8) | low,
@@ -93,6 +101,7 @@ export function readJpeg(file: Uint8Array): ImageData {
         orientation,
         // Whoever wrote the file wrote the first one, and often left what the camera said
         dpi: dpi ?? cameraDpi,
+        missing: isWhole ? undefined : "perhaps",
       };
     }
 
@@ -115,6 +124,27 @@ export function readJpeg(file: Uint8Array): ImageData {
   }
 
   throw new PdfError("invalid-file", "The JPEG file is damaged: its size is missing");
+}
+
+function hasScan(file: Uint8Array): boolean {
+  for (const { marker } of segmentsOf(file)) {
+    if (marker === SCAN) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Whether there is the marker for the end (EOI) after the header. Pictures in the header have one, too. */
+function hasEnd(file: Uint8Array, headerEnd: number): boolean {
+  for (let at = file.lastIndexOf(0xd9); at > headerEnd; at = file.lastIndexOf(0xd9, at - 1)) {
+    if (file[at - 1] === 0xff) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**

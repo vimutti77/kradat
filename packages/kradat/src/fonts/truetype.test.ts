@@ -26,6 +26,9 @@ const GLYPHS: GlyphSource[] = [
 
 const outlineOf = (font: TrueTypeFont, glyph: number): number[] => [...font.glyphData(glyph)];
 
+const words = (...values: number[]): number[] => values.flatMap(value => [...u16(value)]);
+const longs = (...values: number[]): number[] => values.flatMap(value => [...u32(value)]);
+
 /** A subtable of format 4 with these segments */
 const format4 = (segments: Array<[start: number, end: number, delta: number]>): number[] => [
   ...[4, 0, 0, segments.length * 2, 0, 0, 0].flatMap(u16),
@@ -180,6 +183,57 @@ describe("TrueType fonts", () => {
 
     expect(woff.glyphOf(0x41)).toBe(2);
     expect(outlineOf(woff, 2)).toEqual(outlineOf(font, 2));
+  });
+
+  // Emoji with only a colored picture were empty in the file, and nobody heard of it
+  it("do not have letters that are only colored pictures", () => {
+    const smile = 6;
+    const range = words(smile, smile);
+    const zeros = (count: number): number[] => Array.from({ length: count }, () => 0);
+    const tables: Record<string, number[]> = {
+      // Version 0, and version 1 with a list of its own
+      COLR: [...words(0, 1), ...longs(14, 0), ...words(0), ...words(smile, 0, 1)],
+      COLR1: [
+        ...words(1, 0),
+        ...longs(0, 0),
+        ...words(0),
+        ...longs(18),
+        ...longs(1),
+        ...words(smile),
+        ...longs(9),
+      ],
+      "SVG ": [...words(0), ...longs(10, 0), ...words(1), ...range, ...longs(14, 0)],
+      sbix: [
+        ...words(1, 1),
+        ...longs(1, 12),
+        ...words(20, 72),
+        ...GLYPHS.flatMap((_, glyph) => longs(glyph <= smile ? 100 : 200)),
+        ...longs(200),
+      ],
+      CBLC: [...longs(0x30000, 1), ...longs(56, 0, 1), ...zeros(36), ...range, ...longs(0)],
+    };
+    const outlines = trueTypeTables(GLYPHS);
+    const pictures = trueTypeTables(
+      GLYPHS.map(({ box, ...glyph }, i) => (i === smile ? glyph : { ...glyph, box })),
+    );
+
+    for (const [name, table] of Object.entries(tables)) {
+      const read = (others: Record<string, number[]>): TrueTypeFont =>
+        TrueTypeFont.read(joinTables({ ...others, [name.slice(0, 4)]: table }));
+      const [drawn, colored] = [read(outlines), read(pictures)];
+
+      expect([name, drawn.isColored(smile), drawn.isColored(2)]).toEqual([name, true, false]);
+      expect([name, drawn.glyphOf(0x1f600), drawn.glyphOf(0x41)]).toEqual([name, smile, 2]);
+      expect([name, colored.glyphOf(0x1f600), colored.glyphOf(0x41)]).toEqual([name, 0, 2]);
+      // The space has no outline either, but no picture
+      expect(colored.glyphOf(0x20)).toBe(1);
+    }
+
+    const { glyf: _, loca: __, ...others } = outlines;
+
+    expect(() => TrueTypeFont.read(joinTables({ ...others, CBLC: tables.CBLC })).check()).toThrow(
+      "only has colored pictures for its letters",
+    );
   });
 
   it("say what is wrong with a file", () => {

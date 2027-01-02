@@ -639,6 +639,13 @@ export interface TagContext {
   report(error: PdfError, about: readonly string[], outcome?: string): void;
 }
 
+interface GoneElement {
+  ref?: PdfRef;
+  parent?: PdfDict;
+  /** What was in its parent, to find its place there again */
+  siblings: PdfArray;
+}
+
 /** The structure of a document. */
 export class TagTree implements Pending {
   readonly objects: ObjectStore;
@@ -662,7 +669,7 @@ export class TagTree implements Pending {
    * a bookmark or another element can still lead to them (12.3.3), and they say what was there. But a caller can add
    * something to them again
    */
-  private readonly gone = new Map<PdfDict, { ref?: PdfRef; parent?: PdfDict }>();
+  private readonly gone = new Map<PdfDict, GoneElement>();
   /** Parts that were taken out of pages and objects, by their numbers, and objects that are gone */
   private readonly lost = new Map<PdfDict, Set<number> | "all">();
   /** Objects that are not on some pages anymore */
@@ -692,6 +699,12 @@ export class TagTree implements Pending {
     }
 
     return this.lazyRoot;
+  }
+
+  /** Change what is in an element. The document has to hear of it, because it remembers where everything is. */
+  setKids(element: PdfDict, kids: PdfArray): void {
+    element.set("K", kids);
+    this.context.changed(this);
   }
 
   /** The language of all that is in it. Undefined if only the document itself says one, or nothing. */
@@ -1080,19 +1093,72 @@ export class TagTree implements Pending {
 
   /** Put a tag back that lost all that it had, and now has something again. */
   restore({ dict, ref }: PdfTag): void {
-    const parent = this.gone.get(dict)?.parent;
+    const { parent, siblings = [] } = this.gone.get(dict) ?? {};
 
     if (this.gone.delete(dict) && parent) {
       const name = dict.text("ID");
 
       this.objects.set(ref, dict);
 
+      // Its parent can be gone as well
       new PdfTag(this, parent, dict.ref("P") ?? this.objects.add(parent)).push(ref);
+
+      const others = kidsOf(parent).slice(0, -1);
+      // Some files have elements that are no objects of their own
+      const index = siblings.findIndex(kid => toDict(kid) === dict);
+      const before = siblings.slice(0, index).findLast(kid => others.includes(kid));
+      const after = siblings.slice(index).find(kid => others.includes(kid));
+
+      if (before !== undefined) {
+        others.splice(others.indexOf(before) + 1, 0, ref);
+      } else {
+        others.splice(after === undefined ? others.length : others.indexOf(after), 0, ref);
+      }
+
+      parent.set("K", others);
 
       if (name !== undefined) {
         dict.set("ID", PdfString.ofText(this.addName(name, ref)));
       }
     }
+  }
+
+  /**
+   * What says whether a part of an element was removed. Elements keep it until the document is saved, or somebody reads
+   * its tags. To look at all of them each time would take too long, because apps remove hundreds of pages one by one.
+   */
+  removedParts(): (part: PdfValue, element: PdfDict) => boolean {
+    const annotationsOn = new Map<PdfDict, Set<PdfDict | undefined>>();
+
+    return (part, element) => {
+      if (!this.isOutdated) {
+        return false;
+      }
+
+      const dict = toDict(part);
+      const place = dict?.raw("Pg") ?? element.raw("Pg");
+      const page = toDict(place);
+
+      if (!page || this.isLost(part, page)) {
+        return place !== undefined;
+      }
+
+      const object = dict?.get("Obj");
+
+      // Pictures are streams, and lose their parts by their numbers
+      if (!(object instanceof PdfDict)) {
+        return isWithoutObject(dict);
+      }
+
+      let annotations = annotationsOn.get(page);
+
+      if (!annotations) {
+        annotations = new Set((page.array("Annots") ?? []).map(toDict));
+        annotationsOn.set(page, annotations);
+      }
+
+      return !annotations.has(object);
+    };
   }
 
   /** Bring the objects of the document up to date. */
@@ -1190,8 +1256,8 @@ export class TagTree implements Pending {
     for (const element of [...elements].reverse()) {
       const reason = this.tidyElement(element, reasons, { empty, kept, elsewhere });
 
-      // Everything that is added later goes into the root
-      if (reason && element !== this.lazyRoot?.dict) {
+      // Everything that is added later goes into the root, also if nobody asked for it yet
+      if (reason && element !== this.dict && element !== this.lazyRoot?.dict) {
         reasons.set(element, reason);
 
         // What is still in it, such as the cells of a table, has nothing either
@@ -1203,7 +1269,10 @@ export class TagTree implements Pending {
 
           const ref = this.objects.refOf(part);
 
-          this.gone.set(part, { ref, parent: part.dict("P") });
+          const parent = part.dict("P");
+
+          // Those of the parent come later, so it still has all that was in it
+          this.gone.set(part, { ref, parent, siblings: parent ? kidsOf(parent) : [] });
           refs.push(...(ref ? [ref] : []));
         }
       }
@@ -1211,6 +1280,10 @@ export class TagTree implements Pending {
 
     // Not before all of them are found, because they lead to each other
     refs.forEach(ref => this.objects.remove(ref));
+
+    // No element has them anymore. A page without anything begins again with the same numbers
+    this.lost.clear();
+    this.away.clear();
 
     for (const cell of elsewhere) {
       [...WORDS, "T"].forEach(key => cell.delete(key));
@@ -1259,7 +1332,7 @@ export class TagTree implements Pending {
         return false;
       }
 
-      return dict?.name("Type") !== "OBJR" || dict.get("Obj") !== undefined;
+      return !isWithoutObject(dict);
     });
 
     if (left.length < kids.length) {
@@ -1378,6 +1451,10 @@ export class TagTree implements Pending {
     }
   }
 }
+
+/** Whether something in an element stands for an object that is gone. */
+const isWithoutObject = (part: PdfDict | undefined): boolean =>
+  part?.name("Type") === "OBJR" && part.get("Obj") === undefined;
 
 /** Whether something in an element is one of the parts of a page or of an object. */
 function isPartOf(

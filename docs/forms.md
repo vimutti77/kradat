@@ -83,6 +83,9 @@ k.updateField(name, {
 });
 ```
 
+Without `setFormFonts()`, Kradat uses Helvetica if the font in the file does not have all letters of the new text. Many files
+only contain the letters that they already use. The field then looks different, and there is a warning.
+
 If no font has a letter, [the same happens as in drawings](drawing.md#letters-that-are-missing). During development,
 there is an error, and the field stays as it was. In production, there is a warning, and the field shows a box instead
 of the letter. With `onError`, you decide yourself.

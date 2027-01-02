@@ -20,6 +20,7 @@ import type { WrittenFile } from "../syntax/writer";
 import type { PdfDocument } from "./document";
 import { tellRefusedChanges } from "./refused-changes";
 import { checkSigning, isUpdated, type SavePdfOptions, tellWhatIsLeft, writePdf } from "./save";
+import { certificationOf } from "./signature-rules";
 
 /** The changes that a certified document allows */
 export type AllowedChanges = "nothing" | "forms" | "comments";
@@ -52,7 +53,8 @@ export interface SaveSignedPdfOptions extends SavePdfOptions {
   /**
    * Certify the document, which sets the changes that are allowed in all later versions. Only the
    * first signature can do this. `forms` allows filling in the form and signing, and `comments`
-   * also allows comments. Without it, the signature does not say which changes are allowed
+   * also allows comments. Both do not allow new signature fields that people can see, so add these
+   * fields before. Without `allowedChanges`, the signature does not say which changes are allowed
    */
   allowedChanges?: AllowedChanges;
 }
@@ -62,7 +64,6 @@ const PLACEHOLDER = 2 ** 31 - 1;
 
 /** `/P` of who certifies a document (Table 254) */
 const PERMISSIONS: Record<AllowedChanges, number> = { nothing: 1, forms: 2, comments: 3 };
-const ALLOWED_CHANGES = ["nothing", "forms", "comments"] as const;
 
 /** Bits of `/SigFlags`: there are signatures, and only additions are allowed (Table 219) */
 const SIGNATURES_EXIST = 1;
@@ -114,6 +115,8 @@ export async function saveSignedPdf(
   try {
     const signature = prepare(pdf, { ...parts, ...options }, undo);
     const file = writePdf(pdf, incremental, objectStreams);
+
+    pdf.context.fonts.seal();
 
     if (incremental) {
       tellRefusedChanges(pdf, file.source);
@@ -265,7 +268,7 @@ const reference = (method: string, params: DictEntries): PdfDict =>
   });
 
 function checkPermission(
-  { catalog, isSigned }: PdfDocument,
+  pdf: PdfDocument,
   { entries, allowedChanges }: SignatureParts & SaveSignedPdfOptions,
 ): void {
   if (allowedChanges !== undefined) {
@@ -273,33 +276,16 @@ function checkPermission(
     needWord(PERMISSIONS, allowedChanges, "`allowedChanges` of a signature");
   }
 
-  if (allowedChanges !== undefined && isSigned) {
+  if (allowedChanges !== undefined && pdf.isSigned) {
     throw new PdfError("invalid-use", "Only the first signature can certify a document");
   }
 
-  const permission = certificationOf(catalog);
+  const permission = certificationOf(pdf);
 
   // Timestamps do not count as changes (ISO 32000-2, 12.8.2.2.2)
   if (permission === "nothing" && entries.Type !== PdfName.of("DocTimeStamp")) {
     throw new PdfError("invalid-use", "The document is certified, and does not allow changes");
   }
-}
-
-/** Which changes the one who certified the document allows. Undefined if nobody did. */
-export function certificationOf(catalog: PdfDict | undefined): AllowedChanges | undefined {
-  const references = catalog?.dict("Perms")?.dict("DocMDP")?.array("Reference") ?? [];
-
-  for (const item of references) {
-    const dict = deref(item);
-
-    if (dict instanceof PdfDict && dict.name("TransformMethod") === "DocMDP") {
-      const permission = dict.dict("TransformParams")?.number("P") ?? PERMISSIONS.forms;
-
-      return ALLOWED_CHANGES.find(changes => PERMISSIONS[changes] === permission);
-    }
-  }
-
-  return undefined;
 }
 
 function fieldFor(

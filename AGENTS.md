@@ -72,6 +72,9 @@ types can come from anywhere (`import type`).
 - Published code imports nothing from `node:` and nothing that its `package.json` does not list.
   What Node.js and Bun do better comes from `process.getBuiltinModule`, with our own code for browsers:
   `syntax/zlib.ts`, `syntax/crypto.ts` and `fonts/woff2/brotli.ts`.
+- What only one platform lacks does not make the others larger. Its data is a file of its own, and `browser` in `package.json`
+  replaces this file for bundlers, such as `fonts/big5.generated.ts` for Node.js, which becomes `fonts/big5-none.ts`.
+  `scripts/build-big5.ts` makes the data. Only bundlers know `browser`, so the code has to work with both files.
 - Relative imports stay in their package. Other packages are imported by name.
 
 ## The API

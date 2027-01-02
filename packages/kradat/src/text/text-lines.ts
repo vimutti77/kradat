@@ -1,7 +1,7 @@
 /** Puts the glyphs of a page together to words and lines, in the order that people read them. */
 
 import { balanceOf, isTurned, signsBehindLetters, toReadingOrder } from "./direction";
-import { clustersOf, isBlank, isMark, joinText } from "./letters";
+import { clustersOf, isBlank, isJoined, isMark, joinText } from "./letters";
 import { type PlacedGlyph, sizeOf } from "./read-glyphs";
 
 /** A glyph in its line: `start` and `end` go along the line, whatever its angle is */
@@ -29,6 +29,8 @@ export interface GlyphLine {
 export const LARGE_GAP = 1;
 /** A smaller gap is no space between words. The usual one is about 0.25 */
 const SPACE = 0.17;
+/** Fonts can put two letters closer to each other by this much, such as "T" and "A" */
+const KERNING = 0.16;
 
 export interface LinesOptions {
   /** Without it, all text at the same height is one line */
@@ -111,9 +113,10 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
       const start = last.start + along;
       const end = start + length;
       const gap = start - last.end;
+      const isSign = isMark(text) || isJoined(current.glyphs.at(-1)?.text);
       const isAlongside =
         alongX * last.glyph.alongX + alongY * last.glyph.alongY > MIN_COSINE &&
-        Math.abs(up) < em * (isMark(text) ? 1.2 : 0.5);
+        Math.abs(up) < em * (isSign ? 1.2 : 0.5);
 
       // Bold text can be made by drawing each letter twice
       if (
@@ -125,13 +128,7 @@ function fragmentsOf(glyphs: readonly PlacedGlyph[]): GlyphLine[] {
         continue;
       }
 
-      if (
-        isAlongside &&
-        isMark(text) &&
-        !current.isBackwards &&
-        gap > -em * 1.5 &&
-        gap < em * 0.5
-      ) {
+      if (isAlongside && isSign && !current.isBackwards && gap > -em * 1.5 && gap < em * 0.5) {
         // Signs can be anywhere around their letter
         current.glyphs.push({ text, start, end, glyph });
         last.end = Math.max(last.end, end);
@@ -602,6 +599,51 @@ function areColumns(rows: readonly Row[], middle: number, search: ColumnSearch):
   return aligned.length <= Math.min(left.length, right.length) * 0.7 && isApart();
 }
 
+/**
+ * Whether the lines have gaps at the same place, as between the cells of a table: most of them a wide one, or half of
+ * them any and the others no text there. Text that fills its cell leaves a narrow gap, and the last cells can be empty.
+ */
+function hasCells(rows: readonly Row[]): boolean {
+  const sides: Array<{ at: number; step: number; wide: number; inside: number }> = [];
+  const addGap = (from: number, to: number, isInside: boolean, isWide: boolean): void => {
+    const [inside, wide] = [Number(isInside), Number(isWide)];
+
+    if (to > from) {
+      sides.push(
+        { at: from, step: 1, inside, wide },
+        { at: to, step: -1, inside: -inside, wide: -wide },
+      );
+    }
+  };
+
+  for (const row of rows) {
+    addGap(-Infinity, row[0].start, false, false);
+    row.forEach(({ start, size }, i) => {
+      if (i > 0) {
+        const { end } = row[i - 1];
+
+        addGap(end, start, true, start - end > size * LARGE_GAP);
+      }
+    });
+    addGap(row.at(-1)!.end, Infinity, false, false);
+  }
+
+  const open = { any: 0, inside: 0, wide: 0 };
+
+  return sides
+    .sort((a, b) => a.at - b.at || a.step - b.step)
+    .some(({ step, inside, wide }) => {
+      open.any += step;
+      open.inside += inside;
+      open.wide += wide;
+
+      return (
+        open.wide > rows.length * 0.7 ||
+        (open.any === rows.length && open.inside >= rows.length * 0.5)
+      );
+    });
+}
+
 /** Whether lines are long enough for sentences, and more than numbers. */
 function hasLongLines(rows: readonly Row[]): boolean {
   const all = rows
@@ -633,11 +675,15 @@ function isRunningText(
   );
 
   if (withCells.length > rows.length * 0.3) {
-    return search.areColumns(rows, () => {
-      const inner = hasLongLines(rows) ? findColumns(rows, search, true) : undefined;
+    return (
+      search.areColumns(rows, () => {
+        const inner = hasLongLines(rows) ? findColumns(rows, search, true) : undefined;
 
-      return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
-    });
+        return inner !== undefined && inner.to - inner.from > rows.length * 0.7;
+      }) ||
+      // Narrow columns that are justified have wide gaps as well, at another place in each line
+      (hasLongLines(rows) && !hasCells(withCells) && isApart())
+    );
   }
 
   if (!hasLongLines(rows)) {
@@ -756,7 +802,10 @@ function withSpaces({ glyphs, size }: GlyphLine, hasSpaces: boolean): LineGlyph[
       start - end > limit &&
       !isBlank(last.text) &&
       !isBlank(glyph.text) &&
-      !isMark(glyph.text)
+      !isMark(glyph.text) &&
+      !isJoined(last.text) &&
+      // The file says all of the text there, also where a part of a letter has no text of its own
+      !(glyph.glyph?.marked && glyph.glyph.marked === last.glyph?.marked)
     ) {
       result.push({ text: " ", start: end, end: start });
     }
@@ -809,8 +858,14 @@ function spacingOf(glyphs: readonly LineGlyph[], size: number, hasSpaces: boolea
   }
 
   const middle = between.sort((a, b) => a - b)[between.length >> 1];
+  const kerned = middle - size * KERNING;
+  const isLike = (gap: number) => gap > kerned && gap < middle + size * 0.1;
+  // In words such as "A or B", the letters without a gap show that the others are spaces. In a title such as "TOTAL",
+  // the gap of "TA" is only smaller. Larger gaps can be spaces in a title such as "T O  D O"
+  const isNone = (gap: number) => gap < Math.min(least, kerned);
   const isEven =
-    between.filter(gap => Math.abs(gap - middle) < size * 0.1).length > between.length * 0.6;
+    between.filter(isLike).length > between.length * 0.6 &&
+    between.filter(isNone).length < between.length * 0.1;
   // If all gaps are the same, they are the spaces between short words
   const hasWords = hasSpaces || hasBlank || widest > middle + size * SPACE;
 

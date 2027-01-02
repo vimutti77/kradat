@@ -1,5 +1,6 @@
 import {
   bytesOf,
+  countCalls,
   makeJpeg,
   makePdf,
   makeTrueType,
@@ -31,7 +32,7 @@ import type { Pattern } from "../graphics/pattern";
 import { readContent } from "../graphics/read-content";
 import { createStamp } from "../graphics/stamp";
 import { drawTable } from "../graphics/table";
-import { addTag } from "../graphics/tags";
+import { addTag, TagTree } from "../graphics/tags";
 import type { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import {
@@ -43,7 +44,7 @@ import {
   type PdfValue,
   toDict,
 } from "../syntax/values";
-import { extractText } from "../text/extract-text";
+import { extractText, findText } from "../text/extract-text";
 import { addPagesFrom } from "./add-pages-from";
 import { addBookmark } from "./bookmarks";
 import { createPdf } from "./create";
@@ -55,6 +56,7 @@ import { extractPages, mergePdfs } from "./merge";
 import type { PdfPage } from "./page";
 import { pageContent } from "./page-content";
 import { addPage, movePage, removePage } from "./pages";
+import { redact } from "./redact";
 import { savePdf } from "./save";
 import { updatePdf } from "./update-pdf";
 
@@ -1460,13 +1462,14 @@ describe("Tags of pages", () => {
     const { pdf, page } = newDocument();
     const cell = addTag(addTag(addTag(pdf.tags, "Table"), "TR"), "TD");
 
+    addPage(pdf);
     drawText(page, { text: "One", ...AT }, { tag: cell });
     removePage(pdf, page);
-    expect(tagsOf(pdf)).toEqual([]);
+    expect(tagsOf(pdf, [])).toEqual([]);
 
     drawText(addPage(pdf, { size: SIZE }), { text: "Two", ...AT }, { tag: cell });
 
-    expect(tagsOf(pdf)).toEqual(["Table", "  TR", "    TD Two"]);
+    expect(tagsOf(pdf, [1])).toEqual(["Table", "  TR", "    TD Two"]);
   });
 });
 
@@ -1527,6 +1530,287 @@ describe("Tags of pages that are copied", () => {
     expect(element(pdf, "Figure").text("Alt")).toBe("A logo");
     expect(element(pdf, "Figure").dict("A")?.numbers("BBox")).toEqual([10, 60, 40, 80]);
     expect(element(pdf, "L").dict("A")?.name("ListNumbering")).toBe("Disc");
+  });
+
+  // A page without tags counted as the first one, until something read the document. So the texts of the copy came last
+  it("are in the order of the pages if a page has none anymore", () => {
+    const ways: Record<string, (pdf: PdfDocument, first: PdfPage) => void> = {
+      "removeAnnotation()"(_, first) {
+        removeAnnotation(first, addNote(first, { ...AT, contents: "Gone" }));
+      },
+      "redact()"(_, first) {
+        drawText(first, { text: "Gone", ...AT });
+        redact(first, { x: 0, y: 0, ...SIZE }, { fill: false });
+      },
+      "removeField()"(pdf, first) {
+        removeField(pdf, addTextField(pdf, { name: "gone", page: first, ...AT, ...SIZE }));
+      },
+    };
+
+    for (const [name, change] of Object.entries(ways)) {
+      for (const isCopied of [false, true]) {
+        const { pdf, page } = newDocument();
+        const second = addPage(pdf, { size: SIZE });
+
+        drawText(second, { text: "Second", ...AT });
+
+        if (!isCopied) {
+          drawText(addPage(pdf, { size: SIZE }), { text: "New", ...AT });
+        }
+
+        change(pdf, page);
+
+        if (isCopied) {
+          const other = newDocument();
+
+          drawText(other.page, { text: "New", ...AT });
+          addPagesFrom(pdf, other.pdf, { at: 0 });
+        } else {
+          movePage(pdf, { page: pdf.pages[2], to: 0 });
+        }
+
+        expect([name, isCopied, tagsOf(pdf)]).toEqual([name, isCopied, ["P New", "P Second"]]);
+      }
+    }
+  });
+
+  // It came last, because its place was forgotten together with its text
+  it("get their place again if there is new text for them", () => {
+    const ways: Record<string, (pdf: PdfDocument) => void> = {
+      nothing: () => undefined,
+      "savePdf()": pdf => savePdf(pdf),
+      "movePage()": pdf => movePage(pdf, { page: pdf.pages[1], to: 0 }),
+      "extractPages()": pdf => extractPages(pdf, [0]),
+      "addPagesFrom()": pdf => addPagesFrom(pdf, newDocument().pdf),
+    };
+
+    for (const [name, change] of Object.entries(ways)) {
+      const { pdf, page } = newDocument();
+      const tags = ["Title", "First", "Second"].map(text => {
+        const tag = addTag(pdf.tags, { name: text === "Title" ? "H1" : "P" });
+
+        drawText(text === "Second" ? addPage(pdf, { size: SIZE }) : page, { text, ...AT }, { tag });
+
+        return tag;
+      });
+
+      addPage(pdf, { size: SIZE });
+      redact(pdf, findText(pdf, "Title"));
+      redact(pdf, findText(pdf, "First"));
+      change(pdf);
+
+      for (const [i, text] of ["New title", "New text"].entries()) {
+        drawText(pdf.pages[0], { text, ...AT }, { tag: tags[1 - i] });
+      }
+
+      expect([name, tagsOf(pdf)]).toEqual([name, ["H1 New text", "P New title", "P Second"]]);
+    }
+  });
+
+  // All tags of the document were looked at for each page. 250 pages of a document with 1000 took 17 seconds
+  it("are not all looked at for each page that is removed, moved or replaced", () => {
+    const [pdf, other] = [chapters("A", 20), chapters("B", 20)];
+    const calls = countCalls(TagTree.prototype, "write", () => {
+      for (let i = 0; i < 5; i++) {
+        removePage(pdf, pdf.pages[3]);
+        movePage(pdf, { page: pdf.pages[5], to: 0 });
+        addPagesFrom(pdf, other, { pages: [i], at: 3 });
+      }
+    });
+
+    expect(calls).toBeLessThan(2);
+    expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual(
+      pdf.pages.map(page => `H1 ${extractText(page).text.slice(0, -4)}`),
+    );
+  });
+
+  // The places of all tags were only read once. So after a page was moved, copies got the elements of others, without content
+  it("are those of the page, also if pages were moved since the last copy", () => {
+    const ways: Record<string, (pdf: PdfDocument) => PdfDocument> = {
+      "extractPages()": pdf => extractPages(pdf, [0, 1]),
+      "addPagesFrom()"(pdf) {
+        const { pages } = addPagesFrom(pdf, pdf, { pages: [0, 1], at: 0 });
+
+        expect(pages).toHaveLength(2);
+
+        return extractPages(pdf, [0, 1]);
+      },
+    };
+
+    for (const [name, copy] of Object.entries(ways)) {
+      const pdf = chapters("A", 3);
+
+      expect(tagsOf(extractPages(pdf, [0]))).toEqual(["H1 A1", "P Text"]);
+      movePage(pdf, { page: pdf.pages[2], to: 0 });
+      expect([name, tagsOf(copy(pdf))]).toEqual([name, ["H1 A3", "P Text", "H1 A1", "P Text"]]);
+    }
+  });
+
+  // The group kept its numbers, but the page did not list them. So PDF.js read the text of the group as the new title
+  it("have other numbers than what is drawn later, also if they are in a group", () => {
+    const { pdf, page } = newDocument();
+
+    drawText(page, { text: "First", ...AT });
+    drawGroup(page, { ...AT, opacity: 0.5 }, group => {
+      drawText(group, { text: "Group", x: 0, y: 0 });
+      drawText(group, { text: "Secret", x: 0, y: 30 });
+    });
+    redact(pdf, findText(pdf, "Secret"));
+
+    const copy = extractPages(pdf, [0]);
+
+    drawText(copy.pages[0], { text: "New", ...AT }, { tag: "H1" });
+
+    const [{ dict }] = saved(copy).pages;
+    const numbers: number[] = [];
+    const read = (content: Uint8Array, resources: PdfDict | undefined) =>
+      readContent(content, (operator, [first, entries]) => {
+        if (operator === "BDC") {
+          const mark =
+            entries instanceof PdfName
+              ? resources?.dict("Properties")?.dict(entries.text)
+              : entries;
+
+          numbers.push(...(mark instanceof PdfDict ? [mark.number("MCID") ?? -1] : []));
+        } else if (operator === "Do" && first instanceof PdfName) {
+          const form = resources!.dict("XObject")!.stream(first.text)!;
+
+          read(decodeStream(form).data, form.dict.dict("Resources"));
+        }
+      });
+
+    read(pageContent(dict), dict.dict("Resources"));
+    expect(numbers).toHaveLength(3);
+    expect(new Set(numbers).size).toBe(3);
+    expect(tagsOf(copy)).toEqual(["P First", "P Group", "H1 New"]);
+  });
+
+  /** A file with a drawing whose parts have numbers of their own, from 0 to 2 */
+  const withDrawing = (isTagged: boolean): Uint8Array => {
+    const font = "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>";
+    const part = (number: number, text: string, y: number) =>
+      `/P <</MCID ${number}>> BDC BT /F 12 Tf 20 ${y} Td (${text}) Tj ET EMC\n`;
+    const inside = [0, 1, 2].map(i => part(i, `Drawing${i}`, 60 - i * 20)).join("");
+    const box = "/BBox[0 0 200 100]";
+
+    return makePdf({
+      objects: {
+        1: `<</Type/Catalog/Pages 2 0 R${isTagged ? "/MarkInfo<</Marked true>>/StructTreeRoot 6 0 R" : ""}>>`,
+        2: "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/StructParents 0/Contents 4 0 R
+          /Resources<<${font}/XObject<</X 5 0 R>>>>>>`,
+        4: streamSource(`${part(0, "Page", 80)}/X Do`),
+        5: streamSource(
+          "/Y Do",
+          `/Type/XObject/Subtype/Form${box}/Resources<</XObject<</Y 12 0 R>>>>`,
+        ),
+        6: "<</Type/StructTreeRoot/K 7 0 R/ParentTree<</Nums[0[8 0 R]1[9 0 R 10 0 R 11 0 R]]>>/ParentTreeNextKey 2>>",
+        7: "<</S/Document/P 6 0 R/K[8 0 R 9 0 R 10 0 R 11 0 R]>>",
+        8: "<</S/P/P 7 0 R/Pg 3 0 R/K 0>>",
+        ...Object.fromEntries(
+          [9, 10, 11].map((num, i) => [
+            num,
+            `<</S/P/P 7 0 R/Pg 3 0 R/K<</Type/MCR/Pg 3 0 R/Stm 12 0 R/MCID ${i}>>>>`,
+          ]),
+        ),
+        12: streamSource(
+          inside,
+          `/Type/XObject/Subtype/Form${box}${isTagged ? "/StructParents 1" : ""}/Resources<<${font}>>`,
+        ),
+      },
+    });
+  };
+
+  /** The numbers of all parts on a page: those of the page itself, and those in its drawings */
+  function numbersOn({ dict }: PdfPage): { own: number[]; inside: number[] } {
+    const found: { own: number[]; inside: number[] } = { own: [], inside: [] };
+
+    const read = (list: number[], content: Uint8Array, resources: PdfDict | undefined) => {
+      readContent(content, (operator, [first, entries]) => {
+        const number = operator === "BDC" ? toDict(entries)?.number("MCID") : undefined;
+        const form =
+          operator === "Do" && first instanceof PdfName
+            ? resources?.dict("XObject")?.stream(first.text)
+            : undefined;
+
+        list.push(...(number === undefined ? [] : [number]));
+
+        if (form) {
+          read(found.inside, decodeStream(form).data, form.dict.dict("Resources"));
+        }
+      });
+    };
+
+    read(found.own, pageContent(dict), dict.dict("Resources"));
+
+    return found;
+  }
+
+  // Only the numbers of the page itself counted. PDF.js reads those in a drawing as numbers of the page, so it read a
+  // part of the drawing as the new title
+  it("get numbers that no drawing on the page has", () => {
+    const onWarning = () => undefined;
+    const [loaded, redacted] = [loadPdf(withDrawing(true)), loadPdf(withDrawing(true))];
+    const merged = createPdf({ tagged: true, onWarning });
+
+    addPagesFrom(merged, loadPdf(withDrawing(false)));
+    // The label divides a part, so that the second half gets a new number too
+    redact(redacted, findText(redacted, "ag"), { text: "x" });
+
+    for (const pdf of [loaded, merged, redacted]) {
+      drawText(pdf.pages[0], { text: "New", ...AT }, { tag: "H1" });
+
+      const { own, inside } = numbersOn(saved(pdf).pages[0]);
+
+      expect(inside).toEqual([0, 1, 2]);
+      expect(own).toEqual(pdf === redacted ? [0, 3, 4, 5] : [0, 3]);
+    }
+  });
+
+  // What came after the area had no tag anymore if a picture was removed there, or if it was in a group with an opacity.
+  // Screen readers skipped it
+  it("are still there behind an area with a label", () => {
+    const { pdf, page } = newDocument();
+
+    drawGroup(page, { ...AT, opacity: 0.5 }, group => {
+      drawText(group, { text: "Hello Secret world", x: 0, y: 0 });
+    });
+    redact(pdf, findText(pdf, "Secret"), { text: "[X]" });
+    expect(tagsOf(pdf)).toEqual(["P Hello ", "  Span [X]", '  " world"']);
+
+    const text = (value: string, x: number) => `BT /F 12 Tf ${x} 50 Td (${value}) Tj ET`;
+    const picture = loadPdf(
+      makePdf({
+        objects: {
+          1: "<</Type/Catalog/Pages 2 0 R/MarkInfo<</Marked true>>/StructTreeRoot 6 0 R>>",
+          2: "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+          3: `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/StructParents 0/Contents 4 0 R/Resources
+            <</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>/XObject<</X 5 0 R>>>>>>`,
+          4: streamSource(
+            `/P <</MCID 0>> BDC ${text("One", 10)} q 20 0 0 20 60 50 cm /X Do Q ${text("Two", 100)} EMC`,
+          ),
+          5: streamSource(
+            "abc",
+            "/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceRGB",
+          ),
+          6: "<</Type/StructTreeRoot/K 7 0 R/ParentTree<</Nums[0[8 0 R]]>>/ParentTreeNextKey 1>>",
+          7: "<</S/Document/P 6 0 R/K[8 0 R]>>",
+          8: "<</S/P/P 7 0 R/Pg 3 0 R/K 0>>",
+        },
+      }),
+    );
+
+    redact(picture.pages[0], { x: 55, y: 20, width: 40, height: 60 }, { text: "[X]" });
+    expect(tagsOf(picture)).toEqual(["P One", "  Span [X]", '  "Two"']);
+  });
+
+  // What a page shows was read as something else, because nothing said that its drawings have numbers
+  it("have no numbers from drawings of a page that is drawn on another one", () => {
+    const { pdf, page } = newDocument();
+
+    drawPage(page, { page: loadPdf(withDrawing(false)).pages[0], ...AT }, { alt: "A page" });
+    drawText(page, { text: "New", ...AT }, { tag: "H1" });
+    expect(numbersOn(saved(pdf).pages[0])).toEqual({ own: [0, 1], inside: [] });
   });
 
   /** A document without tags, whose last page is empty */
@@ -2569,6 +2853,38 @@ describe("Tags of pages that are copied", () => {
     expect(tagsOf(pdf).filter(line => line.startsWith("H1"))).toEqual([
       ...["H1 A1", "H1 A2", "H1 A2", "H1 A1", "H1 A2"],
     ]);
+  });
+
+  // The next page began with the same number, which was taken for that of the old text. So nobody read the new one
+  it("are there for new text on a page that has lost all of its own", () => {
+    const { pdf, page } = newDocument();
+    const other = addPage(pdf, { size: SIZE });
+
+    drawText(page, { text: "Old", ...AT });
+    drawText(other, { text: "Other", ...AT });
+    redact(page, findText(page, "Old"), { fill: false });
+    savePdf(pdf);
+    drawText(page, { text: "New", ...AT });
+    removePage(pdf, other);
+
+    expect(tagsOf(saved(pdf))).toEqual(["P New"]);
+  });
+
+  // All tags of the document went, and what was drawn later had none
+  it("can be added to a file that has lost the last one", () => {
+    const { pdf, page } = newDocument();
+
+    drawText(page, { text: "Template", ...AT });
+
+    const file = saved(pdf);
+    const next = addPage(file, { size: SIZE });
+
+    removePage(file, file.pages[0]);
+    // Something that settles what is removed
+    expect(file.objects.numbers().length).toBeGreaterThan(0);
+    expect(file.tagged).toBe(true);
+    drawText(next, { text: "New", ...AT });
+    expect(tagsOf(saved(file))).toEqual(["P New"]);
   });
 
   it("come from damaged files, too", () => {

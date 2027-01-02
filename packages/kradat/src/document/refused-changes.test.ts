@@ -183,6 +183,18 @@ describe("changes that a signature does not allow", () => {
     expect(getSignatureField(other, "buyer").signature).toBeDefined();
   });
 
+  // Only the first signature can have this option, so sign() refused what the message said
+  it("do not advise an option that the next signature cannot have", async () => {
+    const pdf = loadPdf(await makeSigned("forms"));
+    const twice = await signAs(pdf, "buyer");
+
+    expect(
+      heard(twice, ({ pages: [page] }) => addNote(page, { contents: "Hi", x: 9, y: 9 })),
+    ).toEqual([
+      'The signatures "seller", "buyer" do not allow these changes: the comments or links on page 1. Make these changes before the document is signed',
+    ]);
+  });
+
   it("are found by all signatures that they concern, and only once", async () => {
     const told: string[] = [];
     const pdf = loadPdf(await makeSigned(), { onError: ({ message }) => told.push(message) });

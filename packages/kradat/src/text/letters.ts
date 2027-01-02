@@ -8,6 +8,10 @@ export const isMark = (text: string): boolean =>
   // The first sign of Unicode
   text.charCodeAt(0) >= 0x300 && /^[\p{M}\u200b]+$/u.test(text);
 
+/** Whether the next character is a part of the same picture, such as a child in a family */
+export const isJoined = (text: string | undefined): boolean =>
+  text !== undefined && text.endsWith("\u200d") && /\p{Extended_Pictographic}/u.test(text);
+
 export function isBlank(text: string): boolean {
   const first = text.charCodeAt(0);
 
@@ -37,7 +41,7 @@ export function clustersOf<T extends { text: string }>(glyphs: readonly T[]): T[
       (first === 0x0e32 || first === 0x0eb2) &&
       last?.some(({ text }) => /[\u0e4d\u0ecd]/.test(text));
 
-    if (last && (isMark(glyph.text) || isRest)) {
+    if (last && (isMark(glyph.text) || isRest || isJoined(last.at(-1)?.text))) {
       last.push(glyph);
     } else {
       clusters.push([glyph]);

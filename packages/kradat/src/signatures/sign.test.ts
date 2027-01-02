@@ -1,18 +1,29 @@
-import { makePdf, ONE_PAGE } from "@kradat/test-utils";
+import { makePdf, makeTrueType, ONE_PAGE } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { addTextBoxAnnotation } from "../annotations/add-comments";
+import { getAnnotations } from "../annotations/annotation";
+import { updateAnnotation } from "../annotations/update-annotation";
 import type { PdfDocument } from "../document/document";
+import { flattenPdf } from "../document/flatten";
 import { loadPdf } from "../document/load";
+import type { PdfPage } from "../document/page";
 import { protectPdf } from "../document/protect";
 import { savePdf } from "../document/save";
-import { addSignatureField } from "../forms/add-field";
-import { getSignatureField } from "../forms/get-fields";
+import { loadFont } from "../fonts/font";
+import { addSignatureField, addTextField } from "../forms/add-field";
+import { fillForm } from "../forms/fill-form";
+import { flattenForm } from "../forms/flatten-form";
+import { getSignatureField, getTextField } from "../forms/get-fields";
+import { updateField } from "../forms/update-field";
 import { plainBytes } from "../syntax/bytes";
 import type { PdfError } from "../syntax/errors";
+import { extractText } from "../text/extract-text";
 import { Asn1, concat, encode, integer, octetString, sequence } from "./asn1";
+import { checkSignatures } from "./check-signatures";
 import { loadP12 } from "./p12";
 import { sign, type SignOptions } from "./sign";
 import { createSigner, type Signer } from "./signer";
@@ -32,6 +43,14 @@ const failure = (promise: Promise<unknown>): Promise<PdfError> =>
     },
     error => error as PdfError,
   );
+
+function flattened(file: Uint8Array): PdfPage {
+  const pdf = loadPdf(file);
+
+  flattenForm(pdf);
+
+  return pdf.pages[0];
+}
 
 /** The parts of a signature that tests look at, and the bytes that it is for */
 function read(file: Uint8Array, name = "Signature1") {
@@ -108,6 +127,13 @@ describe("sign", () => {
     );
   });
 
+  // It was a RangeError
+  it("needs a valid date", async () => {
+    await expect(
+      sign(load(), await signerFrom("rsa"), { date: new Date("31/12/2026") }),
+    ).rejects.toThrow("The date has to be a valid Date, and cannot be an invalid one");
+  });
+
   it("says who has signed, when, where and why", async () => {
     const file = await sign(load(), await signerFrom("rsa"), {
       reason: "ตรวจรับงานแล้ว",
@@ -141,6 +167,90 @@ describe("sign", () => {
     expect(second.subarray(0, first.length)).toEqual(first);
     expect(read(second, "buyer").data).toEqual(read(first, "buyer").data);
     expect(read(second).dict?.text("Name")).toBe("Somchai");
+  });
+
+  // A font has only the letters that are used. The next letter wrote it again, in the part that was signed
+  it("stays valid if the document gets letters that its fonts did not have", async () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const signer = await signerFrom("rsa");
+    const font = loadFont(
+      makeTrueType([
+        { width: 500 },
+        { chars: "A", width: 600, box: [50, 0, 550, 500] },
+        { chars: "B", width: 600, box: [50, 0, 450, 500] },
+        { chars: "C", width: 600, box: [50, 0, 350, 500] },
+      ]),
+    );
+
+    for (const [i, name] of ["seller", "buyer"].entries()) {
+      addTextField(pdf, { name, page, x: 10, y: 10 + i * 30, width: 80, height: 20 }, { font });
+    }
+
+    fillForm(pdf, { seller: "A" });
+    await sign(pdf, signer, { allowedChanges: "forms" });
+    fillForm(pdf, { buyer: "BC" });
+
+    const file = await sign(pdf, signer);
+
+    expect((await checkSignatures(file)).map(({ isIntact }) => isIntact)).toEqual([true, true]);
+    expect(extractText(flattened(file)).text).toBe("A\nBC");
+  });
+
+  // The document continued with another font, because the first one is signed. Whoever opened the file later looked for
+  // the letters in only one of the two, so names lost letters
+  it("finds all letters of a font that got new ones after a signature", async () => {
+    const pdf = load();
+    const [page] = pdf.pages;
+    const signer = await signerFrom("rsa");
+    const font = loadFont(
+      makeTrueType([
+        { width: 500 },
+        { chars: "A", width: 600, box: [50, 0, 550, 500] },
+        { chars: "B", width: 600, box: [50, 0, 450, 500] },
+        { chars: "C", width: 600, box: [50, 0, 350, 500] },
+      ]),
+    );
+    const at = { page, x: 10, width: 80, height: 20 };
+
+    for (const [i, name] of ["seller", "buyer"].entries()) {
+      addTextField(pdf, { name, y: 10 + i * 30, ...at }, { font });
+    }
+
+    const box = addTextBoxAnnotation(page, { text: "A", x: 100, y: 10 }, { font, width: 90 });
+
+    fillForm(pdf, { seller: "A" });
+    await sign(pdf, signer, { allowedChanges: "comments" });
+    fillForm(pdf, { buyer: "BC" });
+    updateAnnotation(box, { contents: "CB" });
+
+    const file = await sign(pdf, signer);
+
+    for (const values of [{ buyer: "BC" }, { buyer: "B" }, { seller: "" }]) {
+      const warnings: string[] = [];
+      const again = loadPdf(file, { onWarning: ({ message }) => warnings.push(message) });
+
+      fillForm(again, values);
+      updateField(getTextField(again, "buyer"), { align: "right" });
+      updateAnnotation(
+        getAnnotations(again.pages[0]).find(({ type }) => type === "FreeText")!,
+        {
+          contents: "BC",
+        },
+      );
+
+      const { seller, buyer } = { seller: "A", buyer: "BC", ...values };
+      const whole = loadPdf(savePdf(again, { incremental: false }));
+
+      flattenPdf(whole);
+
+      const { text } = extractText(whole.pages[0]);
+
+      expect(text.split(/\s+/).toSorted()).toEqual(
+        [seller, buyer, "BC"].filter(Boolean).toSorted(),
+      );
+      expect(warnings.filter(message => !message.includes("signature"))).toEqual([]);
+    }
   });
 
   it("signs protected documents", async () => {

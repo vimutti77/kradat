@@ -1047,6 +1047,27 @@ describe("comments that are lines and shapes", () => {
   });
 });
 
+describe("annotations as options", () => {
+  // The color came along, but not the name, because a copy with "..." only has the own properties of an object
+  it("pass on who wrote them", () => {
+    const page = newPage();
+    const place = { x: 10, y: 10 };
+    const box = { ...place, width: 20, height: 10 };
+    const line = { from: place, to: { x: 50, y: 50 } };
+    const first = addNote(page, { contents: "One", ...place }, { author: "Mali", color: "#0f0" });
+
+    for (const next of [
+      addNote(page, { contents: "Two", ...place }, first),
+      addMarkup(page, box, first),
+      addLineAnnotation(page, line, first),
+      addRectangleAnnotation(page, box, first),
+      addTextBoxAnnotation(page, { text: "Three", ...place }, first),
+    ]) {
+      expect(next.author).toBe("Mali");
+    }
+  });
+});
+
 describe("answers to comments", () => {
   it("know what they answer", () => {
     const pdf = withAnnotations([

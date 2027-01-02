@@ -18,10 +18,20 @@ import { inch, mm } from "./page-size";
 import { addPage, movePage, removePage } from "./pages";
 import { protectPdf, unprotectPdf } from "./protect";
 import { savePdf } from "./save";
+import { updateInfo } from "./update-info";
 import { updatePage } from "./update-page";
 import { updatePdf } from "./update-pdf";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
+
+/** A document with a page, because one without cannot be opened by viewers */
+function newPdf(): PdfDocument {
+  const pdf = createPdf();
+
+  addPage(pdf);
+
+  return pdf;
+}
 
 /** The widths of the pages, which the tests use to tell them apart */
 const widths = (pdf: PdfDocument): number[] => pdf.pages.map(page => page.width);
@@ -59,7 +69,6 @@ describe("PdfDocument", () => {
 
     expect(pdf.pages).toHaveLength(0);
     expect(pdf.info.producer).toBe("kradat");
-    expect(reload(pdf).pages).toHaveLength(0);
   });
 
   it("loads an ArrayBuffer, too", () => {
@@ -83,7 +92,7 @@ describe("PdfDocument", () => {
   });
 
   it("has a direction", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     expect(pdf.direction).toBeUndefined();
     updatePdf(pdf, { direction: null });
@@ -107,7 +116,7 @@ describe("PdfDocument", () => {
   });
 
   it("has a language", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updatePdf(pdf, { language: "th" });
     expect(reload(pdf).language).toBe("th");
@@ -171,7 +180,7 @@ describe("pages", () => {
     expect(saved.catalog.dict("Pages")?.number("Count")).toBe(1);
 
     removePage(pdf, pdf.pages[0]);
-    expect(widths(reload(pdf))).toEqual([]);
+    expect(widths(pdf)).toEqual([]);
 
     addPage(pdf, { size: { width: 9, height: 9 } });
     expect(widths(reload(pdf))).toEqual([9]);
@@ -392,7 +401,7 @@ describe("pages", () => {
 
   // The pages are still in the file, and are looked for in damaged ones
   it("that were all removed do not come back", () => {
-    const pdf = loadPdf(makePdf({ objects: TREE }));
+    const pdf = loadPdf(makePdf({ objects: TREE }), { onError() {} });
 
     for (let i = 0; i < 3; i++) {
       removePage(pdf, pdf.pages[0]);
@@ -769,6 +778,31 @@ describe("protection", () => {
     expect(loadPdf(savePdf(opened)).protection).toBeUndefined();
   });
 
+  // Without XMP metadata, there was nothing to read, and nobody heard of it
+  it("can leave the metadata readable", () => {
+    const [messages, pdf] = [[] as string[], loadTree()];
+
+    updateInfo(pdf, { title: "Readable title" });
+    protectPdf(pdf, { userPassword: "open", plainMetadata: true });
+    expect(textOf(savePdf(pdf))).toContain("Readable title");
+
+    updateInfo(pdf, { title: "Other title" });
+    expect(textOf(savePdf(pdf))).toContain("Other title");
+
+    const old = createPdf({ onError: ({ message }) => messages.push(message) });
+    const options = { userPassword: "open", plainMetadata: true, algorithm: "rc4-128" } as const;
+
+    protectPdf(old, options);
+    expect(messages).toEqual(["The metadata cannot be readable with the algorithm rc4-128"]);
+
+    // Whoever caught the error had a protected document anyway
+    const strict = createPdf();
+
+    expect(() => protectPdf(strict, options)).toThrow("rc4-128");
+    addPage(strict);
+    expect(textOf(savePdf(strict))).not.toContain("/Encrypt");
+  });
+
   it("cannot change in an update", () => {
     const pdf = loadTree();
 
@@ -844,7 +878,7 @@ describe("save", () => {
 
 describe("objects", () => {
   it("are there for everything else", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     pdf.catalog.set("Data", new PdfStream(new PdfDict({ A: 1 }), bytesOf("data")));
 

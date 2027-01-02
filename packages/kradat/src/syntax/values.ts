@@ -7,6 +7,7 @@
 
 import { formatDate, parseDate } from "./date";
 import { PdfError } from "./errors";
+import { reporterOf, textFrom } from "./options";
 import { decodeText, encodeText } from "./text-string";
 
 /**
@@ -61,6 +62,10 @@ export class PdfName {
   }
 }
 
+const ESCAPE = "\u001b";
+/** Escape characters, alone or around the code of a language (7.9.2.2) */
+const ESCAPES = new RegExp(`(${ESCAPE}[a-z]{2}(?:[a-z]{2})?${ESCAPE})|${ESCAPE}`, "gi");
+
 /** A string of bytes: text, or binary data such as a signature. */
 export class PdfString {
   declare private readonly kind: "string";
@@ -78,7 +83,11 @@ export class PdfString {
    * @param text The text of the string
    */
   static ofText(text: string): PdfString {
-    return new PdfString(encodeText(text));
+    const given =
+      typeof text === "string" ? text : textFrom(text, "text of a string", reporterOf());
+
+    // Between two of them, viewers hide the text, such as in lines that somebody copied from a terminal
+    return new PdfString(encodeText(given.replace(ESCAPES, "$1")));
   }
 
   /**

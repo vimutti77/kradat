@@ -1,19 +1,30 @@
 import { countCalls, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { setTargetStandards } from "../standards/target-standards";
 import { formatDate, parseDate } from "../syntax/date";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream } from "../syntax/values";
 import { deflate } from "../syntax/zlib";
-import { createPdf } from "./create";
+import { createPdf, type CreatePdfOptions } from "./create";
 import type { PdfDocument } from "./document";
 import { getInfoEntry, getXmpProperties, setInfoEntry, updateXmpProperties } from "./info-entries";
 import { loadPdf } from "./load";
+import { addPage } from "./pages";
 import { savePdf } from "./save";
 import { updateInfo } from "./update-info";
 import { Xmp } from "./xmp";
 
 const reload = (pdf: PdfDocument): PdfDocument => loadPdf(savePdf(pdf));
+
+/** A document with a page, because one without cannot be opened by viewers */
+function newPdf(options?: CreatePdfOptions): PdfDocument {
+  const pdf = createPdf(options);
+
+  addPage(pdf);
+
+  return pdf;
+}
 
 const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- a comment -->
@@ -49,7 +60,7 @@ const xmpOf = (pdf: PdfDocument): string => {
 
 describe("info", () => {
   it("is written and read", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
     const date = new Date("2026-12-28T10:30:00Z");
 
     updateInfo(pdf, { title: "ใบกำกับภาษี" });
@@ -75,7 +86,7 @@ describe("info", () => {
 
   it("tells that a keyword with a comma is several ones", () => {
     const told: string[] = [];
-    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const pdf = newPdf({ onWarning: ({ message }) => told.push(message) });
 
     updateInfo(pdf, { keywords: ["one", "two words"] });
     expect(told).toEqual([]);
@@ -87,8 +98,33 @@ describe("info", () => {
     ]);
   });
 
+  // It became a text, which PDF does not allow for this entry, and dates were wrong in the XMP metadata
+  it("can be what the file had", () => {
+    const source = newPdf();
+
+    updateInfo(source, { title: "One", created: new Date("2026-01-02T03:04:05Z") });
+    // They need the XMP metadata
+    setTargetStandards(source, ["PDF/A-2b"]);
+
+    const pdf = reload(source);
+    const dict = pdf.objects.trailer.dict("Info")!;
+
+    dict.set("Trapped", PdfName.of("True"));
+
+    for (const name of ["Trapped", "CreationDate"]) {
+      setInfoEntry(pdf, { name, value: getInfoEntry(pdf, name)! });
+    }
+
+    expect(dict.name("Trapped")).toBe("True");
+    expect(getXmpProperties(pdf, "http://ns.adobe.com/xap/1.0/").CreateDate).toBe(
+      "2026-01-02T03:04:05Z",
+    );
+    setInfoEntry(pdf, { name: "Trapped", value: "False" });
+    expect(dict.name("Trapped")).toBe("False");
+  });
+
   it("is removed by null", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updateInfo(pdf, { title: "x" });
     updateInfo(pdf, { title: null, keywords: [], created: null });
@@ -102,8 +138,8 @@ describe("info", () => {
   });
 
   it("can be that of another document", () => {
-    const pdf = createPdf();
-    const other = createPdf();
+    const pdf = newPdf();
+    const other = newPdf();
 
     updateInfo(other, { title: "Bill", keywords: ["one"], created: new Date(0) });
     updateInfo(pdf, { title: "x", subject: "y" });
@@ -118,7 +154,7 @@ describe("info", () => {
 
   it("does not have keywords that are no texts", () => {
     const told: string[] = [];
-    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const pdf = newPdf({ onError: ({ message }) => told.push(message) });
 
     updateInfo(pdf, { keywords: ["one"] });
 
@@ -171,7 +207,7 @@ describe("info", () => {
   });
 
   it("can make XMP metadata of what is there", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updateInfo(pdf, { title: "ก" });
     updateInfo(pdf, { created: new Date("2026-01-02T03:04:05Z") });
@@ -188,7 +224,7 @@ describe("info", () => {
 
   // What is read can be written back, and that changes nothing. It lost the titles in other languages
   it("keeps a title in several languages if it is set to what it is", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updateInfo(pdf, { title: "Hello" });
     pdf.info.createXmp();
@@ -210,7 +246,7 @@ describe("info", () => {
 
   // The metadata has each author apart, and the property all of them in one text. They became one author
   it("keeps several authors if they are set to what they are", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updateInfo(pdf, { author: "Mali" });
     pdf.info.createXmp();
@@ -231,7 +267,7 @@ describe("info", () => {
   });
 
   it("can have the properties of a standard", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
     const namespace = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
     const set = (values: Record<string, string>) =>
       updateXmpProperties(pdf, { namespace, prefix: "fx", description: "Factur-X <1>", values });
@@ -261,7 +297,7 @@ describe("info", () => {
   // "Doe, Jane" and "Roe" were one text, as if there were three, and two languages were "Hello, Hallo"
   it("has lists of texts, and the text of the usual language", () => {
     const warnings: string[] = [];
-    const pdf = createPdf({ onWarning: ({ message }) => warnings.push(message) });
+    const pdf = newPdf({ onWarning: ({ message }) => warnings.push(message) });
     const namespace = "urn:own";
     const own = { namespace, prefix: "own", description: "Own" };
     const list = (kind: string, ...items: string[]) =>
@@ -325,7 +361,7 @@ describe("info", () => {
   // It stopped the program in production, although a wrong `pdf.info.title` does not
   it("leaves a property as it is that is set to something wrong", () => {
     const told: string[] = [];
-    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const pdf = newPdf({ onError: ({ message }) => told.push(message) });
     const own = { namespace: "urn:own", prefix: "own", description: "Own" };
     const wrong = { A: ["a", 1], B: 6, C: 5 } as unknown as Record<string, string>;
 
@@ -347,7 +383,7 @@ describe("info", () => {
   // took the place of the history when somebody wrote them back
   it("does not take structures for texts, and knows addresses", () => {
     const told: string[] = [];
-    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const pdf = newPdf({ onWarning: ({ message }) => told.push(message) });
     const own = { namespace: "urn:own", prefix: "own", description: "Own" };
     const source = [
       '<o:History><rdf:Seq><rdf:li o:action="saved" o:when="today"/></rdf:Seq></o:History>',
@@ -391,7 +427,7 @@ describe("info", () => {
 
   // They came to the end each time, so a signed file got new metadata although it says the same
   it("stays in its order if a property is set again", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
     const setFor = (name: string, value = "1"): void =>
       updateXmpProperties(pdf, {
         namespace: `urn:${name}`,
@@ -429,7 +465,7 @@ describe("info", () => {
   });
 
   it("does not take properties that XML cannot have", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
     const properties = { namespace: "a:b", prefix: "p", description: "", values: {} };
 
     expect(() => updateXmpProperties(pdf, { ...properties, prefix: "a b" })).toThrow("a b");
@@ -442,7 +478,7 @@ describe("info", () => {
 
   // With another prefix, the title was another one in the metadata than in the document
   it("does not take properties that Kradat writes itself, whatever their prefix is", () => {
-    const pdf = createPdf();
+    const pdf = newPdf();
 
     updateInfo(pdf, { title: "One" });
 

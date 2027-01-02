@@ -31,6 +31,11 @@ export interface ImageData {
   orientation?: number;
   /** Pixels per inch, if the file says so */
   dpi?: number;
+  /**
+   * What pixels are missing. The file ends too early and is `cut`, or it is `damaged`. Or `perhaps` some are missing: only
+   * somebody who reads the pixels of a JPEG file would know
+   */
+  missing?: "cut" | "damaged" | "perhaps";
 }
 
 /**
@@ -293,8 +298,16 @@ const DEVICES: Record<string, readonly [kind: string, components: number]> = {
  * PDF files cannot have it.
  */
 export function componentsOfProfile(data: Uint8Array, device = ""): number | undefined {
-  const text = (at: number) => String.fromCharCode(...data.subarray(at, at + 4));
   const [kind, components] = DEVICES[device] ?? [];
 
-  return text(36) === "acsp" && data[8] <= 4 && text(16) === kind ? components : undefined;
+  return kind && kindOfProfile(data) === kind ? components : undefined;
+}
+
+/** What colors a profile is for, such as `RGB `. Undefined if PDF files cannot have it (table 67). */
+export function kindOfProfile(data: Uint8Array): string | undefined {
+  const text = (at: number) => String.fromCharCode(...data.subarray(at, at + 4));
+
+  return text(36) === "acsp" && data[8] <= 4 && /^(?:scnr|mntr|prtr|spac)$/.test(text(12))
+    ? text(16)
+    : undefined;
 }

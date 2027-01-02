@@ -3,7 +3,7 @@ import type { Form } from "../forms/form";
 import { chainOf, nameOf } from "../forms/form-objects";
 import { DrawingContext } from "../graphics/context";
 import { ObjectCopier, SharedObjects } from "../syntax/copy";
-import { PdfDict, PdfString, type PdfValue } from "../syntax/values";
+import { PdfDict, PdfRef, PdfString, type PdfValue } from "../syntax/values";
 import { FontCache } from "../text/read-glyphs";
 import type { AttachedFiles } from "./attachments";
 import type { forgetObjects } from "./forget-objects";
@@ -57,6 +57,13 @@ function leftOut(dict: PdfDict): PdfValue | undefined {
 const isBead = (dict: PdfDict | undefined): boolean =>
   dict !== undefined && ["N", "V", "R"].every(key => dict.has(key));
 
+interface KnownCopiers {
+  /** The one that knows all pages that came along */
+  last: ObjectCopier;
+  /** With and without `keepPieceInfo`, because apps can use both in turn */
+  all: Map<boolean, { copier: ObjectCopier; revision: number }>;
+}
+
 /** What the pages of a document share. */
 export class DocumentContext extends DrawingContext {
   list!: PageList;
@@ -77,10 +84,7 @@ export class DocumentContext extends DrawingContext {
   forgetObjects: typeof forgetObjects | undefined;
 
   /** Remember what was copied from other documents */
-  private readonly copiers = new WeakMap<
-    DocumentContext,
-    { copier: ObjectCopier; revision: number }
-  >();
+  private readonly copiers = new WeakMap<DocumentContext, KnownCopiers>();
 
   /** What came from other documents, for all of them together */
   private readonly shared = new SharedObjects(this.objects);
@@ -138,29 +142,44 @@ export class DocumentContext extends DrawingContext {
   }
 
   /**
-   * What copies objects of another document to this one.
+   * What copies objects of another document to this one. For pages, use `copierFor()`, which knows their layers.
    *
-   * @param keepPieceInfo See the option of `addPagesFrom()`
+   * @param options.keepPieceInfo See the option of `addPagesFrom()`
+   * @param options.isNew Whether something else than the content has changed since the last time
    */
-  copierFrom(source: DocumentContext, keepPieceInfo = false): ObjectCopier {
+  copierFrom(
+    source: DocumentContext,
+    { keepPieceInfo = false, isNew = false }: { keepPieceInfo?: boolean; isNew?: boolean } = {},
+  ): ObjectCopier {
     source.finish();
 
+    const { revision } = source;
     const known = this.copiers.get(source);
+    const all: KnownCopiers["all"] = isNew || !known ? new Map() : known.all;
+    let copier = all.get(keepPieceInfo)?.copier;
 
     // What was copied before can have changed, such as a font that has more letters now
-    if (known?.revision === source.revision && known.copier.keepPieceInfo === keepPieceInfo) {
-      return known.copier;
+    if (!copier || all.get(keepPieceInfo)?.revision !== revision) {
+      copier = new ObjectCopier(
+        source.objects,
+        this.objects,
+        ({ value }) => (value instanceof PdfDict ? leftOut(value) : undefined),
+        this.shared,
+      );
+      copier.keepPieceInfo = keepPieceInfo;
+      all.set(keepPieceInfo, { copier, revision });
     }
 
-    const copier = new ObjectCopier(
-      source.objects,
-      this.objects,
-      ({ value }) => (value instanceof PdfDict ? leftOut(value) : undefined),
-      this.shared,
-    );
+    // Links to pages that came along before still lead to them
+    for (const { ref } of known && known.last !== copier ? source.list.pages : []) {
+      const copy = known!.last.copyOf(ref);
 
-    copier.keepPieceInfo = keepPieceInfo;
-    this.copiers.set(source, { copier, revision: source.revision });
+      if (copy instanceof PdfRef && copy.value) {
+        copier.assign(ref, copy);
+      }
+    }
+
+    this.copiers.set(source, { last: copier, all });
 
     return copier;
   }

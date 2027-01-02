@@ -1,4 +1,13 @@
-import { bytesOf, makeJpeg, makePdf, makeTrueType, streamSource, textOf } from "@kradat/test-utils";
+import {
+  bytesOf,
+  joinTables,
+  makeJpeg,
+  makePdf,
+  makeTrueType,
+  streamSource,
+  textOf,
+  trueTypeTables,
+} from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addNote } from "../annotations/add-comments";
@@ -17,7 +26,8 @@ import { drawText, layoutText } from "../graphics/draw-text";
 import type { Gradient } from "../graphics/gradient";
 import { Matrix, type Point } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
-import { createStamp } from "../graphics/stamp";
+import { createStamp, type PdfStamp } from "../graphics/stamp";
+import { drawSvg } from "../svg/draw-svg";
 import { decodeStream } from "../syntax/filters";
 import { PdfDict, PdfName, PdfStream, PdfString, type PdfValue } from "../syntax/values";
 import { extractText } from "../text/extract-text";
@@ -113,6 +123,31 @@ function endsOf(draw: (canvas: Canvas) => void): number[] {
   return endsIn(page.dict.dict("Resources"), new Matrix(1, 0, 0, -1, 0, 100));
 }
 
+describe("Letters with several colors", () => {
+  // They were drawn in one color, and nobody heard of it
+  it("are a warning, once for each font", () => {
+    const glyphs = [
+      { name: ".notdef", width: 500 },
+      { chars: "a", width: 500, box: [0, 0, 500, 500] as [number, number, number, number] },
+      { chars: "😀", width: 900, box: [0, 0, 900, 900] as [number, number, number, number] },
+    ];
+    // One glyph with one layer: number 2
+    const COLR = [0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1];
+    const font = loadFont(joinTables({ ...trueTypeTables(glyphs), COLR }));
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ code, message }) => told.push(`${code}: ${message}`) });
+    const page = addPage(pdf);
+
+    drawText(page, { text: "a", x: 0, y: 0 }, { font });
+    expect(told).toEqual([]);
+    drawText(page, { text: "a 😀", x: 0, y: 20 }, { font: [font, "Helvetica"] });
+    drawText(page, { text: "😀", x: 0, y: 40 }, { font });
+    expect(told).toEqual([
+      "unsupported: Kradat cannot draw the colors that the font TestFont has for 😀",
+    ]);
+  });
+});
+
 describe("Shapes", () => {
   it("are black without a color", () => {
     expect(drawn(page => drawRectangle(page, { x: 10, y: 20, width: 30, height: 40 }))).toEqual([
@@ -120,6 +155,29 @@ describe("Shapes", () => {
       "10 20 30 40 re",
       "f",
     ]);
+  });
+
+  it("are dots if lines have no length, but round or square ends", () => {
+    // PDF.js showed nothing, and PDF has no square dots
+    const at = { x: 20, y: 30 };
+    const dot = (cap?: "round" | "square"): string[] => [
+      drawn(page => drawLine(page, { from: at, to: at }, { cap, strokeWidth: 10 })).slice(-2)[0],
+      drawn(page => drawPath(page, "M20 30z", { cap, stroke: "#000", strokeWidth: 10 })).slice(
+        -2,
+      )[0],
+      drawn(page =>
+        drawSvg(page, {
+          svg: `<svg width="99" height="99"><path d="M20 30h0" stroke="red" stroke-width="10"
+            stroke-linecap="${cap ?? "butt"}"/></svg>`,
+          x: 0,
+          y: 0,
+        }),
+      ).find((line, i, lines) => lines[i + 1] === "S") as string,
+    ];
+
+    expect(dot("round")).toEqual(Array(3).fill("20.01 30 l"));
+    expect(dot("square")).toEqual(Array(3).fill("20.01 30 l"));
+    expect(dot()).toEqual(["20 30 l", "h", "20 30 l"]);
   });
 
   it("have an area and a line", () => {
@@ -639,6 +697,23 @@ describe("Text on a page", () => {
       "2 Ts",
       "(three) Tj",
       "ET",
+    ]);
+  });
+
+  // The outline is a text object of its own, and the rise stayed for it and everything after it
+  it("raises only the letters that have a rise", () => {
+    const outline = { stroke: "#f00" } as const;
+    const lines = drawn(page =>
+      drawText(
+        page,
+        { text: ["a", { text: "2", rise: 4 }, { text: "b", outline }, "c"], x: 0, y: 0 },
+        { fontSize: 10, baseline: true },
+      ),
+    );
+
+    expect(lines.filter(line => /(Ts|Tj|BT|ET)$/.test(line))).toEqual([
+      ...["BT", "(a) Tj", "4 Ts", "(2) Tj", "0 Ts", "ET"],
+      ...["BT", "(b) Tj", "ET", "BT", "(c) Tj", "ET"],
     ]);
   });
 
@@ -1317,6 +1392,21 @@ describe("Stamps", () => {
     expect(contentOf(saved.pages[0])[3]).toBe("2 0 0 -2 10 120 cm");
   });
 
+  // No viewer could show it, and flattening or redacting it had no end
+  it("cannot contain themselves", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onError: ({ message }) => told.push(message) });
+    const [a, b] = [0, 1].map(() => createStamp(pdf, { width: 100, height: 50 }));
+    const drawIn = (canvas: PdfStamp, stamp: PdfStamp) => drawStamp(canvas, { stamp, x: 0, y: 0 });
+
+    drawIn(b, a);
+    expect(told).toEqual([]);
+    drawIn(a, a);
+    drawIn(a, b);
+    expect(told).toEqual([...Array.from({ length: 2 }, () => "A stamp cannot contain itself")]);
+    expect(a.ref.value instanceof PdfStream && textOf(a.ref.value.data)).not.toContain("Do");
+  });
+
   it("can be drawn on after they were used", () => {
     const pdf = createPdf();
     const stamp = createStamp(pdf, { width: 100, height: 50 });
@@ -1508,6 +1598,52 @@ describe("Drawing pages", () => {
     drawPage(sheet, { page: again, x: 0, y: 0 });
     expect(told).toHaveLength(1);
     expect(extractText(loadPdf(savePdf(pdf)).pages[0]).text).toBe("Rome");
+  });
+
+  // The first drawing was used again, so the second one showed what had been cropped since then
+  it("shows what is left of a page if it was cropped since the last time", () => {
+    for (const isOther of [false, true]) {
+      const source = createPdf();
+      const page = addPage(source, { size: { width: 200, height: 100 } });
+      const pdf = isOther ? createPdf() : source;
+      const boxOf = (): number[] | undefined => {
+        const sheet = addPage(pdf);
+
+        drawPage(sheet, { page, x: 0, y: 0 });
+        sheet.context.settle();
+
+        const [name] = sheet.dict.dict("Resources")!.dict("XObject")!.keys();
+
+        return sheet.dict.dict("Resources")?.dict("XObject")?.stream(name)?.dict.numbers("BBox");
+      };
+
+      drawText(page, { text: "secret", x: 100, y: 0 });
+      expect(boxOf()).toEqual([0, 0, 200, 100]);
+      updatePage(page, { cropBox: { x: 0, y: 0, width: 50, height: 100 } });
+      expect(boxOf()).toEqual([0, 0, 50, 100]);
+      updatePage(page, { cropBox: null });
+      expect(boxOf()).toEqual([0, 0, 200, 100]);
+    }
+  });
+
+  // It only looked for them the first time
+  it("tells of links that were added since the last time", () => {
+    const told: string[] = [];
+    const pdf = createPdf({ onWarning: ({ message }) => told.push(message) });
+    const [page, sheet] = [addPage(pdf), addPage(pdf)];
+    const draw = () => drawPage(sheet, { page, x: 0, y: 0 });
+
+    draw();
+    expect(told).toEqual([]);
+    addLink(page, {
+      area: { x: 10, y: 10, width: 50, height: 20 },
+      target: { url: "https://example.com" },
+    });
+    draw();
+    draw();
+    expect(told).toEqual([
+      "drawPage() draws a page without its links, so nothing happens when somebody clicks on them. To add them again, use addLink()",
+    ]);
   });
 
   it("shows a page as it is at that time", () => {

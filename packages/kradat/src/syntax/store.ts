@@ -3,7 +3,7 @@
 import { ascii, find, sameBytes } from "./bytes";
 import { PdfError } from "./errors";
 import { decodeStream } from "./filters";
-import { type FileObject, readObject, readPackedIndex } from "./objects";
+import { type FileObject, ObjectReader, PackedReader, readObject } from "./objects";
 import { Reader } from "./reader";
 import { findObjects, type FoundObjects } from "./recover";
 import { Security } from "./security";
@@ -41,10 +41,11 @@ const IN_TRAILER = ["Root", "Info", "ID"];
 /** Values nested deeper than this contain themselves */
 const MAX_DEPTH = 1000;
 
-interface PackedObjects {
-  data: Uint8Array;
-  index: Array<[num: number, pos: number]>;
-}
+/**
+ * What is needed to read another object, such as the length of a stream, is a number, and needs little itself. With more
+ * than these, the file has a stream for the length of a stream, and so on: that is no length, whatever is in it
+ */
+const MAX_NEEDED = 10;
 
 interface OpenOptions {
   password?: string;
@@ -68,7 +69,7 @@ export class ObjectStore implements RefTarget {
   private readonly refOfValue = new WeakMap<object, PdfRef>();
   private readonly loading = new Set<number>();
   /** Object streams that are unpacked, by number */
-  private readonly packed = new Map<number, PackedObjects>();
+  private readonly packed = new Map<number, PackedReader>();
   private nextNum = 1;
   /** Numbers that did not come from the file */
   private readonly added = new Set<number>();
@@ -76,6 +77,10 @@ export class ObjectStore implements RefTarget {
   private fileSize = Infinity;
   /** All objects in the file, looked for when a position is wrong */
   private found?: FoundObjects;
+  /** While Kradat looks for them */
+  private search?: { isFirst: boolean; isEnough: boolean };
+  /** Reads those of the file that is the source now */
+  private objects?: ObjectReader;
 
   /** @internal */
   static create(): ObjectStore {
@@ -160,7 +165,7 @@ export class ObjectStore implements RefTarget {
     }
 
     // An object that needs itself to be read, such as a stream whose length is inside of it
-    if (this.loading.has(num)) {
+    if (this.loading.has(num) || this.loading.size > MAX_NEEDED) {
       return null;
     }
 
@@ -330,6 +335,7 @@ export class ObjectStore implements RefTarget {
   rebase(source: SourceFile): void {
     this.source = { ...source, trailer: copyOf(source.trailer) };
     this.found = undefined;
+    this.objects = undefined;
     this.packed.clear();
     this.reserve(source);
     this.useSize(this.nextNum);
@@ -500,6 +506,7 @@ export class ObjectStore implements RefTarget {
 
   private reset(): void {
     this.source = undefined;
+    this.objects = undefined;
     this.security = undefined;
     this.loaded.clear();
     this.packed.clear();
@@ -521,7 +528,7 @@ export class ObjectStore implements RefTarget {
       return this.readPacked(num, entry);
     }
 
-    const object = this.readPlain(num, entry.pos);
+    const object = this.readPlain(num, entry);
 
     if (!object) {
       return null;
@@ -537,20 +544,36 @@ export class ObjectStore implements RefTarget {
     return this.source?.trailer.ref("Encrypt")?.num === num;
   }
 
-  private readPlain(num: number, pos: number): FileObject | undefined {
+  private readPlain(
+    num: number,
+    { pos, limit }: XrefEntry & { type: "plain" },
+  ): FileObject | undefined {
     if (!this.source) {
       return undefined;
     }
 
-    const { bytes } = this.source;
-    const object = readObject(bytes, pos, this.fileRef);
+    const { bytes, entries } = this.source;
 
-    if (object?.num === num) {
+    if (limit !== undefined) {
+      return readObject(bytes, pos, this.fileRef, limit);
+    }
+
+    this.objects ??= new ObjectReader(bytes, entries.values(), this.fileRef);
+
+    const object = this.objects.read(num, pos);
+
+    if (object) {
       return object;
     }
 
     // The position is wrong. Look where the object really is
-    this.found ??= findObjects(bytes, this.fileRef);
+    if (this.search?.isFirst) {
+      this.search.isEnough = false;
+
+      return undefined;
+    }
+
+    this.found ??= this.findAll(bytes);
 
     const actual = this.found.objects.get(num);
 
@@ -558,35 +581,61 @@ export class ObjectStore implements RefTarget {
       return undefined;
     }
 
-    this.source.entries.set(num, actual);
+    if (!this.search) {
+      entries.set(num, actual);
+    }
 
-    return readObject(bytes, actual.pos, this.fileRef);
+    return readObject(bytes, actual.pos, this.fileRef, actual.limit);
+  }
+
+  /**
+   * Find out where the objects really are. The streams on the way need their lengths, which are objects at wrong places as
+   * well. Each of them began a search of its own, inside of the others. So the first search does without these
+   * lengths, and the second one knows where they are.
+   */
+  private findAll(bytes: Uint8Array): FoundObjects {
+    const read = [this.loaded, this.packed];
+    const before = read.map(objects => new Set(objects.keys()));
+    const find = (isFirst: boolean): FoundObjects => {
+      this.search = { isFirst, isEnough: true };
+
+      const found = findObjects(bytes, this.fileRef);
+
+      // What was read meanwhile can be missing, or be from a wrong place
+      for (const [i, objects] of read.entries()) {
+        for (const num of [...objects.keys()]) {
+          if (!before[i].has(num)) {
+            objects.delete(num);
+          }
+        }
+      }
+
+      return found;
+    };
+
+    this.found = find(true);
+
+    const found = this.search?.isEnough ? this.found : find(false);
+
+    this.search = undefined;
+
+    return found;
   }
 
   private readPacked(num: number, entry: XrefEntry & { type: "packed" }): PdfValue {
-    const { data, index } = this.unpack(entry.stream);
-    const [, pos] =
-      index[entry.index]?.[0] === num
-        ? index[entry.index]
-        : (index.find(([packed]) => packed === num) ?? []);
-
-    return pos === undefined ? null : new Reader(data, pos, { ref: this.fileRef }).value();
+    return this.unpack(entry.stream).read(num, entry.index);
   }
 
-  private unpack(num: number): PackedObjects {
+  private unpack(num: number): PackedReader {
     let objects = this.packed.get(num);
 
     if (!objects) {
       const stream = this.source?.entries.get(num)?.type === "plain" ? this.read(num) : null;
 
-      if (stream instanceof PdfStream) {
-        const { data } = decodeStream(stream);
-
-        objects = { data, index: readPackedIndex(data, stream.dict) };
-      } else {
-        objects = { data: new Uint8Array(0), index: [] };
-      }
-
+      objects =
+        stream instanceof PdfStream
+          ? new PackedReader(decodeStream(stream).data, stream.dict, this.fileRef)
+          : new PackedReader(new Uint8Array(0), new PdfDict(), this.fileRef);
       this.packed.set(num, objects);
     }
 

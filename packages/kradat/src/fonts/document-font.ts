@@ -47,6 +47,8 @@ export interface DocumentFont {
   encode(glyph: number, text: string): GlyphCode;
   /** Bring the objects of the document up to date. */
   write(): void;
+  /** Leave the objects as they are from now on. Glyphs that come later get others. */
+  seal(): void;
 }
 
 /** The fonts of a document that kradat writes. */
@@ -82,6 +84,16 @@ export class DocumentFonts {
       font.write();
     }
   }
+
+  /**
+   * Leave the fonts as they are now, because a signature is for them. A font with more glyphs would be a change of everything
+   * that is drawn with it.
+   */
+  seal(): void {
+    for (const font of this.fonts.values()) {
+      font.seal();
+    }
+  }
 }
 
 const name = (text: string): PdfName => PdfName.of(text);
@@ -101,6 +113,7 @@ function isInFile(font: PdfValue): boolean {
 /** What a font looks like, for viewers that have to show another one (9.8) */
 function describe(fontName: string, metrics: FileMetrics, flags: number): PdfDict {
   const round = (value: number) => Math.round(value);
+  const [ascent, descent, lineGap] = [metrics.ascent, metrics.descent, metrics.lineGap].map(round);
 
   return new PdfDict({
     Type: name("FontDescriptor"),
@@ -108,8 +121,10 @@ function describe(fontName: string, metrics: FileMetrics, flags: number): PdfDic
     Flags: flags | (metrics.fixedPitch ? 1 : 0) | (metrics.italicAngle ? 64 : 0),
     FontBBox: metrics.bbox.map(round),
     ItalicAngle: metrics.italicAngle,
-    Ascent: round(metrics.ascent),
-    Descent: round(metrics.descent),
+    Ascent: ascent,
+    Descent: descent,
+    // From one line to the next. Without it, a form field would have other lines after somebody opens the file again
+    Leading: lineGap > 0 ? ascent - descent + lineGap : undefined,
     CapHeight: round(metrics.capHeight),
     XHeight: round(metrics.xHeight),
     StemV: metrics.stemV,
@@ -139,6 +154,10 @@ class OldFont implements DocumentFont {
 
   write(): void {
     // It is complete
+  }
+
+  seal(): void {
+    // Nothing changes it
   }
 }
 
@@ -185,6 +204,12 @@ class StandardDocumentFont implements DocumentFont {
   write(): void {
     for (const part of this.parts) {
       part.write();
+    }
+  }
+
+  seal(): void {
+    for (const part of this.parts) {
+      part.seal();
     }
   }
 
@@ -272,6 +297,10 @@ class StandardFontPart {
     return code;
   }
 
+  seal(): void {
+    this.spare.length = 0;
+  }
+
   write(): void {
     if (this.differences.size === 0) {
       return;
@@ -326,9 +355,68 @@ class StandardFontPart {
 
 /** A font with its file: two bytes for each glyph (9.7) */
 class EmbeddedFont implements DocumentFont {
-  readonly ref: PdfRef;
   readonly codeSize = 2;
   readonly isMissing = false;
+
+  /** After a signature, it is in the document once more, for the text that comes then */
+  private readonly parts: EmbeddedFontPart[];
+
+  constructor(
+    private readonly objects: ObjectStore,
+    private readonly font: Font,
+  ) {
+    this.parts = [new EmbeddedFontPart(objects, font, font.subset)];
+  }
+
+  get ref(): PdfRef {
+    return this.usual.ref;
+  }
+
+  encode(glyph: number, text: string): GlyphCode {
+    const { usual } = this;
+    const known = usual.codeOf(glyph, text);
+    const part = known === undefined ? this.open : usual;
+
+    return { ref: part.ref, code: known ?? part.codeOf(glyph, text) ?? 0 };
+  }
+
+  /** The one for whole texts, because forms and text boxes only name a single font. */
+  private get usual(): EmbeddedFontPart {
+    return this.font.subset ? this.open : this.parts[0];
+  }
+
+  /** The one that can get glyphs */
+  private get open(): EmbeddedFontPart {
+    const last = this.parts[this.parts.length - 1];
+
+    if (last.canGrow) {
+      return last;
+    }
+
+    const next = new EmbeddedFontPart(this.objects, this.font, true);
+
+    this.parts.push(next);
+
+    return next;
+  }
+
+  write(): void {
+    for (const part of this.parts) {
+      part.write();
+    }
+  }
+
+  seal(): void {
+    for (const part of this.parts) {
+      part.isSealed = true;
+    }
+  }
+}
+
+class EmbeddedFontPart {
+  readonly ref: PdfRef;
+  /** Whether it stays as it is, and has no codes for other glyphs */
+  isSealed = false;
 
   private readonly file: TrueTypeFont;
   private readonly dict: PdfDict;
@@ -347,6 +435,8 @@ class EmbeddedFont implements DocumentFont {
   constructor(
     objects: ObjectStore,
     private readonly font: Font,
+    /** Whether it only has the glyphs that are used */
+    private readonly isSubset: boolean,
   ) {
     const { file } = font;
 
@@ -382,7 +472,7 @@ class EmbeddedFont implements DocumentFont {
     });
     this.ref = objects.add(this.dict);
 
-    if (!font.subset) {
+    if (!isSubset) {
       this.useAllGlyphs();
     }
   }
@@ -400,31 +490,35 @@ class EmbeddedFont implements DocumentFont {
     }
   }
 
-  encode(glyph: number, text: string): GlyphCode {
-    return { ref: this.ref, code: this.codeOf(glyph, text) };
+  /** Whether other glyphs can get a code. There are two bytes for one, and font files count their glyphs with two */
+  get canGrow(): boolean {
+    return !this.isSealed && this.glyphs.length < 0xffff;
   }
 
-  private codeOf(glyph: number, text: string): number {
-    if (!this.font.subset) {
-      if (!this.texts.has(glyph)) {
+  /** The code for a glyph. Undefined if it has none, and cannot get one anymore. */
+  codeOf(glyph: number, text: string): number | undefined {
+    if (!this.isSubset && glyph !== 0) {
+      if (!this.texts.has(glyph) && !this.isSealed) {
         this.texts.set(glyph, text);
         this.isWritten = false;
       }
 
-      return glyph;
+      if (this.texts.get(glyph) === text) {
+        return glyph;
+      }
     }
 
-    // A glyph that stands for two texts gets two codes, so that copied text is right
-    let codes = this.codes.get(glyph);
-
-    if (!codes) {
-      codes = new Map();
-      this.codes.set(glyph, codes);
-    }
-
+    // A glyph that stands for two texts gets two codes, so that copied text is right. In Arabic fonts, letters that look
+    // the same at the start of a word share one, such as "ي" and "ی"
+    const codes = this.codes.get(glyph) ?? new Map<string, number>();
     let code = codes.get(text);
 
     if (code === undefined) {
+      if (!this.canGrow) {
+        return undefined;
+      }
+
+      this.codes.set(glyph, codes);
       code = glyph === 0 ? 0 : this.glyphs.push(glyph) - 1;
       codes.set(text, code);
       this.isWritten = false;
@@ -443,7 +537,7 @@ class EmbeddedFont implements DocumentFont {
     }
 
     const { file, glyphs, font } = this;
-    const tag = font.subset ? `${subsetTag(glyphs)}+` : "";
+    const tag = this.isSubset ? `${subsetTag(glyphs)}+` : "";
     const baseFont = name(tag + font.name);
     const data = file.cff ? subsetCff(file.cff, glyphs) : subsetTrueType(file, glyphs);
 

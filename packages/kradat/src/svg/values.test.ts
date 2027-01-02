@@ -117,6 +117,68 @@ describe("Colors", () => {
     expect(rgb("hsl(0, 50%, 75%)")).toEqual({ rgb: [0.875, 0.625, 0.625] });
   });
 
+  // What Chrome draws for them, from 0 to 255
+  it("can be in newer spaces of colors", () => {
+    for (const [text, ...rgb] of [
+      ["oklch(0.7 0.15 150)", 76, 184, 106],
+      ["OKLCH(62.3% 0.214 259.815deg)", 43, 127, 255],
+      ["oklab(60% 40% -20%)", 188, 79, 172],
+      ["oklch(none 0.1 20)", 1, 0, 0],
+      ["lab(29.2345% 39.3825 20.0664)", 125, 35, 41],
+      ["lch(52.2345% 72.2 56.2)", 198, 93, 6],
+      ["lch(50% 100% 0.5turn)", 0, 158, 115],
+      ["hwb(30 25% 25%)", 191, 128, 64],
+      ["hwb(0 80% 80%)", 128, 128, 128],
+      ["color(display-p3 1 0.5 0)", 255, 118, 0],
+      ["color(srgb 0.2 40% 0.6)", 51, 102, 153],
+      ["color(srgb-linear 0.2 0.4 0.6)", 124, 170, 203],
+      ["color(xyz-d65 0.3 0.4 0.2)", 139, 182, 107],
+      ["color(xyz-d50 0.3 0.4 0.2)", 122, 184, 127],
+      // Screens cannot show these
+      ["oklch(70% 0.4 30)", 255, 0, 0],
+      ["lab(50 40 59.5)", 191, 87, 0],
+      ["oklch(1.2 0.1 20)", 255, 229, 227],
+    ] as const) {
+      const { color, opacity } = colorOf(text) ?? {};
+      const parts = (color as { rgb: number[] } | undefined)?.rgb;
+
+      expect([text, ...(parts ?? []).map(part => Math.round(part * 255))]).toEqual([text, ...rgb]);
+      expect(opacity).toBe(1);
+    }
+
+    expect(colorOf("oklab(0.5 none none / 40%)")?.opacity).toBe(0.4);
+    expect(colorOf("oklab(0.5 none none / none)")?.opacity).toBe(0);
+  });
+
+  it("are the ones for light backgrounds", () => {
+    const { color } = colorOf("rgb(255, 0, 51)")!;
+
+    expect(colorOf("light-dark(rgb(255, 0, 51), #fff)")?.color).toEqual(color);
+    expect(colorOf("light-dark(light-dark(rgb(255, 0, 51), red), blue)")?.color).toEqual(color);
+    expect(
+      colorOf(" light-dark( rgb(255, 0, 51) , light-dark(red, rgb(0, 0, 0)) ) ")?.color,
+    ).toEqual(color);
+
+    // They need two colors, as in all browsers. With one of them, it was that color
+    for (const text of [
+      ...["light-dark()", "light-dark(red)", "light-dark(red, )", "light-dark(, red)"],
+      ...["light-dark(red, blue, green)", "light-dark(light-dark(red, blue))"],
+      ...["light-dark(light-dark(red), blue)", "light-dark(red, blue) green"],
+    ]) {
+      expect([text, colorOf(text)]).toEqual([text, undefined]);
+    }
+  });
+
+  // Each of them was looked for in all of the rest, so that this took minutes
+  it("can be in each other without an end", () => {
+    const count = 30_000;
+
+    expect(colorOf("light-dark(".repeat(count))).toBeUndefined();
+    expect(colorOf(`${"light-dark(".repeat(count)}red${", blue)".repeat(count)}`)?.color).toEqual(
+      colorOf("red")!.color,
+    );
+  });
+
   it("can be none", () => {
     for (const text of [
       "",
@@ -126,7 +188,13 @@ describe("Colors", () => {
       "#12345",
       "rgb(1, 2)",
       "hsl(1)",
-      "lab(1 2 3)",
+      "lab(1 2)",
+      "lab(a b c)",
+      "oklch(% 1 2)",
+      "oklch(from red l c h)",
+      "color(rec2020 1 0 0)",
+      "color(constructor 1 0 0)",
+      "constructor(1 2 3)",
     ]) {
       expect(colorOf(text)).toBeUndefined();
     }

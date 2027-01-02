@@ -14,6 +14,7 @@ export class RemovedAnnotations {
 
   add(ref: PdfRef, page: PdfDict): void {
     this.pages.set(ref, [...(this.pages.get(ref) ?? []), page]);
+    this.context.tags?.removed();
   }
 
   /** Remove the objects of those that are on no page anymore. */

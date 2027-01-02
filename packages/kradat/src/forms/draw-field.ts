@@ -28,7 +28,7 @@ import { formatNumber } from "./number-format";
 import { type PdfButton, textFor } from "./push-button";
 import type { PdfTextField } from "./text-field";
 import type { PdfCheckbox, PdfRadioGroup } from "./toggle-fields";
-import { drawWidget, pictureAt, setContent } from "./widget-look";
+import { boxAround, drawWidget, markContent, pictureAt, setContent } from "./widget-look";
 
 /** What is in one of the places of a field */
 export type Content = (frame: Frame, widget: PdfDict) => Drawing;
@@ -247,25 +247,50 @@ export function isOnlyInFile(field: PdfField, text: string): boolean {
     widgets.length > 0 &&
     !widgets.some(isWithoutLook) &&
     (field.entry("RV") !== undefined ||
-      widgets.some(widget => !canWrite(lookFor(field, text, widget).fonts, text)))
+      widgets.some(widget => {
+        const own = field.fonts ?? listOf(namedFont(field, widget, text));
+
+        return !canWrite(chooseFonts(text, own, field.form.fonts), text);
+      }))
   );
 }
 
-/** How to write a text in one of the places. */
+const listOf = (font: Font | undefined): readonly Font[] => (font ? [font] : []);
+
+/** The font that the file has for a text in one of the places */
+function namedFont(field: PdfField, widget: PdfDict, text: string): Font | undefined {
+  const { fonts, objects } = field.form;
+
+  return fontIn(objects, objects.textStyleOf(chainAt(field, widget)).font, widget, text, fonts);
+}
+
+/** How to write a text in one of the places. Tells if that is another font than before, which nobody asked for. */
 function lookFor(
   field: PdfField,
   text: string,
   widget: PdfDict,
   look: NewLook = {},
 ): FieldTextLook {
-  const { objects, fonts } = field.form;
+  const { form } = field;
+  const { objects } = form;
   const chain = chainAt(field, widget);
-  const { font, size, color } = objects.textStyleOf(chain);
+  const { size, color } = objects.textStyleOf(chain);
   const align = valueIn(chain, "Q") ?? objects.dict?.number("Q");
-  const named = (): Font[] => [fontIn(objects, font, widget)].filter(item => item !== undefined);
+  const given = look.fonts ?? field.fonts;
+  const named = given ? undefined : namedFont(field, widget, text);
+  const fonts = chooseFonts(text, given ?? listOf(named), form.fonts);
+
+  // Files often have only the letters of a font that they use. Others of it would stand out in the middle of a word
+  if (named && form.fonts.length === 0 && !fonts.includes(named) && canWrite(fonts, text)) {
+    const message =
+      `The field "${field.name}" has another font now, because the font ${named.name} in the file does not have all ` +
+      "letters of its text. To choose the font, use setFormFonts()";
+
+    objects.context.warn(new PdfError("invalid-use", message), [`font of fields: ${named.name}`]);
+  }
 
   return {
-    fonts: chooseFonts(text, look.fonts ?? field.fonts ?? named(), fonts),
+    fonts,
     size: look.size === undefined ? size : look.size * objects.scaleAt(widget),
     color: look.color ?? color,
     align: look.align ?? ALIGNS[typeof align === "number" ? align : 0] ?? "left",
@@ -409,18 +434,23 @@ function drawStates(
     color,
     size,
   };
-  const off = looks?.stream("Off");
+  const [on, off] = [looks?.stream(state), looks?.stream("Off")];
   // Many files say no colors, and have a box only in their drawings
   const box = off && !hasColors ? pictureAt(context, frame, off) : undefined;
+  // Some have it only around the sign. Then the field shows nothing without the sign, and that stays so
+  const boxOfSign = on && !off && !hasColors ? boxAround(context, frame, on) : undefined;
   const draw = (isOn: boolean) =>
     drawWidget(context, frame, stamp => {
-      if (box) {
-        drawObject(stamp, box, { x: 0, y: 0 });
+      if (boxOfSign ?? box) {
+        drawObject(stamp, (boxOfSign ?? box)!, { x: 0, y: 0 });
       } else {
         drawFrame(stamp, frame, isRound);
       }
 
-      if (isOn) {
+      if (boxOfSign) {
+        // The next change looks for the box again
+        markContent(stamp, () => drawMark(stamp, frame, look));
+      } else if (isOn) {
         drawMark(stamp, frame, look);
       }
     });
@@ -428,7 +458,10 @@ function drawStates(
   widget.set(
     "AP",
     new PdfDict({
-      N: new PdfDict({ [state]: draw(true), Off: off ?? draw(false) }),
+      N: new PdfDict({
+        [state]: draw(true),
+        Off: off ?? (boxOfSign ? undefined : draw(false)),
+      }),
     }),
   );
 }

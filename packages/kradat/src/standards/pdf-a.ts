@@ -8,6 +8,7 @@
  * layers and attachments (ISO 14289-1, 7.10, 7.11 and 7.21).
  */
 
+import { fileIn, nameIn } from "../annotations/attached-file";
 import { loadPdf } from "../document/load";
 import { contentStreams, joinContent, pageResources } from "../document/page-content";
 import type { PageEntry } from "../document/page-tree";
@@ -15,6 +16,7 @@ import type { CheckedDocument } from "../document/standards";
 import { textOfName } from "../fonts/glyph-names";
 import { type PdfFont, readFont, type ShownGlyph } from "../fonts/read-font";
 import { writeToUnicode } from "../fonts/to-unicode";
+import { kindOfProfile } from "../graphics/image";
 import { clearInterpolate, isOperator, readContent } from "../graphics/read-content";
 import { CHAR_CLASS, REGULAR } from "../syntax/chars";
 import { decodeStream } from "../syntax/filters";
@@ -75,7 +77,10 @@ const BOXES = ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"];
 const [MIN_SIDE, MAX_SIDE] = [3, 14_400];
 const MAX_STRING = 32_767;
 const MAX_NAME = 127;
-const MAX_INTEGER = 2 ** 31 - 1;
+const [MIN_INTEGER, MAX_INTEGER] = [-(2 ** 31), 2 ** 31 - 1];
+const MAX_INKS = 32;
+/** How many components the colors of each kind of profile have */
+const PROFILES: Record<string, number> = { GRAY: 1, "RGB ": 3, "Lab ": 3, CMYK: 4 };
 /** Letters that mean something else in each font, such as icons */
 const PRIVATE = /[\u{e000}-\u{f8ff}\u{f0000}-\u{ffffd}\u{100000}-\u{10fffd}]/u;
 /** Bit of `/Flags` of a font: its codes are glyphs, and not letters (9.8.2) */
@@ -258,7 +263,10 @@ export class ContentChecker {
         queue.push(...value.entries().map(([, item]) => item));
       } else if (value instanceof PdfString && value.bytes.length > MAX_STRING) {
         this.reportForArchive(`it has a text of more than ${MAX_STRING} bytes`);
-      } else if (Number.isInteger(value) && Math.abs(Number(value)) > MAX_INTEGER) {
+      } else if (
+        Number.isInteger(value) &&
+        (Number(value) > MAX_INTEGER || Number(value) < MIN_INTEGER)
+      ) {
         this.reportForArchive(`it has a number that is too large, ${Number(value)}`);
       } else if (value instanceof PdfName && nameBytes(value).length > MAX_NAME) {
         this.reportForArchive(`it has a name of more than ${MAX_NAME} bytes`);
@@ -338,9 +346,8 @@ export class ContentChecker {
   /** 6.8 */
   private checkAttachment(dict: PdfDict): void {
     const { objects, catalog } = this.document;
-    const files = dict.dict("EF")!;
-    const file = files.stream("UF") ?? files.stream("F");
-    const name = PdfString.ofText(dict.text("UF") || dict.text("F") || "file");
+    const file = fileIn(dict);
+    const name = PdfString.ofText(nameIn(dict) || "file");
 
     for (const key of ["F", "UF"]) {
       if (!dict.text(key)) {
@@ -805,8 +812,31 @@ export class ContentChecker {
       if (isName(family, "Indexed") || isName(family, "Pattern")) {
         this.checkColors(space[1], resources, depth + 1);
       } else if (isName(family, "Separation") || isName(family, "DeviceN")) {
+        const inks = deref(space[1]);
+
+        if (Array.isArray(inks) && inks.length > MAX_INKS) {
+          this.reportForArchive(`it has colors of more than ${MAX_INKS} inks`);
+        }
+
         this.checkColors(space[2], resources, depth + 1);
+      } else if (isName(family, "ICCBased")) {
+        this.checkProfile(deref(space[1]));
       }
+    }
+  }
+
+  /** 6.2.4.2 */
+  private checkProfile(profile: PdfValue | undefined): void {
+    if (!this.rules.archive || !(profile instanceof PdfStream) || this.visited.has(profile.dict)) {
+      return;
+    }
+
+    this.visited.add(profile.dict);
+
+    const kind = kindOfProfile(decodeStream(profile).data);
+
+    if (!kind || PROFILES[kind] !== profile.dict.number("N")) {
+      this.report("it has a color profile that is damaged, or that is for other colors");
     }
   }
 
@@ -899,6 +929,11 @@ export class ContentChecker {
       } else if (!isTold) {
         used.isIncomplete = true;
       }
+
+      // Also for text that nobody sees (ISO 19005-2, 6.2.11.8). In scans, all of it has one empty glyph
+      if (font.file && !font.hasGlyph(code, size)) {
+        this.reportGlyphs(font);
+      }
     }
 
     if (!isVisible || !font.file || visible.has(code)) {
@@ -908,10 +943,14 @@ export class ContentChecker {
     visible.add(code);
 
     if (!font.shows(code, size)) {
-      this.report(`${nameOf(font)} does not have all letters of the text`);
+      this.reportGlyphs(font);
     } else if (!font.vertical && Math.abs(font.widthInFile(code)! - glyph.advance) > 1) {
       this.report(`${nameOf(font)} has other widths in the font file than in the document`);
     }
+  }
+
+  private reportGlyphs(font: PdfFont): void {
+    this.report(`${nameOf(font)} does not have all letters of the text`);
   }
 
   /** The level "b" is for files where nobody knows the letters (6.2.11.7.1). */

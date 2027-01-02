@@ -4,10 +4,10 @@ import { describe, expect, it } from "bun:test";
 import { ContentWriter } from "./content";
 import { PathWriter, readPath } from "./path";
 
-function draw(use: (path: PathWriter) => void): string[] {
+function draw(use: (path: PathWriter) => void, dot?: number): string[] {
   const out = new ContentWriter();
 
-  use(new PathWriter(out));
+  use(new PathWriter(out, dot));
 
   return textOf(out.bytes).trim().split("\n");
 }
@@ -26,6 +26,26 @@ describe("Paths", () => {
       "0 7 l",
       "h",
     ]);
+  });
+
+  it("make a dot of a line without a length, which PDF.js leaves out", () => {
+    const dots = (path: string): string[] => draw(writer => writer.svg(path).end(), 0.02);
+
+    expect(dots("M20 20z")).toEqual(["20 20 m", "20.02 20 l"]);
+    expect(dots("M20 20h0")).toEqual(["20 20 m", "20 20 l", "20.02 20 l"]);
+    expect(dots("M20 20C20 20 20 20 20 20")).toContain("20.02 20 l");
+    expect(dots("M20 20zM30 30zl5 5")).toEqual([
+      ...["20 20 m", "20.02 20 l", "30 30 m", "30.02 30 l"],
+      ...["30 30 m", "35 35 l"],
+    ]);
+    // Not of a move alone, and not of lines that come back
+    expect(dots("M20 20M30 30")).toEqual(["20 20 m", "30 30 m"]);
+    expect(dots("M20 20h5h-5z")).toEqual(["20 20 m", "25 20 l", "20 20 l", "h"]);
+    // Closing twice made a dot at the start
+    expect(dots("M20 20h5v5zz")).toEqual(["20 20 m", "25 20 l", "25 25 l", "h"]);
+    expect(dots("M20 20C30 30 10 30 20 20")).toHaveLength(2);
+    // With flat ends, there is nothing to see
+    expect(svg("M20 20z")).toEqual(["20 20 m", "h"]);
   });
 
   it("go on from the start after closing", () => {

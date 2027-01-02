@@ -659,8 +659,11 @@ class Layout {
       let at = start;
 
       for (const { length } of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
-        widest = Math.max(widest, this.piece(paragraph, at, at + length).width);
+        const { width } = this.piece(paragraph, at, at + length);
+
         at += length;
+        // A line can end after it
+        widest = Math.max(widest, width + (at < end ? this.hyphenWidth(paragraph, at) : 0));
       }
     }
 
@@ -707,12 +710,44 @@ class Layout {
     let line = lineAt(start);
     /** Spaces at the end of the line so far. They count only if something follows */
     let space = 0;
+    /** The last place where the line can end, and what came after it */
+    let ending: { end: number; width: number; count: number } | undefined;
+    let waiting: Piece[] = [];
 
     const add = (piece: Piece) => {
       line.fragments.push(...piece.fragments);
       line.width += space + piece.width;
       line.end = piece.end;
       space = piece.space;
+      waiting.push(piece);
+
+      // In the middle of a word, only if its hyphen fits too
+      if (line.width + this.hyphenWidth(paragraph, line.end) <= width + TOLERANCE) {
+        ending = { end: line.end, width: line.width, count: line.fragments.length };
+        waiting = [];
+      }
+    };
+
+    /** The line until where it can end. The next one begins with what came after that */
+    const wrap = (next: number): Line => {
+      const ended = line;
+      const moved = ending ? waiting : [];
+
+      // Without such a place, the word is broken without a hyphen, as anywhere else
+      if (ending) {
+        ended.end = ending.end;
+        ended.width = ending.width;
+        ended.fragments.length = ending.count;
+        this.addHyphen(ended);
+      }
+
+      line = lineAt(moved.length > 0 ? moved[0].start : next);
+      space = 0;
+      ending = undefined;
+      waiting = [];
+      moved.forEach(add);
+
+      return ended;
     };
 
     const fits = (piece: Piece) => line.width + space + piece.width <= width + TOLERANCE;
@@ -722,11 +757,8 @@ class Layout {
     for (const text of breakLinesInParts(this.text.slice(start, end), this.plugins)) {
       const piece = this.piece(paragraph, at, at + text.length);
 
-      if (line.fragments.length > 0 && !fits(piece)) {
-        this.addHyphen(line);
-        yield line;
-        line = lineAt(at);
-        space = 0;
+      while (line.fragments.length > 0 && !fits(piece)) {
+        yield wrap(at);
       }
 
       if (fits(piece)) {
@@ -740,9 +772,7 @@ class Layout {
           const { length } = chars.slice(first, first + count).join("");
 
           if (line.fragments.length > 0) {
-            yield line;
-            line = lineAt(at);
-            space = 0;
+            yield wrap(at);
           }
 
           add(this.piece(paragraph, at, at + length));
@@ -800,19 +830,31 @@ class Layout {
     return low;
   }
 
+  /** The hyphen of a line that ends there, in the middle of a word. */
+  private hyphenAt(paragraph: Paragraph, end: number): Shaped | undefined {
+    return this.text[end - 1] === SOFT_HYPHEN
+      ? this.shape("-", this.runAt(end - 1).look.style, this.levelAt(paragraph, end - 1))
+      : undefined;
+  }
+
+  private hyphenWidth(paragraph: Paragraph, end: number): number {
+    return this.hyphenAt(paragraph, end)?.width ?? 0;
+  }
+
   /** The text of a line that ends in the middle of a word shows a hyphen there. */
   private addHyphen(line: Line): void {
-    if (this.text[line.end - 1] === SOFT_HYPHEN) {
-      const level = this.levelAt(line.paragraph, line.end - 1);
-      const { fragments, width } = this.shape("-", this.runAt(line.end - 1).look.style, level);
+    const hyphen = this.hyphenAt(line.paragraph, line.end);
+
+    if (hyphen) {
+      const [first] = hyphen.fragments;
 
       // The text has the character already
       line.fragments.push({
-        ...fragments[0],
+        ...first,
         text: "",
-        glyphs: fragments[0].glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN })),
+        glyphs: first.glyphs.map(glyph => ({ ...glyph, text: SOFT_HYPHEN })),
       });
-      line.width += width;
+      line.width += hyphen.width;
     }
   }
 

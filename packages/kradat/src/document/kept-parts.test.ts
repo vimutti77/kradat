@@ -1,6 +1,8 @@
 import { makePdf, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
+import { addLink } from "../annotations/add-link";
+import { getAnnotations, type PdfLink } from "../annotations/annotation";
 import { setTargetStandards } from "../standards/target-standards";
 import { decodeStream } from "../syntax/filters";
 import type { PdfName, PdfValue } from "../syntax/values";
@@ -80,6 +82,42 @@ describe("the private data of programs", () => {
     expect(hasPrivate(drawn)).toBe(0);
     // Who only opens and saves a file wants it as it was
     expect(hasPrivate(load())).toBe(1);
+  });
+
+  // Each of them began anew, so that the drawing was in the file again for each page
+  it("does not make a page that is drawn again come along again", () => {
+    const [source, target] = [load(), createPdf()];
+    const page = addPage(target);
+
+    for (const keepPieceInfo of [true, false, true, false]) {
+      addPagesFrom(target, source, { pages: [0], keepPieceInfo });
+      drawPage(page, { page: source.pages[0], x: 0, y: 0 });
+    }
+
+    const drawings = page.dict.dict("Resources")!.dict("XObject")!;
+
+    expect(new Set(drawings.entries().map(([, ref]) => ref)).size).toBe(1);
+  });
+
+  // Links look for the pages that came along before, whatever these brought with them
+  it("does not make links forget the pages that came along before", () => {
+    const warnings: string[] = [];
+    const [source, target] = [
+      createPdf(),
+      createPdf({ onWarning: ({ message }) => warnings.push(message) }),
+    ];
+    const pages = [0, 1, 2].map(() => addPage(source));
+
+    addLink(pages[2], { area: { x: 0, y: 0, width: 9, height: 9 }, target: { page: pages[1] } });
+
+    for (const [i, keepPieceInfo] of [true, false, true].entries()) {
+      addPagesFrom(target, source, { pages: [i], keepPieceInfo });
+    }
+
+    const [link] = getAnnotations(target.pages[2]) as PdfLink[];
+
+    expect(link.target?.page).toBe(target.pages[1]);
+    expect(warnings).toEqual([]);
   });
 });
 

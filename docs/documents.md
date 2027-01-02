@@ -159,16 +159,25 @@ const { pages, renamedFields } = k.addPagesFrom(pdf, k.loadPdf(file), { pages: [
 const part = k.extractPages(pdf, [0]);
 ```
 
-You can list a page twice, as in `[0, 1, 0]`. The index of a page that does not exist is always an error, also in
-production.
+You can list a page twice, as in `[0, 1, 0]`. To duplicate a page in its own document, use
+`addPagesFrom(pdf, pdf, { pages: [0] })`. The copy shares its images, fonts and layers with the original page. Bookmarks to this
+page are copied too, but attachments and all other bookmarks are not, because the document already has them.
+
+The index of a page that does not exist is always an error, also in production.
 
 This is what happens to everything that belongs to the pages:
 
-- **Links, comments, form fields, layers and bookmarks** come along. A link to a page that you left out does nothing,
-  and there is a warning.
-- **[Tags](accessibility.md#merge-and-split)** for screen readers come along too, unless you set `keepTags: false`.
+- **Links, comments, form fields and layers** come along. A link to a page that you left out does nothing, and there is a
+  warning. If you copy pages one by one, each layer comes along only once. If you change a layer in between, such as hide it,
+  the next pages get a layer of their own with the same name.
+- **Bookmarks** come along if they lead to one of the pages, together with the bookmarks above them. If you take all
+  pages, all bookmarks come along. To leave them out, set `keepBookmarks: false` in `addPagesFrom()`.
+- **[Tags](accessibility.md#merge-and-split)** for screen readers come along too. To leave them out, set
+  `keepTags: false` in `mergePdfs()` or `extractPages()`. `addPagesFrom()` copies them if the document that you add the
+  pages to has tags.
 - **Attachments** come along only if you take all pages, in any order. Otherwise, they are left out, and there is a
-  warning.
+  warning. To copy an attachment with its description and its other details, use `addAttachment(part, file, file)` for
+  each `file` from `getAttachments(pdf)`.
 - **[Signatures](signatures.md)** are left out with a warning, because they are only valid in the document that was
   signed.
 - **Private data of programs** (`PieceInfo`) is left out, unless you set `keepPieceInfo: true`. Programs such as
@@ -229,6 +238,9 @@ production:
 - The `userPassword` is given but has no value, such as `userPassword: process.env.PDF_PASSWORD` when that variable is
   not set.
 - Neither a password nor the `permissions` restrict anything.
+
+A password can have all letters, also Thai or Chinese ones. The older algorithms `aes-128` and `rc4-128` only support the
+letters of Western European languages. With other letters, there is always an error, because other programs could not open the file.
 
 To let everyone open the document, leave out the `userPassword`. If you leave out the `ownerPassword`, nobody can open
 the document as its owner.
@@ -309,7 +321,8 @@ Check the result before you send it to somebody, and keep these limits in mind:
 
 - **Other places:** `redact()` only changes the areas that you give it. The same name can also be in `pdf.info`, in
   `getBookmarks(pdf)`, in `getAttachments(pdf)`, in the alternative text of a picture, and in the name of the file.
-  `findText()` does not find text that is part of a picture.
+- **Text that is not on the page itself:** `findText()` does not find text in form fields, in comments, or in a picture.
+  Look for it in `getFormValues(pdf)` and `getAnnotations(page)`.
 - **Width of the gap:** the empty space shows how wide the text was, even if you write another `text` on it. With a list
   of names, people can find out which of them fit, as [a
   study](https://petsymposium.org/popets/2023/popets-2023-0069.pdf) shows. If that is a risk, make a new document with
@@ -318,8 +331,11 @@ Check the result before you send it to somebody, and keep these limits in mind:
   same.
 - **Unreadable pictures**, such as damaged ones, can only be removed as a whole. If a part of one is in the area, you
   get a `PdfError` during development, and nothing changes. In production, the whole picture is removed, with a warning.
-- **Invalid areas**, such as an `x` that is `NaN`, are always an error, also in production, and nothing is removed.
-  Otherwise, a name could stay in a file that you send away.
+- **Invalid areas**, such as an `x` that is `NaN` or a `width` of 0, are always an error, also in production, and nothing
+  is removed. Otherwise, a name could stay in a file that you send away.
+- **Rotated or cropped pages:** if you change the `rotation` or the `cropBox` of a page, the matches, lines, images and
+  comments that you found before are still at the right place. A box with your own numbers is not, because it always means
+  the page as it is now.
 - **Alternative text:** in documents with [tags](accessibility.md), a picture loses its alternative text if a part of
   the picture is removed, because the text could reveal what was there.
   [`setTargetStandards()`](accessibility.md#check-a-document-for-pdfua) finds pictures without one.
@@ -476,6 +492,7 @@ After some mistakes, Kradat can still finish the document:
 - [Links](annotations.md#add-links) in comments
 - Changes that a [signature](signatures.md#when-signatures-would-break) does not allow
 - Wrong values for [what you draw](drawing.md), pages, comments, form fields and attachments
+- A document without pages, which most viewers cannot open
 
 You want to notice such a mistake while you develop, but it should not stop your app later. So `NODE_ENV` decides what
 happens:
@@ -530,6 +547,7 @@ Kradat does with a wrong value when it continues:
 | The path of an SVG                                                          | Draws as much of it as it can read        |
 | A `clip`                                                                    | Cuts nothing off                          |
 | A damaged image or [SVG file](drawing.md#svg-files)                         | Leaves an empty space                     |
+| A PNG or SVG file that ends too early, such as after an interrupted upload  | Draws the part that is there              |
 | The size of a [pattern](drawing.md#patterns)                                | Draws the area without the pattern        |
 | A position that is not a number, or a shape without enough points           | Leaves it out                             |
 | `pdf.pageLabels` from a page that does not exist, or two from the same page | Leaves them out                           |
@@ -544,8 +562,10 @@ Kradat does with a wrong value when it continues:
 | A link or a bookmark that leads to a page that was removed                  | Leaves out the page                       |
 | A bookmark below one that was removed                                       | Leaves it out as well                     |
 | The name of a new field or attachment that is already taken                 | Adds a number, such as `a (2).txt`        |
+| An empty name of a layer or an attachment, or an empty title of a bookmark  | Leaves it empty                           |
 | `null`, or an empty text where a text is needed, such as `link: ""`         | Ignores the option                        |
 | Something else in place of a text, such as a number, `null` or `NaN`        | Writes the number as a text, or nothing   |
+| `NaN` or a number in place of something else, such as a list or an object   | Ignores the option                        |
 | A property such as `pdf.info.title`, or one of the XMP metadata             | Keeps the old one                         |
 
 **`null` and `undefined` are different.** Only `undefined` means that you leave something out. Data from a database
@@ -564,7 +584,7 @@ Some mistakes are always an error, also in production, because nobody would noti
 - An invalid area for [`redact()`](#redact-black-out-names-and-numbers)
 - Passwords, `permissions` and the `algorithm` of `protectPdf()`
 - The `as` of [`flattenLayers()`](drawing.md#remove-hidden-layers)
-- What [signatures](signatures.md) allow, and how they are checked
+- What [signatures](signatures.md) allow, and how they are checked, such as an invalid `date`
 - Values for form fields
 - The `data` of an attachment that is not a file
 - Anything that a function cannot work without, such as the files of `mergePdfs()`, the options of a dropdown, or the

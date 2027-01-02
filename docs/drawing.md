@@ -73,6 +73,10 @@ k.drawText(page, { text: "Total 合計", x: 40, y: 80 }, { font: ["Helvetica", j
 - TTF, OTF, TTC and WOFF files work. WOFF2 files need [one more step](#woff2-fonts).
 - Bold and italic letters have their own files, such as `NotoSansJP-Bold.ttf`, or are [all in one
   file](#variable-fonts).
+- **Emoji** have one color. If the font has several colors for a letter, Kradat draws its outline, and there is a warning.
+  Some fonts only have colored pictures and no outlines, such as Apple Color Emoji and many versions of Noto Color Emoji.
+  Kradat cannot draw their letters. Use [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji), or draw the
+  emoji as [an image](#images).
 
 #### Variable fonts
 
@@ -471,7 +475,7 @@ k.drawSvg(page, { svg: picture, x: 260, y: 40 }, { width: 80, rotate: 10 });
 <img src="images/svg.png" width="510" alt="A picture of mountains with a name, and a small one that is turned">
 
 `svg` can also be the bytes of a file. Without a `width` or a `height`, the drawing has the size that the file defines,
-where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes on the page.
+where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes on the page, before any `rotate`.
 
 - **To draw a file several times**, load it once with `loadSvg(file)`, and draw the result. For a drawing on every page,
   such as a letterhead, use [a stamp](#watermarks-logos-and-other-stamps). The document then stores the drawing only
@@ -480,13 +484,20 @@ where 96 pixels are an inch. `drawSvg()` returns the box that the drawing takes 
   `alt: "Water works of Chiang Mai"`, because they do not read the text inside the drawing. For a decorative drawing,
   use `alt: ""`.
 - **Icons** often have no color of their own. `color: "#06c"` sets the color for `currentColor`.
+- **A drawing for light and dark screens** gets the light colors, because paper is light. Style rules for `@media print`
+  apply too, as if a browser printed the file. Rules for `@media screen` do not.
 - **Fonts** are not part of an SVG file. Pass the fonts that it uses by their names:
   `fonts: { Inter: regular, "Inter bold": bold }`. All other text uses `font`, or Helvetica, Times or Courier by
   default, which only have Latin letters.
 
 `drawSvg()` supports shapes, gradients, patterns, clips, masks, markers, `<use>` and symbols, style sheets with
-variables, blending, and text, also along a path or from top to bottom. It draws embedded PNG, JPEG and SVG images. It
-leaves out:
+variables, blending, the background color of the file, lines that keep their width in a scaled drawing (`vector-effect`), and
+text, also along a path or from top to bottom. It draws embedded PNG, JPEG and SVG images.
+
+Colors can also be written with the newer functions of CSS, such as `oklch()`, `lab()` and `color(display-p3 …)`. If a color is
+too bright for normal screens, Kradat uses the color that these screens show instead.
+
+`drawSvg()` leaves out:
 
 - Filters, such as shadows and blur. The shape itself is drawn without the filter.
 - Images that are not embedded in the file. Kradat never loads anything from the web, so SVG files from people that you do
@@ -494,10 +505,15 @@ leaves out:
 - Embedded images in other formats. For WebP, use [the plugin](#webp-images).
 - HTML in the file (`foreignObject`), animations and scripts.
 - Letters with several colors, such as emoji.
+- Newer parts of CSS: mixed colors with `color-mix()`, formulas such as `calc()`, `clip-path` with a shape such as
+  `circle()`, `rotate`, `scale` and `translate` as properties, and the position or the size of a shape in a style sheet.
+- Lines above text (`overline`), and an image or a gradient as the background of the file.
+- Style rules with selectors or conditions that Kradat does not support, such as `:nth-of-type()` and
+  `@media (min-width: 600px)`.
 
-If a file has filters, HTML, or images and copies that would have to be loaded, there is a warning that names them. It
-is not an error, because everything else is drawn as usual. The warning goes to the console, or to `onWarning` with the
-code `unsupported`.
+If a file has such parts, there is a warning that names them. The warning goes to the console, or to `onWarning` with
+the code `unsupported`. It is not an error, because Kradat draws everything else as usual. There is no warning for
+animations, scripts, and rules that only matter on a screen, such as `:hover`.
 
 Files with the ending `.svgz` are compressed. Unpack them first, for example with `gunzipSync()` from `node:zlib`.
 
@@ -757,8 +773,8 @@ while (rest) {
 ```
 
 The `foot` appears once, below the last row. If it does not fit there, the last row moves to the next page with it, so
-that a total never stands alone. The only exception is a page with just one row. With `repeatFoot: true`, the foot
-appears at the end of each page.
+that a total never stands alone. The only exception is a page with just one row, or with rows that all share a cell. With
+`repeatFoot: true`, the foot appears at the end of each page.
 
 A row that does not fit moves to the next page as a whole, together with all rows that share a cell with it. Only rows
 that are too high for any page are split. With `splitRows: true`, Kradat splits rows wherever the page ends, which

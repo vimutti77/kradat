@@ -8,7 +8,7 @@
 
 import { contentStreams, joinContent, pageResources } from "../document/page-content";
 import type { PageEntry } from "../document/page-tree";
-import type { CheckedDocument } from "../document/standards";
+import { type CheckedDocument, NO_LANGUAGE, NO_TITLE } from "../document/standards";
 import { type Box, boxFromArray, intersect } from "../graphics/matrix";
 import { readContent } from "../graphics/read-content";
 import { isStandardType, standardType } from "../graphics/tags";
@@ -154,16 +154,13 @@ export class TagChecker {
     dictIn(catalog, "ViewerPreferences").set("DisplayDocTitle", true);
 
     if (!title) {
-      this.report("The document", "it has no title. Set it with updateInfo()");
+      this.report("The document", NO_TITLE);
     } else if (!document.readProperties(DUBLIN_CORE).title) {
       info.write({ Title: title });
     }
 
     if (!catalog.text("Lang")) {
-      this.report(
-        "The document",
-        'it does not say which language it is in. Set it with updatePdf(), such as to "en"',
-      );
+      this.report("The document", NO_LANGUAGE);
     }
 
     if (catalog.bool("NeedsRendering") || hasDynamicForm(catalog.dict("AcroForm"))) {

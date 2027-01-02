@@ -1,7 +1,7 @@
 /** Writes text that is laid out (ISO 32000-1, 9.4). */
 
 import type { LinkTarget } from "../annotations/target";
-import { directionOf } from "../fonts/bidi";
+import { directionOf, hasLettersToLeft, mirrorOf } from "../fonts/bidi";
 import { isInvisible, type ShapedGlyph } from "../fonts/shaping";
 import { type PdfArray, PdfDict, PdfName, type PdfRef, PdfString } from "../syntax/values";
 import type { Canvas, DrawingTarget } from "./canvas";
@@ -139,10 +139,15 @@ export function drawLayout(
   };
 
   for (const line of layout.lines) {
+    const isTurned = hasLettersToLeft(line.text);
+
     for (const fragment of line.fragments) {
       const ink = inkOf(canvas, fragment.style, gradients);
 
+      canvas.context.tellColors(fragment);
+
       if (!writer || fragment.style.outline !== outline || ink.fade !== fade) {
+        writer?.endRise();
         end();
         outline = fragment.style.outline;
         fade = ink.fade;
@@ -165,7 +170,9 @@ export function drawLayout(
         writer = new TextWriter(canvas, inside);
       }
 
-      writer.show(fragment, ink.fill, x + line.x + fragment.x, y + line.baseline);
+      const place = { x: x + line.x + fragment.x, y: y + line.baseline };
+
+      writer.show(isTurned ? fragment : asSeen(fragment), ink.fill, place);
     }
   }
 
@@ -320,10 +327,36 @@ const SPACE = 50;
 /**
  * Whether programs would not find the text of a word by looking at its glyphs: if there are
  * several glyphs for one character, or signs that are above or far from where the text goes on.
- * Chrome sorts such signs by their position, and gives them to the next letter or word.
+ * Chrome sorts such signs by their position, and gives them to the next letter or word. The people of
+ * a family in one picture can be in any order too.
  */
 const needsText = (word: readonly ShapedGlyph[]): boolean =>
-  word.some(({ text, x = 0, y = 0 }) => text === "" || y !== 0 || x < -SPACE);
+  word.some(
+    ({ text, x = 0, y = 0 }) => text === "" || text.endsWith("\u200d") || y !== 0 || x < -SPACE,
+  );
+
+/**
+ * A part of a line without letters that go to the left, such as "(12)" in Hebrew text. Programs
+ * read such a line from the left, so its brackets have to be what they look like there.
+ */
+function asSeen(fragment: TextFragment): TextFragment {
+  const { font, glyphs, direction } = fragment;
+
+  if (direction === "ltr") {
+    return fragment;
+  }
+
+  return {
+    ...fragment,
+    glyphs: glyphs.map(glyph => {
+      const other = mirrorOf(glyph.text.codePointAt(0) ?? 0);
+
+      return other !== undefined && font.file.glyphOf(other) === glyph.glyph
+        ? { ...glyph, text: String.fromCodePoint(other) }
+        : glyph;
+    }),
+  };
+}
 
 class TextWriter {
   private readonly out: ContentWriter;
@@ -353,8 +386,7 @@ class TextWriter {
   show(
     { glyphs, font, style, direction }: TextFragment,
     fill: TextInk["fill"],
-    x: number,
-    y: number,
+    { x, y }: Point,
   ): void {
     const { out } = this;
     const documentFont = this.canvas.context.fonts.get(font);
@@ -412,6 +444,14 @@ class TextWriter {
     }
 
     this.flush();
+  }
+
+  /** Before another one goes on. What is set here stays beyond the end of the text object (table 104) */
+  endRise(): void {
+    if (this.rise !== 0) {
+      this.out.op("Ts", 0);
+      this.rise = 0;
+    }
   }
 
   private use(font: PdfRef, size: number, rise: number): void {

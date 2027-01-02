@@ -103,6 +103,35 @@ describe("a file that says it follows a standard", () => {
     expect(warnings[0]).toContain("does not follow PDF/A-3u:\n- The document: it is protected");
   });
 
+  // Screen readers need both. The file still said that it follows PDF/UA
+  it("does not say it anymore without a title or a language that it had", () => {
+    const pdf = open('u:part="1"');
+
+    updateInfo(pdf, { title: "Bill" });
+    updatePdf(pdf, { language: "en" });
+
+    const file = savePdf(pdf);
+
+    for (const [problem, remove] of [
+      ["it has no title", (from: PdfDocument) => updateInfo(from, { title: null })],
+      [
+        "it does not say which language it is in",
+        (from: PdfDocument) => updatePdf(from, { language: null }),
+      ],
+    ] as const) {
+      const changed = loadPdf(file);
+
+      warnings = [];
+      remove(changed);
+      expect(claimsOf(savePdf(changed))).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(`PDF/UA-1:\n- The document: ${problem}`);
+    }
+
+    // One that never had them stays as it is. To correct it would be a change after a signature
+    expect(claimsOf(savePdf(open('u:part="1"')))).toEqual(["PDF/UA-1"]);
+  });
+
   it("is told about everything else that is new", () => {
     const changes: Record<string, (pdf: PdfDocument) => void> = {
       text: ({ pages: [page] }) => drawText(page, { text: "Hello", ...AT }, { font }),
@@ -166,8 +195,9 @@ describe("a file that says it follows a standard", () => {
 
     fillForm(pdf, { name: "Zoo" });
     expect(claimsOf(savePdf(pdf))).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("The font Helvetica is not embedded");
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('The field "name" has another font now');
+    expect(warnings[1]).toContain("The font Helvetica is not embedded");
   });
 
   it("is written without object streams if it is PDF/A-1", () => {

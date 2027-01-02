@@ -11,7 +11,7 @@ import { loadPdf, type LoadPdfOptions } from "../document/load";
 import { pageContent } from "../document/page-content";
 import { addPage, removePage } from "../document/pages";
 import { savePdf } from "../document/save";
-import { loadFont } from "../fonts/font";
+import { getStandardFont, loadFont } from "../fonts/font";
 import { PdfError } from "../syntax/errors";
 import { decodeStream } from "../syntax/filters";
 import { PdfName, PdfStream, PdfString } from "../syntax/values";
@@ -806,6 +806,27 @@ describe("the font of a field", () => {
     expect(shownIn(pdf)).toBe("CABLE");
   });
 
+  // Nobody heard that the text of a filled form looked different
+  it("is a warning if it is another one that nobody asked for", () => {
+    const told: string[] = [];
+    const onWarning = ({ message }: PdfError) => told.push(message);
+    const fill = (value: string, prepare: (pdf: PdfDocument) => void = () => {}) => {
+      const pdf = loadPdf(savePdf(withOwn(own())), { onWarning });
+
+      prepare(pdf);
+      fillForm(pdf, { a: value });
+
+      return told.splice(0);
+    };
+
+    expect(fill("CAB")).toEqual([]);
+    expect(fill("CABLE")).toEqual([
+      'The field "a" has another font now, because the font Own in the file does not have all letters of its text. ' +
+        "To choose the font, use setFormFonts()",
+    ]);
+    expect(fill("CABLE", pdf => setFormFonts(pdf, [getStandardFont("Courier")]))).toEqual([]);
+  });
+
   it("is followed by the fonts of the form for letters that it lacks", () => {
     const pdf = withFields([`/T(a)/FT/Tx${WIDGET}`]);
 
@@ -820,6 +841,26 @@ describe("the font of a field", () => {
     updateField(getTextField(pdf, "a"), { value: "ก 1" });
     expect(shownIn(pdf)).toBe("ก 1");
     expect(fontsOf(pdf, "a")).toHaveLength(2);
+  });
+
+  // The field already had a font with all letters, because it was filled in before. This font only had what the file knows
+  // of it, so that signs above Thai letters were at the wrong place, and what somebody chose for the form was not used
+  it("is one that was chosen for the form, also if what the field shows now has all letters", () => {
+    const pdf = withOwn(own());
+
+    setFormFonts(pdf, [getStandardFont("Courier")]);
+    fillForm(pdf, { a: "CABLE" });
+
+    for (const [fonts, name] of [
+      [[], "Courier"],
+      [[getStandardFont("Times-Roman")], "Times-Roman"],
+    ] as const) {
+      const loaded = loadPdf(savePdf(pdf));
+
+      setFormFonts(loaded, fonts);
+      fillForm(loaded, { a: "CABEL" });
+      expect(fontsOf(loaded, "a")).toEqual([name]);
+    }
   });
 
   it("does not have to have all letters, if the document goes on without them", () => {

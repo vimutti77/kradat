@@ -29,6 +29,10 @@ interface Rule {
 /** How often to compare an element with a part of a selector. Large maps need a million of them */
 const MAX_TESTS = 20_000_000;
 
+/** What people do with a page, how they like it, or for a file inside of an HTML element. A document has nothing of that */
+const FOR_USERS =
+  /::|:(?:active|any-link|focus|focus-visible|focus-within|host|hover|link|target|visited)\b/i;
+
 /** Of blocks in blocks. Each is read once more for every one around it */
 const MAX_DEPTH = 10;
 
@@ -41,10 +45,19 @@ export class StyleSheet {
   private readonly rules = new Map<string, Array<{ selector: Selector; rule: Rule }>>();
   private count = 0;
   private tests = 0;
+  /** Selectors and conditions that Kradat does not know. Their rules are left out */
+  readonly unknown = new Set<string>();
 
-  add(text: string): void {
-    // The signs around comments of HTML are allowed here, and mean nothing
-    this.read(withoutComments(text).replaceAll("<!--", " ").replaceAll("-->", " "));
+  /** @param media What it is for, such as `print` */
+  add(text: string, media = ""): void {
+    const isForPaper = isForPrint(media);
+
+    if (isForPaper) {
+      // The signs around comments of HTML are allowed here, and mean nothing
+      this.read(withoutComments(text).replaceAll("<!--", " ").replaceAll("-->", " "));
+    } else if (isForPaper === undefined) {
+      this.unknown.add(`@media ${media}`);
+    }
   }
 
   private read(text: string, depth = 0): void {
@@ -67,8 +80,23 @@ export class StyleSheet {
 
       if (!head.startsWith("@")) {
         this.addRule(head, { place: this.count++, declarations: parseDeclarations(block) });
-      } else if (depth < MAX_DEPTH && /^@media\s+(?:only\s+)?(?:all|print|screen)$/i.test(head)) {
-        this.read(block, depth + 1);
+
+        // Rules in rules, such as "& .red { … }"
+        const inner = findSign(block, 0, "{");
+
+        if (inner < block.length) {
+          this.unknown.add(block.slice(block.lastIndexOf(";", inner) + 1, inner).trim());
+        }
+      } else if (/^@media\b/i.test(head)) {
+        const isForPaper = isForPrint(head.slice("@media".length));
+
+        if (isForPaper && depth < MAX_DEPTH) {
+          this.read(block, depth + 1);
+        } else if (isForPaper === undefined) {
+          this.unknown.add(head);
+        }
+      } else if (/^@(?:container|layer|scope|supports)\b/i.test(head)) {
+        this.unknown.add(head);
       }
     }
   }
@@ -85,6 +113,8 @@ export class StyleSheet {
         } else {
           this.rules.set(selector.key, [{ selector, rule }]);
         }
+      } else if (!FOR_USERS.test(text)) {
+        this.unknown.add(text);
       }
     }
   }
@@ -153,6 +183,101 @@ export class StyleSheet {
 
     return false;
   }
+}
+
+/**
+ * Whether the conditions of a style sheet are true for a document, which is printed. Paper is light. Undefined if Kradat
+ * cannot say it, such as for the width of a window.
+ */
+export function isForPrint(conditions: string): boolean | undefined {
+  const answers = splitAt(conditions, ",").map(answerTo);
+
+  return answers.length === 0 || anyOf(answers);
+}
+
+/** True, false, or undefined if nobody can say it */
+type Answer = boolean | undefined;
+
+const anyOf = (answers: readonly Answer[]): Answer =>
+  answers.includes(true) ? true : answers.includes(undefined) ? undefined : false;
+
+const opposite = (answer: Answer): Answer => (answer === undefined ? undefined : !answer);
+
+const allOf = (answers: readonly Answer[]): Answer => opposite(anyOf(answers.map(opposite)));
+
+/** One condition, with others in brackets (https://www.w3.org/TR/mediaqueries-4/#mq-syntax) */
+function answerTo(condition: string): Answer {
+  const outer: Array<Array<string | { answer: Answer }>> = [];
+  let parts: Array<string | { answer: Answer }> = [];
+
+  for (const [word] of condition.toLowerCase().matchAll(/[()]|[^\s()]+/g)) {
+    if (word === "(") {
+      outer.push(parts);
+      parts = [];
+    } else if (word === ")") {
+      const answer = parts.every(part => typeof part === "string")
+        ? answerToFeature(parts.join(""))
+        : answerOf(parts);
+
+      parts = outer.pop() ?? [];
+      parts.push({ answer });
+    } else {
+      parts.push(word);
+    }
+  }
+
+  return outer.length > 0 ? undefined : answerOf(parts);
+}
+
+/** What the words between conditions make of their answers. Undefined if they are in the wrong places */
+function answerOf(parts: ReadonlyArray<string | { answer: Answer }>): Answer {
+  const [first, second] = parts;
+  // In front of a type, such as "print", it is for all that follows. Otherwise, it is only for the next one
+  const isForAll = (first === "not" || first === "only") && typeof second === "string";
+  const answers: Answer[] = [];
+  const words = new Set<string>();
+  let hasType = false;
+  let isNot = false;
+  let isNext = true;
+
+  for (const part of isForAll ? parts.slice(1) : parts) {
+    if (isNext && part === "not" && !isNot) {
+      isNot = true;
+    } else if (isNext) {
+      // Others are for something else than a document, such as "speech"
+      const answer = typeof part === "string" ? part === "print" || part === "all" : part.answer;
+
+      hasType ||= typeof part === "string";
+
+      answers.push(isNot ? opposite(answer) : answer);
+      isNot = false;
+      isNext = false;
+    } else if (part === "and" || part === "or") {
+      words.add(part);
+      isNext = true;
+    } else {
+      return undefined;
+    }
+  }
+
+  if (isNext || words.size > 1 || (hasType && words.has("or"))) {
+    return undefined;
+  }
+
+  const answer = words.has("or") ? anyOf(answers) : allOf(answers);
+
+  return isForAll && first === "not" ? opposite(answer) : answer;
+}
+
+function answerToFeature(feature: string): Answer {
+  const [name, value] = feature.split(":", 2);
+
+  if (name === "prefers-color-scheme") {
+    return value === undefined || value === "light";
+  }
+
+  // Nobody has said how they like a document, such as with fewer animations
+  return name.startsWith("prefers-") ? value === "no-preference" : undefined;
 }
 
 /** The next one of these signs that is not in quotes, and not in a block that starts before it. */

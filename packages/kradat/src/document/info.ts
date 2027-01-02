@@ -13,7 +13,7 @@ interface Entry {
   xmpValue: string | undefined;
 }
 
-const XMP_PROPERTIES: Record<string, XmpProperty> = {
+export const XMP_PROPERTIES: Record<string, XmpProperty> = {
   Title: { name: "dc:title", kind: "Alt" },
   Author: { name: "dc:creator", kind: "Seq" },
   Subject: { name: "dc:description", kind: "Alt" },
@@ -118,7 +118,7 @@ export class PdfInfo {
       Object.entries(entries).map(([name, value]) => ({
         name,
         value: value instanceof Date ? formatDate(value) : value,
-        xmpValue: value instanceof Date ? formatXmpDate(value) : value,
+        xmpValue: value instanceof Date ? formatXmpDate(value) : xmpValueOf(name, value),
       })),
     );
   }
@@ -133,7 +133,15 @@ export class PdfInfo {
     }
 
     for (const { name, value } of entries) {
-      dict.set(name, value === undefined ? undefined : PdfString.ofText(value));
+      // What was read can be written back. This is the only entry that has to be a name (14.3.3)
+      if (value === undefined || dict.name(name) !== value) {
+        const isName = name === "Trapped";
+
+        dict.set(
+          name,
+          value === undefined ? undefined : isName ? PdfName.of(value) : PdfString.ofText(value),
+        );
+      }
     }
 
     const { xmp } = this;
@@ -215,7 +223,7 @@ export class PdfInfo {
 
     // Callers have the stream as well, and can give it other data
     if (!this.read || !sameBytes(this.read.data, data)) {
-      this.read = { data, xmp: Xmp.parse(decodeXml(data)) };
+      this.read = { data, xmp: parseXmp(data) };
     }
 
     return this.read.xmp;
@@ -233,11 +241,8 @@ export class PdfInfo {
     );
     const entries = Object.keys(XMP_PROPERTIES).flatMap(name => {
       const value = this.get(name);
-      const date = name.endsWith("Date") ? parseDate(value) : undefined;
 
-      return value === undefined
-        ? []
-        : [{ name, value, xmpValue: date ? formatXmpDate(date) : value }];
+      return value === undefined ? [] : [{ name, value, xmpValue: xmpValueOf(name, value) }];
     });
 
     this.catalog.set("Metadata", this.objects.add(stream));
@@ -245,6 +250,15 @@ export class PdfInfo {
     this.writeAll(entries);
   }
 }
+
+/** What XMP metadata has for an entry. Dates are written in another way there. */
+function xmpValueOf(name: string, value: string | undefined): string | undefined {
+  const date = name.endsWith("Date") ? parseDate(value) : undefined;
+
+  return date ? formatXmpDate(date) : value;
+}
+
+export const parseXmp = (data: Uint8Array): Xmp => Xmp.parse(decodeXml(data));
 
 /** XMP is UTF-8 nearly always, but can be UTF-16. */
 function decodeXml(bytes: Uint8Array): string {

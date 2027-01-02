@@ -154,7 +154,7 @@ export const pluginsOf = (given: readonly PdfPlugin[], reporter: Reporter): PdfP
       return [];
     }
 
-    return [optionsOf(plugin, reporter)];
+    return [optionsOf(plugin, reporter, { name: "only text" })];
   });
 
 const isPromise = (value: unknown): boolean => typeof Object(value).then === "function";

@@ -38,6 +38,8 @@ const SCRIPTS: ReadonlyArray<readonly [tag: string, letters: RegExp]> = [
 
 const ZERO_WIDTH_NON_JOINER = 0x200c;
 const ZERO_WIDTH_JOINER = 0x200d;
+/** Emoji, and the colors of skin after them */
+const PICTURE = /[\p{Extended_Pictographic}\p{Emoji_Modifier}]/u;
 
 /**
  * The vowel "am" of Thai and Lao: a ring above the letter, and the vowel "aa" behind it
@@ -126,7 +128,7 @@ export class OpenTypeShaper {
     direction: TextDirection,
   ): ShapedGlyph[] {
     const isTurned = direction === "rtl";
-    const letters = this.lettersOf(text, start, end);
+    const letters = this.lettersOf(text, { start, end }, direction);
 
     if (script === "thai" && this.usesOldForms) {
       useOldForms(this.font, letters);
@@ -192,7 +194,11 @@ export class OpenTypeShaper {
   }
 
   /** The characters to look for in the font, in the order that they are drawn. */
-  private lettersOf(text: string, start: number, end: number): Letter[] {
+  private lettersOf(
+    text: string,
+    { start, end }: Pick<Run, "start" | "end">,
+    direction: TextDirection,
+  ): Letter[] {
     const { font } = this;
     const letters: Letter[] = [];
     let at = start;
@@ -205,6 +211,14 @@ export class OpenTypeShaper {
       if (am?.every(part => font.glyphOf(part))) {
         addVowelAm(letters, am, at, next);
       } else if (codePoint === ZERO_WIDTH_JOINER) {
+        const last = letters.at(-1);
+
+        // Without it, people would copy several pictures instead of one. In text from right to left,
+        // the first picture is drawn last, and would be joined to the wrong one
+        if (last && direction === "ltr" && PICTURE.test(String.fromCodePoint(last.codePoint))) {
+          last.end = next;
+        }
+
         // It makes one picture of several, if the font has a glyph for it
         if (font.glyphOf(codePoint)) {
           letters.push({ codePoint, start: next, end: next });

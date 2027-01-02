@@ -16,7 +16,10 @@ const RIGHT_TO_LEFT =
 export const isTurned = (text: string): boolean =>
   RIGHT_TO_LEFT.test(text) && directionOf(text) === "rtl";
 
-/** The direction that most letters of a page have: from -1, all to the right, to 1, all to the left */
+/**
+ * The direction that most letters of a page have: from -1, all to the right or none at all, to 1,
+ * all to the left
+ */
 export function balanceOf(glyphs: ReadonlyArray<{ text: string }>): number {
   const counts = new Map<string, number>();
 
@@ -35,7 +38,7 @@ export function balanceOf(glyphs: ReadonlyArray<{ text: string }>): number {
     }
   }
 
-  return all === 0 ? 0 : (2 * turned) / all - 1;
+  return all === 0 ? -1 : (2 * turned) / all - 1;
 }
 
 /**
@@ -118,10 +121,12 @@ function distanceTo(sign: PlacedGlyph, letter: PlacedGlyph | undefined): number 
  * @param balance That of the page
  */
 export function toReadingOrder(line: GlyphLine, balance: number): GlyphLine {
-  if (!RIGHT_TO_LEFT.test(joinText(line.glyphs))) {
+  // Without letters that go to the left on the page, nothing is turned
+  if (balance === -1) {
     return line;
   }
 
+  const hasLetters = RIGHT_TO_LEFT.test(joinText(line.glyphs));
   // Columns and cells are texts of their own
   const cells: LineGlyph[][] = [[]];
 
@@ -135,7 +140,7 @@ export function toReadingOrder(line: GlyphLine, balance: number): GlyphLine {
 
   const ordered = cells.map(cell => cellInOrder(cell, balance));
 
-  return { ...line, glyphs: (balance > 0 ? ordered.reverse() : ordered).flat() };
+  return { ...line, glyphs: (hasLetters && balance > 0 ? ordered.reverse() : ordered).flat() };
 }
 
 /** How a text can be read */
@@ -151,11 +156,13 @@ function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[]
   const clusters = clustersOf(glyphs);
   const texts = clusters.map(joinText);
 
-  if (!texts.some(isTurned)) {
+  const reading = texts.some(isTurned) ? findReading(texts, balance) : turnedAround(texts, balance);
+
+  if (!reading) {
     return [...glyphs];
   }
 
-  const { order, texts: read } = findReading(texts, balance);
+  const { order, texts: read } = reading;
 
   return percentBehind(
     order.map((at, i) => {
@@ -165,6 +172,29 @@ function cellInOrder(glyphs: readonly LineGlyph[], balance: number): LineGlyph[]
       return read[i] === texts[at] ? cluster : [{ ...cluster[0], text: read[i] }];
     }),
   ).flat();
+}
+
+/**
+ * How to read a cell without letters from right to left, such as "(12)" in a table in Hebrew. Files that name the
+ * character of a bracket, and not what it looks like, have ")12(" there. Undefined if it is read
+ * from the left.
+ */
+function turnedAround(texts: readonly string[], balance: number): Reading | undefined {
+  if (!texts.some(isMirrored) || hasPairs(texts)) {
+    return undefined;
+  }
+
+  const isInBrackets = CLOSING.includes(texts[0]) && OPENING.includes(texts.at(-1)!);
+  const isFromLeft = balance <= 0 || texts.some(text => /\p{L}/u.test(text));
+
+  // Lines of a text from the left can be "12) and the second part (13"
+  if (isFromLeft && !isInBrackets) {
+    return undefined;
+  }
+
+  const reading = settle(texts, "rtl", false, levelsIn(texts, "rtl"));
+
+  return hasPairs(reading.texts) ? reading : undefined;
 }
 
 const isMirrored = (text: string): boolean =>
@@ -187,8 +217,16 @@ const UNUSUAL = 0.5;
 function findReading(texts: readonly string[], balance: number): Reading {
   const isUsual = balance > 0 || !texts.some(text => /\p{L}/u.test(text) && !isTurned(text));
   const directions: TextDirection[] = isUsual ? ["rtl", "ltr"] : ["ltr", "rtl"];
-  // Some files name the character of a bracket, and others what it looks like
-  const looks = texts.some(isMirrored) ? [true, false] : [false];
+  // Some files name the character of a bracket, and others what it looks like. Then it is tried
+  // whether brackets belong to the letters beside them
+  const looks: Array<[isLook: boolean, isInside: boolean]> = texts.some(isMirrored)
+    ? [
+        [true, false],
+        [false, false],
+        [true, true],
+        [false, true],
+      ]
+    : [[false, false]];
   const numbers = texts.flatMap((_, i) => (startsNumber(texts, i) ? [i] : [])).slice(-MAX_NUMBERS);
   let best: Reading | undefined;
 
@@ -198,10 +236,11 @@ function findReading(texts: readonly string[], balance: number): Reading {
     for (const direction of directions) {
       const extra = direction === directions[0] ? 0 : UNUSUAL;
 
-      for (const isLook of looks) {
+      for (const [isLook, isInside] of looks) {
         // Nothing is better than no doubts, and this comes first for most lines
         if (!best || best.doubts > extra) {
-          const start = levelsIn(texts, direction, apart);
+          const levels = levelsIn(texts, direction, apart);
+          const start = isInside ? withBrackets(texts, levels) : levels;
           const { doubts, ...reading } = settle(texts, direction, isLook, start);
 
           if (!best || doubts + extra < best.doubts) {
@@ -214,6 +253,17 @@ function findReading(texts: readonly string[], balance: number): Reading {
 
   return best!;
 }
+
+/**
+ * The levels with the brackets beside letters that go to the left as a part of these. The one on
+ * the left of "(אב)" is behind them, but it looks as if it were before them.
+ */
+const withBrackets = (texts: readonly string[], levels: readonly number[]): number[] =>
+  levels.map((level, i) =>
+    isMirrored(texts[i]) && level % 2 === 0
+      ? (levels.slice(Math.max(0, i - 1), i + 2).find(near => near % 2) ?? level)
+      : level,
+  );
 
 /** Whether a number starts there that is not a part of a word */
 const startsNumber = (texts: readonly string[], i: number): boolean =>
@@ -286,6 +336,21 @@ function settle(
 
 const OPENING = "([{«‹";
 const CLOSING = ")]}»›";
+
+/** Whether each bracket has its other one */
+function hasPairs(texts: readonly string[]): boolean {
+  const open: string[] = [];
+
+  return (
+    texts.every(text => {
+      if (text.length === 1 && OPENING.includes(text)) {
+        open.push(CLOSING[OPENING.indexOf(text)]);
+      }
+
+      return !(text.length === 1 && CLOSING.includes(text)) || open.pop() === text;
+    }) && open.length === 0
+  );
+}
 
 /** Count the signs that stand where nobody writes them. */
 function doubtsAbout(texts: readonly string[]): number {

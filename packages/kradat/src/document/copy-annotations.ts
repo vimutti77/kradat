@@ -187,7 +187,10 @@ class AnnotationCopier {
       dict.set("P", page.ref);
     }
 
-    for (const { name, chain, widgets } of others) {
+    // Before the warnings about them
+    this.rename();
+
+    for (const { chain, widgets } of others) {
       const field = this.fields.get(chain[0])!;
 
       for (const widget of widgets) {
@@ -200,10 +203,12 @@ class AnnotationCopier {
 
       // Other pages can have more of them
       keepPlaces(
-        { name, chain: chainOf(field) },
+        // In its own document, the first field still has its name and its value
+        { name: nameOf(chainOf(field)), chain: chainOf(field) },
         widgets,
         widget => this.annotations.get(widget)?.dict,
         target.objects.context,
+        "because the chosen button is on a page that was not copied",
       );
     }
 
@@ -344,6 +349,18 @@ class AnnotationCopier {
     }
   }
 
+  /** Give the fields other names if the target has some with theirs. */
+  private rename(): void {
+    for (const top of this.tops.values()) {
+      const from = top.text("T") ?? "";
+      const to = this.options.names.take(from);
+
+      if (to !== from) {
+        top.set("T", PdfString.ofText(to));
+      }
+    }
+  }
+
   private finishForm(nodes: readonly FieldNode[]): void {
     const { source, target, copier } = this;
     const { dict: old, isLeftToViewer } = source;
@@ -358,15 +375,6 @@ class AnnotationCopier {
     }
 
     const form = target.objects.require();
-
-    for (const top of this.tops.values()) {
-      const from = top.text("T") ?? "";
-      const to = this.options.names.take(from);
-
-      if (to !== from) {
-        top.set("T", PdfString.ofText(to));
-      }
-    }
 
     for (const [from, copy] of [...this.tops, ...this.below]) {
       this.keepLook(chainOf(from), chainOf(copy));

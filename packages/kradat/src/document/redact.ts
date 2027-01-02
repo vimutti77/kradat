@@ -23,7 +23,7 @@ import type { PdfDocument } from "./document";
 import { type AreaChanges, AreaEditor, type Place } from "./edit-area";
 import { forgetCopies, forgetObjects } from "./forget-objects";
 import { PdfPage } from "./page";
-import { pageContent, pageResources } from "./page-content";
+import { countMarks, pageContent, pageResources } from "./page-content";
 import { between, drawLabel, type Label, labelOf } from "./redact-label";
 import { optionsForMark } from "./redact-mark";
 import { changeTags } from "./redact-tags";
@@ -116,7 +116,7 @@ export function redact(
   // Without an area, nothing was found
   for (const area of areas === undefined ? [] : [areas].flat()) {
     const page = pageOf(target, area);
-    const place = placeOf(area);
+    const place = placeOf(area, page);
     // All this is before anything is removed, so that nothing is left half done if there is an error
     const cover =
       area instanceof PdfAnnotation && area.type === "Redact"
@@ -207,13 +207,17 @@ function redactPage(page: PdfPage, places: readonly CoveredPlace[]): PdfDict[] {
   context.settle();
 
   const region = new Region(quads);
+  const content = pageContent(dict);
+  const resources = pageResources(entry);
   const changes: AreaChanges = {
     ...{ replaced: new Map(), copies: new Map(), words: new Set() },
-    ...{ parts: [], added: [], places: new Map(), nextNumber: 0 },
+    ...{ parts: [], added: [], places: new Map() },
+    // Before anything gets a number, because objects that come later have some already
+    nextNumber: labeled.length > 0 && context.tags ? countMarks(content, resources) : 0,
   };
   const editor = new AreaEditor({
     ...{ region, changes, context },
-    resources: pageResources(entry),
+    resources,
     ...{ width: page.width, height: page.height, matrix: Matrix.identity },
     fonts: context.fontCache,
     labels:
@@ -222,7 +226,7 @@ function redactPage(page: PdfPage, places: readonly CoveredPlace[]): PdfDict[] {
         : undefined,
   });
   // This can fail, so nothing is changed before it
-  const left = editor.apply(pageContent(dict), page.matrix.inverse ?? Matrix.identity, dict);
+  const left = editor.apply(content, page.matrix.inverse ?? Matrix.identity, dict);
 
   const gone = removeAnnotations(page, region);
 
@@ -272,8 +276,15 @@ function tagIn({ context }: PdfPage, place: Place, changes: AreaChanges): PdfTag
 }
 
 /** Where an area is. If it is nowhere, nobody knows what to remove. */
-function placeOf(area: Area): Place {
-  const quads = quadsOf(area);
+function placeOf(area: Area, page: PdfPage): Place {
+  const quads = quadsOf(area, page);
+
+  if ("width" in area && (area.width === 0 || area.height === 0)) {
+    throw new PdfError(
+      "invalid-use",
+      `The area cannot be ${area.width} × ${area.height} large. Nothing was removed`,
+    );
+  }
 
   for (const quad of quads) {
     const numbers = quad.flatMap(({ x, y }) => [x, y]);

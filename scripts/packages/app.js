@@ -43,8 +43,10 @@ import {
 
 /** @param {(name: string) => Promise<Uint8Array | ArrayBuffer>} load Gives the bytes of a file */
 export async function run(load) {
-  const [fontFile, logo, p12, woff2File, variableFile, photo] = await Promise.all(
-    ["font.ttf", "logo.png", "rsa.p12", "font.woff2", "variable.ttf", "photo.webp"].map(load),
+  const [fontFile, logo, p12, woff2File, variableFile, photo, asia] = await Promise.all(
+    ["font.ttf", "logo.png", "rsa.p12", "font.woff2", "variable.ttf", "photo.webp", "asia.pdf"].map(
+      load,
+    ),
   );
   const plugins = [await harfbuzz(), thaiBreak({ words: ["บางน้ำเปรี้ยว"] }), await webp()];
   const font = loadFont(fontFile);
@@ -131,6 +133,7 @@ export async function run(load) {
     error,
     title: copy.info.title,
     text: extractText(merged.pages[0]).text,
+    asia: extractText(loadPdf(asia, { onWarning: () => {} }).pages[0]).text,
     found: findText(merged, "INV-001").map(({ box }) => [box.x, box.y].map(Math.round)),
     lines: lines.map(({ text }) => text),
     name: getTextField(merged, "name").value,

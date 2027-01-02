@@ -186,7 +186,11 @@ function withoutMarksIn(
   const resources = withoutMarksInside(own, from, objects, known, depth);
   const { data, imageFilter } = decodeStream(source);
   const isMarked =
-    !imageFilter && (source.dict.has("StructParents") || find(data, ascii("/Artifact")) >= 0);
+    !imageFilter &&
+    (source.dict.has("StructParents") ||
+      // Some have numbers without it
+      ["/Artifact", "/MCID"].some(name => find(data, ascii(name)) >= 0) ||
+      (from.dict("Properties")?.entries() ?? []).some(([, value]) => toDict(value)?.has("MCID")));
 
   if (!isMarked && resources === own) {
     return undefined;
@@ -236,8 +240,13 @@ export class PageContent {
       streams.length > 0
         ? guardFor(pageContent(dict), resources)
         : { before: "", after: "", names: new Set(), marks: 0 };
-    this.marks =
-      context.tags && new TaggedContent(context.tags, { ...entry, next: this.guard.marks });
+
+    if (context.tags) {
+      const { marks, names } = this.guard;
+      const next = Math.max(marks, countMarksInside(names, resources));
+
+      this.marks = new TaggedContent(context.tags, { ...entry, next });
+    }
 
     dict.set("Resources", resources);
 
@@ -342,15 +351,78 @@ function marksWith(operator: string, operands: readonly PdfValue[], resources: P
   return mark < MAX_MARK ? mark + 1 : 0;
 }
 
-/** One more than the highest number of a part that has a tag. */
+/**
+ * One more than the highest number of a part that has a tag, also in the objects that the content draws. They can have
+ * numbers of their own, but PDF.js takes all of them for those of the page.
+ */
 export function countMarks(content: Uint8Array, resources: PdfDict): number {
+  const { marks, names } = contentsOf(content, resources);
+
+  return Math.max(marks, countMarksInside(names, resources));
+}
+
+/** The same for only the objects with these names. */
+function countMarksInside(names: Iterable<string>, resources: PdfDict): number {
+  const forms = new Map<PdfStream, PdfDict>();
+  let highest = 0;
+
+  const add = (drawn: Iterable<string>, from: PdfDict): void => {
+    for (const name of drawn) {
+      const form = from.dict("XObject")?.stream(name);
+
+      if (form?.dict.name("Subtype") === "Form" && !forms.has(form)) {
+        forms.set(form, form.dict.dict("Resources") ?? from);
+      }
+    }
+  };
+
+  add(names, resources);
+
+  // Those in others come along in the same loop. One can contain itself
+  for (const [form, own] of forms) {
+    let inside = inForms.get(form.data);
+
+    if (!inside) {
+      const { data, imageFilter } = decodeStream(form);
+
+      inside = imageFilter ? { marks: 0, names: [] } : contentsOf(data, own);
+
+      // Without resources of its own, it depends on the page
+      if (form.dict.has("Resources")) {
+        inForms.set(form.data, inside);
+      }
+    }
+
+    highest = Math.max(highest, inside.marks);
+    add(inside.names, own);
+  }
+
+  return highest;
+}
+
+interface Contents {
+  /** One more than the highest number of a part that has a tag */
+  marks: number;
+  /** What it draws */
+  names: readonly string[];
+}
+
+/** What is in objects, by their data. All pages can have the same logo */
+const inForms = new WeakMap<Uint8Array, Contents>();
+
+function contentsOf(content: Uint8Array, resources: PdfDict): Contents {
+  const names = new Set<string>();
   let marks = 0;
 
   readContent(content, (operator, operands) => {
     marks = Math.max(marks, marksWith(operator, operands, resources));
+
+    if (operator === "Do" && operands[0] instanceof PdfName) {
+      names.add(operands[0].text);
+    }
   });
 
-  return marks;
+  return { marks, names: [...names] };
 }
 
 interface Guard {

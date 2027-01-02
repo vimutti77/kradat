@@ -17,8 +17,21 @@ type Copies = ReadonlyMap<PdfRef, PdfRef>;
 /** Lists can be in each other. In damaged files, that can be any number, or a list in itself */
 const MAX_DEPTH = 24;
 
-/** The copies of lists below a heading or a layer, for those that come later, such as with the next page */
-const homes = new WeakMap<PdfArray, PdfValue[]>();
+/**
+ * The copies of lists below a heading or a layer, for those that come later, such as with the next page. This is for
+ * each target on its own, because pages can go into several ones in turn
+ */
+const homesIn = new WeakMap<PdfDict, WeakMap<PdfArray, Home>>();
+
+interface Home {
+  list: PdfValue[];
+  /** The layer that they are below. Another copy of it has its own list */
+  owner: PdfRef | undefined;
+}
+
+/** Whether two pages have the same owner of a list. One without the owner can need only what is in the list. */
+const isSame = (owner: PdfRef | undefined, other: PdfRef | undefined): boolean =>
+  owner === other || owner === undefined || other === undefined;
 
 const isLayer = (item: PdfValue): item is PdfRef =>
   item instanceof PdfRef && item.value instanceof PdfDict;
@@ -46,6 +59,9 @@ export function copyLists(from: PdfDict, to: PdfDict, copies: Copies): void {
 function copyOrder(order: PdfArray, config: PdfDict, copies: Copies): void {
   const list = [...(config.array("Order") ?? [])];
   const listed = new Set(layersIn(list));
+  const homes = homesIn.get(config) ?? new WeakMap<PdfArray, Home>();
+
+  homesIn.set(config, homes);
 
   const copy = (from: PdfArray, to: PdfValue[], depth: number): void => {
     let owner: PdfRef | undefined;
@@ -65,8 +81,9 @@ function copyOrder(order: PdfArray, config: PdfDict, copies: Copies): void {
         const heading = deref(inner[0] ?? null);
         const hasOwner = owner !== undefined && to.includes(owner);
 
-        if (known && to.includes(known)) {
-          copy(inner, known, depth + 1);
+        if (known && isSame(known.owner, owner) && to.includes(known.list)) {
+          known.owner ??= owner;
+          copy(inner, known.list, depth + 1);
         } else if (heading instanceof PdfString || hasOwner) {
           const home = heading instanceof PdfString ? [PdfString.ofText(heading.text)] : [];
           const { length } = home;
@@ -75,7 +92,7 @@ function copyOrder(order: PdfArray, config: PdfDict, copies: Copies): void {
 
           if (home.length > length) {
             to.splice(hasOwner ? to.indexOf(owner!) + 1 : to.length, 0, home);
-            homes.set(inner, home);
+            homes.set(inner, { list: home, owner });
           }
         } else {
           // The layer that they belong to stays behind, so they take its place

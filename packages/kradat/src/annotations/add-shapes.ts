@@ -206,9 +206,9 @@ function addOpenLine<T extends "Line" | "PolyLine">(
   page: PdfPage,
   type: T,
   points: readonly Point[] | PdfError,
-  { fill, ...options }: LineAnnotationOptions,
+  options: LineAnnotationOptions,
 ): PdfAnnotation<T> {
-  const { stroke = LINE_COLOR } = options;
+  const { fill, stroke = LINE_COLOR } = options;
   const start = wordOf(LINE_ENDS, options.start, "start of a line", page.context);
   const end = wordOf(LINE_ENDS, options.end, "end of a line", page.context);
   const hasEnds = start !== undefined || end !== undefined;
@@ -217,32 +217,34 @@ function addOpenLine<T extends "Line" | "PolyLine">(
     page,
     type,
     points,
-    { ...options, stroke, fill: hasEnds ? (fill ?? stroke) : undefined },
+    options,
     hasEnds ? ENDS : type === "Line" ? EDGE : CORNERS,
     () => ({
       [type === "Line" ? "L" : "Vertices"]:
         points instanceof PdfError ? undefined : numbersOf(page, points),
       LE: hasEnds ? [start, end].map(name => PdfName.of(name ?? "None")) : undefined,
     }),
+    { stroke, fill: hasEnds ? (fill ?? stroke) : undefined },
   );
 }
 
 /**
  * Add a shape that viewers know how to draw.
  *
+ * @param options Another annotation can be these. A copy of it with "..." would lose who wrote it
  * @param space How much space its line needs around the points, as a multiple of its width
  */
 function addShape<T extends "Line" | "PolyLine" | "Square" | "Circle" | "Polygon" | "Ink">(
   page: PdfPage,
   type: T,
   points: readonly Point[] | PdfError,
-  given: ShapeAnnotationOptions,
+  options: OutlineOptions,
   space: number,
   entries: () => DictEntries = () => ({}),
+  { fill, stroke = fill ? undefined : LINE_COLOR }: ShapeAnnotationOptions = options,
 ): PdfAnnotation<T> {
   const { context, matrix } = page;
-  const options = strokeOf(given, context);
-  const { fill, stroke = fill ? undefined : LINE_COLOR, strokeWidth = 1, dash } = options;
+  const { strokeWidth = 1, dash } = strokeOf(options, context);
   const width = stroke ? strokeWidth : 0;
   // Files have lengths in the units of the page, which are larger than a point on some
   const unit = scaleOf(matrix);
@@ -256,7 +258,7 @@ function addShape<T extends "Line" | "PolyLine" | "Square" | "Circle" | "Polygon
     () => ({
       // Without a line, viewers would draw a black one
       C: stroke ? [...componentsOf(stroke, context)] : [],
-      IC: fill && [...componentsOf(fill, context)],
+      IC: fill ? [...componentsOf(fill, context)] : undefined,
       BS: new PdfDict({
         W: width * unit,
         S: PdfName.of(dash?.length ? "D" : "S"),

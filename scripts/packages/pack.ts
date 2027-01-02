@@ -23,6 +23,8 @@ interface Manifest {
   repository: { url: string; directory: string };
   /** Also `package.json`, which is no code */
   exports: Record<string, string | { types: string; default: string }>;
+  /** Files that bundlers for browsers replace, in the sources and in what is published */
+  browser?: Record<string, string>;
   peerDependencies?: Record<string, string>;
 }
 
@@ -83,8 +85,13 @@ async function pack(manifest: Manifest): Promise<void> {
 
   await Bun.write(join(target, "README.md"), withFullLinks(readme, repository, directory));
 
-  const { private: _, scripts, devDependencies, ...published } = manifest;
-  const text = JSON.stringify(published, undefined, 2).replaceAll('"workspace:^"', `"^${version}"`);
+  const { private: _, scripts, devDependencies, browser = {}, ...published } = manifest;
+  const replaced = Object.entries(browser).filter(([file]) => !file.startsWith("./src/"));
+  const own = replaced.length > 0 ? { browser: Object.fromEntries(replaced) } : {};
+  const text = JSON.stringify({ ...published, ...own }, undefined, 2).replaceAll(
+    '"workspace:^"',
+    `"^${version}"`,
+  );
 
   await Bun.write(join(target, "package.json"), `${text}\n`);
   await run(["bun", "pm", "pack", "--quiet", "--filename", tarballOf(manifest)], target);

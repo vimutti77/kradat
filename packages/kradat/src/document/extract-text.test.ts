@@ -90,6 +90,46 @@ describe("words", () => {
     expect(textOf(`3 Tc ${at(10, 100, "no")}`)).toBe("n o");
   });
 
+  // All gaps but one are the same here, so the words were taken for a title: "AorB"
+  it("are apart if only some letters have a gap between them", () => {
+    const page = (words: string[]) =>
+      `${at(10, 130, "text with a few spaces")} 1 0 0 1 10 100 Tm [${words
+        .map(word => show(word).replace(" Tj", ""))
+        .join(" -300 ")}] TJ`;
+    const read = (...words: string[]) => textOf(page(words)).split("\n")[1];
+
+    expect(read("A", "or", "B")).toBe("A or B");
+    expect(read("5", "x", "10")).toBe("5 x 10");
+    expect(read("T", "I", "T", "L", "E")).toBe("TITLE");
+  });
+
+  // Their larger gaps counted as if they showed that these are no titles: "T O D O"
+  it("stay whole in titles with wide letters and short words", () => {
+    const page = (title: string) =>
+      `${at(10, 130, "text with a few spaces")} 3 Tc 1 0 0 1 10 100 Tm [${title
+        .split(" ")
+        .map(word => show(word).replace(" Tj", ""))
+        .join(" -400 ")}] TJ`;
+
+    for (const title of ["DAY 1", "TO DO", "HOW TO DO IT", "TABLE OF CONTENTS"]) {
+      expect(textOf(page(title)).split("\n")[1]).toBe(title);
+    }
+  });
+
+  // Fonts put some letters closer to each other. One such gap counted as if it showed that all others are spaces:
+  // "To t a l". So findText() found nothing, and redact() left the word in the file
+  it("stay whole in titles with wide letters and kerning", () => {
+    const page = (title: string) =>
+      `${at(10, 130, "text with a few spaces")} 2.1 Tc 1 0 0 1 10 100 Tm [${title
+        .split("|")
+        .map(part => show(part).replace(" Tj", ""))
+        .join(" 111 ")}] TJ`;
+
+    for (const title of ["T|otal", "T|oday", "V|ALUE", "W|A|TER BILL"]) {
+      expect(textOf(page(title)).split("\n")[1]).toBe(title.replaceAll("|", ""));
+    }
+  });
+
   it("move on by the space for words only at a space", () => {
     const page = pageOf("BT /F 10 Tf 20 Tw 1 0 0 1 10 100 Tm (a b) Tj ET", {
       font: dict({ Subtype: name("Type1"), BaseFont: name("Courier") }),
@@ -213,6 +253,72 @@ describe("lines", () => {
       ...left,
       ...right,
     ]);
+  });
+
+  // The wide spaces looked like those between the cells of a table
+  it("are read column by column if their words are far apart", () => {
+    const left = ["words  that fill all", "of the  line and go", "on  below in the next"];
+    const right = ["side  that goes on too", "with  some more words", "until the  end of it"];
+    const wide = (x: number, y: number, text: string) => {
+      const [first, second] = text.split("  ");
+
+      return `${at(x, y, first)} ${at(x + first.length * 5 + 14, y, second)}`;
+    };
+    const content = [left, right].flatMap((lines, column) =>
+      lines.map((text, i) => wide(10 + column * 150, 100 - i * 12, text)),
+    );
+
+    expect(textOf(content.join(" ")).split("\n")).toEqual(
+      [...left, ...right].map(text => text.replace("  ", " ")),
+    );
+  });
+
+  // Two of the columns together were taken for one with justified lines, because it was written before the others
+  it("are read row by row in a table that was written column by column", () => {
+    const rows = [
+      ["report south", "name delivery", "report delivery", "report order"],
+      ["price river", "reading open", "terms open", "paid price"],
+      ["open invoice", "terms month", "bill number", "water office"],
+      ["country water", "office name", "price month", "road street"],
+      ["office open", "report number", "account due", "order meter"],
+    ];
+    const content = [0, 1, 2, 3].flatMap(column =>
+      rows.map((row, i) => at(10 + column * 105, 150 - i * 18, row[column])),
+    );
+    const { text } = extractText(
+      pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, { size: { width: 450, height: 200 } }),
+    );
+
+    expect(text.split("\n")).toEqual(rows.map(row => row.join(" ")));
+  });
+
+  // Text that fills its cell leaves no wide gap, and rows can end with empty cells. Half of the columns were read first
+  it("are read row by row in a table that was written column by column with full and empty cells", () => {
+    const rows = [
+      ["report department month", "address", "paid report street numb", "city telephone"],
+      ["name", "bill country address re", "number country meter", "order north telephone p"],
+      [
+        "reading department",
+        "delivery paid bill addr",
+        "bill month street",
+        "account country paid",
+      ],
+      [
+        "invoice terms open cont",
+        "river number address",
+        "account terms",
+        "north country open mete",
+      ],
+      ["paid office", "account department pric", "month due paid number", ""],
+    ];
+    const content = [0, 1, 2, 3].flatMap(column =>
+      rows.map((row, i) => at(10 + column * 123, 150 - i * 15, row[column])),
+    );
+    const { text } = extractText(
+      pageOf(`BT /F 10 Tf ${content.join(" ")} ET`, { size: { width: 520, height: 200 } }),
+    );
+
+    expect(text.split("\n")).toEqual(rows.map(row => row.join(" ").trim()));
   });
 
   it("are read column by column if they are short, but not beside each other", () => {
@@ -420,6 +526,42 @@ describe("from right to left", () => {
     expect(words("ab 12 cd 17% :בא")).toBe("ab 12 cd אב: 17%");
     // How deep the brackets are depends on what they are around
     expect(words("ab (cd) )ab( :בא")).toBe("אב: (ab) ab (cd)");
+  });
+
+  // They were read as ")12(", as if it was text from left to right
+  it("has numbers in brackets that are a line or a cell of their own", () => {
+    const chars = "אבגדAB 012,.()[]";
+    const lines = (...texts: string[]) =>
+      textOf(texts.map((text, i) => at(10, 100 - i * 12, text, chars)).join(" "), {
+        font: fontOf(chars),
+      }).split("\n");
+
+    expect(lines("דג בא", ")12.00(")).toEqual(["אב גד", "(12.00)"]);
+    expect(lines("דג בא", "(12.00)")).toEqual(["אב גד", "(12.00)"]);
+    expect(lines("דג בא", ")AB(")).toEqual(["אב גד", "(AB)"]);
+    // A bracket without its other one can be right
+    expect(lines("דג בא", "1)")).toEqual(["אב גד", "1)"]);
+    // Intervals of numbers are written like that where nothing goes to the left
+    expect(lines("AB AB", "]0,1[")).toEqual(["AB AB", "]0,1["]);
+  });
+
+  // One Hebrew word on the page was enough to turn them around: "AB (20 )10"
+  it("does not have lines from left to right with a bracket of the line before", () => {
+    const chars = "אבגדAB 012,.()[]-";
+    const lines = ["AB AB AB (0,", "10) AB AB (20", "10) - (2", "אב"];
+    const content = lines.map((text, i) =>
+      at(10, 100 - i * 12, i < 3 ? text : Array.from(text).reverse().join(""), chars),
+    );
+
+    expect(textOf(content.join(" "), { font: fontOf(chars) }).split("\n")).toEqual(lines);
+  });
+
+  // The bracket on the left looked as if it stood behind "(AB)", and not at the end of the Hebrew
+  it("has brackets around its last word in text from left to right", () => {
+    const chars = "אבגדAB ()";
+    const words = (seen: string) => textOf(at(10, 100, seen, chars), { font: fontOf(chars) });
+
+    expect(words("(AB) )דג( בא AB AB")).toBe("(AB) אב (גד) AB AB");
   });
 
   it("goes the way of the page if both make sense", () => {
@@ -856,6 +998,24 @@ describe("content", () => {
     expect(extractText(pageOf(marked(""))).text).toBe("c");
   });
 
+  // A part of a letter without a text of its own left a gap, such as in Telugu. That was read as a space, and nobody
+  // found the word
+  it("has no other spaces where the file says what it is", () => {
+    const gap = `[${show("ab").replace("Tj", "-400")}${show("c").replace("Tj", "] TJ")}`;
+    const line = (content: string) => `BT /F 10 Tf 1 0 0 1 10 100 Tm ${content} ET`;
+    const marked = (text: string, content: string) =>
+      `/Span << /ActualText (${text}) >> BDC ${content} EMC`;
+
+    expect(extractText(pageOf(line(gap))).text).toBe("ab c");
+    expect(extractText(pageOf(line(marked("abc", gap)))).text).toBe("abc");
+    expect(extractText(pageOf(line(marked("ab c", gap)))).text).toBe("ab c");
+    // Words that are next to each other have their own
+    expect(
+      extractText(pageOf(line(`${marked("ab", show("ab"))} 15 0 Td ${marked("c", show("c"))}`)))
+        .text,
+    ).toBe("ab c");
+  });
+
   it("can ask for a font that the page does not have", () => {
     expect(extractText(pageOf("BT /None 10 Tf 10 100 Td (Hello) Tj ET")).text).toBe("Hello");
   });
@@ -1149,5 +1309,49 @@ describe("text that was drawn", () => {
     expect(text.lines.map(line => line.text)).toEqual(layout.lines.map(line => line.text.trim()));
     expect(text.lines[0].box.x).toBeCloseTo(30, 1);
     expect(text.lines[0].spans[0].fontName).toBe("Helvetica");
+  });
+
+  // Fonts without one picture for all of them put several on top of each other
+  it("has pictures that are made of several ones", () => {
+    const family = ["👨\u200d", "👩\u200d", "👧"];
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 1000 },
+        { name: "picture", chars: "👨👩👧", width: 1000 },
+        { name: "letter", chars: "ab ", width: 500 },
+      ]),
+    );
+    const page = addPage(createPdf());
+
+    drawText(page, { text: `a ${family.join("")} b`, x: 10, y: 10 }, { font });
+
+    for (const [i, x] of [14, 10, 12].entries()) {
+      drawText(page, { text: family[i], x, y: 50 }, { font });
+    }
+
+    expect(extractText(page).lines.map(({ text }) => text)).toEqual([
+      `a ${family.join("")} b`,
+      family.join(""),
+    ]);
+  });
+
+  // Brackets had the character that they have in the text, but programs read it from the left
+  it("has numbers in brackets from right to left", () => {
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 1000 },
+        ...Array.from("()12אב ", char => ({ name: `g${char}`, chars: char, width: 500 })),
+      ]),
+    );
+    const read = (text: string) => {
+      const page = addPage(createPdf());
+
+      drawText(page, { text, x: 10, y: 10 }, { font, width: 200, direction: "rtl" });
+
+      return extractText(page).text;
+    };
+
+    expect(read("(12)")).toBe("(12)");
+    expect(read("אב (12)")).toBe("אב (12)");
   });
 });

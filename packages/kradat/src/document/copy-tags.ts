@@ -92,7 +92,7 @@ export function copyTags(
   const kids = kidsOf(tree.root.dict);
 
   if (at + copies.length < pages.length) {
-    tree.root.dict.set("K", kids.slice(0, known));
+    tree.setKids(tree.root.dict, kids.slice(0, known));
     placeTags(tree, pages, kids.slice(known), at, at + copies.length);
   }
 }
@@ -361,6 +361,12 @@ class PageParts {
 
     if (!this.target.setParent(list, number, to.ref)) {
       return;
+    }
+
+    // PDF.js takes the numbers in an object for those of the page. So it has to find them there, and the page cannot give
+    // this one to something new
+    if (list !== ofPage && (ofPage[number] ?? null) === null) {
+      this.target.setParent(ofPage, number, to.ref);
     }
 
     if (!to.dict.has("Pg")) {

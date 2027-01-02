@@ -26,7 +26,7 @@ import {
 } from "./add-field";
 import type { PdfField } from "./field";
 import { addFieldPlace } from "./field-place";
-import { getFormValues } from "./fill-form";
+import { fillForm, getFormValues } from "./fill-form";
 import {
   getDropdown,
   getField,
@@ -90,6 +90,36 @@ describe("new fields", () => {
     expect(() => add("a.x")).toThrow('already has a field "a"');
     expect(() => add("c")).toThrow('already has a field "c.x"');
     expect(names()).toHaveLength(3);
+  });
+
+  // The file did not say how far the lines are apart, so they moved when somebody only corrected a letter
+  it("have the same lines after the file is loaded", () => {
+    const { pdf, page } = newPage();
+    const font = loadFont(
+      makeTrueType([
+        { name: ".notdef", width: 500 },
+        { chars: "a", width: 600, box: [0, 0, 500, 700] },
+        { chars: "b", width: 600, box: [0, 0, 500, 700] },
+      ]),
+      { subset: false },
+    );
+    const lines = (of: PdfDocument) => {
+      fillForm(of, { notes: "a\nb\na" });
+
+      return contentOf(of, getField(of, "notes")!).match(/^.* T[dDm]$/gm);
+    };
+
+    addTextField(
+      pdf,
+      { name: "notes", page, ...place, height: 60 },
+      { value: "a", multiline: true, fontSize: 10, font },
+    );
+
+    const again = reload(pdf);
+    const expected = lines(pdf);
+
+    expect(expected).toHaveLength(3);
+    expect(lines(again)).toEqual(expected);
   });
 
   it("come back with their values, places and flags", () => {

@@ -15,9 +15,12 @@ export class Keyword {
 /** What `next()` gives after the last value. */
 export const END = Symbol("end of data");
 
+/** Makes a reference of its number and its generation */
+export type MakeRef = (num: number, gen: number) => PdfRef;
+
 export interface ReaderOptions {
   /** Makes `12 0 R` a reference. Page content has none, so leave it out there. */
-  ref?: (num: number) => PdfRef;
+  ref?: MakeRef;
 }
 
 /** Arrays and dictionaries nested deeper than this are an attack, not a document */
@@ -41,6 +44,10 @@ const CLOSE_DICT = new Keyword(">>");
 const ESCAPES: Record<string, number> = { n: 0x0a, r: 0x0d, t: 0x09, b: 0x08, f: 0x0c };
 
 export class Reader {
+  /** Whether the data ended before a value did, such as a text without its closing bracket */
+  isCut = false;
+  /** Whether something was wrong, so that other programs can read another value than this one */
+  isUnclear = false;
   private depth = 0;
 
   constructor(
@@ -49,15 +56,20 @@ export class Reader {
     private readonly options: ReaderOptions = {},
   ) {}
 
-  /** Skip white space and comments. */
-  skipSpace(): void {
+  /**
+   * Skip white space and comments.
+   *
+   * @param limit Where to stop, also inside of them
+   */
+  skipSpace(limit = this.bytes.length): void {
     const { bytes } = this;
+    const end = Math.min(limit, bytes.length);
 
-    while (this.pos < bytes.length) {
+    while (this.pos < end) {
       const byte = bytes[this.pos];
 
       if (byte === 0x25) {
-        while (this.pos < bytes.length && bytes[this.pos] !== 0x0a && bytes[this.pos] !== 0x0d) {
+        while (this.pos < end && bytes[this.pos] !== 0x0a && bytes[this.pos] !== 0x0d) {
           this.pos++;
         }
       } else if (CHAR_CLASS[byte] === SPACE) {
@@ -82,6 +94,9 @@ export class Reader {
     const { bytes } = this;
 
     if (this.pos >= bytes.length) {
+      this.isCut = true;
+      this.isUnclear = true;
+
       return END;
     }
 
@@ -139,12 +154,16 @@ export class Reader {
     return this.keyword();
   }
 
-  /** Read digits at the current position, or give undefined and stay there. */
-  integer(): number | undefined {
+  /**
+   * Read digits at the current position, or give undefined and stay there.
+   *
+   * @param limit Where to stop, also inside of them
+   */
+  integer(limit = this.bytes.length): number | undefined {
     const start = this.pos;
     let value = 0;
 
-    while (this.pos < this.bytes.length && isDigit(this.bytes[this.pos])) {
+    while (this.pos < limit && isDigit(this.bytes[this.pos])) {
       value = value * 10 + this.bytes[this.pos++] - 0x30;
     }
 
@@ -177,7 +196,9 @@ export class Reader {
 
     this.skipSpace();
 
-    if (this.pos > end && this.integer() !== undefined) {
+    const gen = this.pos > end ? this.integer() : undefined;
+
+    if (gen !== undefined) {
       this.skipSpace();
 
       if (
@@ -186,7 +207,7 @@ export class Reader {
       ) {
         this.pos++;
 
-        return ref(num);
+        return ref(num, gen);
       }
     }
 
@@ -201,6 +222,8 @@ export class Reader {
     let value = 0;
     let scale = 0;
 
+    const signs = this.pos;
+
     // Some writers put two signs
     while (bytes[this.pos] === 0x2d || bytes[this.pos] === 0x2b) {
       negative ||= bytes[this.pos] === 0x2d;
@@ -208,6 +231,8 @@ export class Reader {
     }
 
     const start = this.pos;
+
+    this.isUnclear ||= start > signs + 1;
     let digits = 0;
 
     for (; this.pos < bytes.length; this.pos++) {
@@ -219,11 +244,16 @@ export class Reader {
         scale *= 10;
       } else if (byte === 0x2e && scale === 0) {
         scale = 1;
-      } else if (byte !== 0x2d) {
-        // A minus sign inside of a number has no meaning, and is ignored
+      } else if (byte === 0x2d) {
+        // It has no meaning inside of a number, and is ignored
+        this.isUnclear = true;
+      } else {
         break;
       }
     }
+
+    // Such as `1.2.3` or `12pt`
+    this.isUnclear ||= digits === 0 || CHAR_CLASS[bytes[this.pos] ?? 0x20] === REGULAR;
 
     if (digits > 15) {
       // Too many digits to add up without rounding
@@ -292,7 +322,13 @@ export class Reader {
     const out: number[] = [];
     let open = 1;
 
-    while (this.pos < bytes.length) {
+    for (;;) {
+      if (this.pos >= bytes.length) {
+        this.isCut = true;
+        this.isUnclear = true;
+        break;
+      }
+
       let byte = bytes[this.pos++];
 
       if (byte === 0x28) {
@@ -352,7 +388,13 @@ export class Reader {
     const out: number[] = [];
     let high = -1;
 
-    while (this.pos < bytes.length) {
+    for (;;) {
+      if (this.pos >= bytes.length) {
+        this.isCut = true;
+        this.isUnclear = true;
+        break;
+      }
+
       const byte = bytes[this.pos++];
 
       if (byte === 0x3e) {
@@ -396,6 +438,8 @@ export class Reader {
       }
 
       if (item instanceof Keyword) {
+        this.isUnclear = true;
+
         if (item === CLOSE_DICT || ENDS_OBJECT.has(item.text)) {
           this.pos = start;
           break;
@@ -414,6 +458,9 @@ export class Reader {
 
   private dict(): PdfDict {
     const dict = new PdfDict();
+    /** The keys with nothing, which are not in the dictionary */
+    let empty: Set<string> | undefined;
+    let hasTwoTypes = false;
 
     if (++this.depth > MAX_DEPTH) {
       this.pos = this.bytes.length;
@@ -428,11 +475,13 @@ export class Reader {
       }
 
       if (key instanceof Keyword && ENDS_OBJECT.has(key.text)) {
+        this.isUnclear = true;
         this.pos = start;
         break;
       }
 
       if (!(key instanceof PdfName)) {
+        this.isUnclear = true;
         continue;
       }
 
@@ -445,16 +494,31 @@ export class Reader {
 
       if (value instanceof Keyword) {
         // The value is missing: let the next round see what is there instead
+        this.isUnclear = true;
         this.pos = valueStart;
 
         if (value !== CLOSE_DICT && !ENDS_OBJECT.has(value.text)) {
           this.next();
         }
       } else {
-        dict.set(key.text, value);
+        const { text } = key;
+
+        if (dict.has(text) || empty?.has(text)) {
+          // Some programs take the first value, and others the last one
+          hasTwoTypes ||= text === "Type";
+          this.isUnclear ||= text !== "Type";
+        }
+
+        if (value === null) {
+          (empty ??= new Set()).add(text);
+        }
+
+        dict.set(text, value);
       }
     }
 
+    // For signatures, the type means nothing, and some timestamps have two
+    this.isUnclear ||= hasTwoTypes && !dict.has("ByteRange");
     this.depth--;
 
     return dict;

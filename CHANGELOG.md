@@ -5,6 +5,30 @@ still change, and this says what you have to change then.
 
 ## Unreleased
 
+### Security
+
+**If your app checks signatures** with a `date`: `checkSignatures()` trusted certificates that had expired or were revoked, if the
+`date` was invalid. For example, `new Date(undefined)` is an invalid date, which can come from an empty column of a database. Now an
+invalid `date` is always an error, also in production. This applies to all functions for signatures.
+
+`checkSignatures()` also did not report some changes that were made after a signature. Check files again if you accepted them because
+of `isIntact`. These changes are now in `laterChanges`, and the signature has the problem `later-changes`:
+
+- **New signature fields that people can see**, if the signature has `allowedChanges: "forms"` or `"comments"`. Such a field can cover the
+  signed text.
+- **Changes after a later signature:** the `allowedChanges` of the first signature now count for all later versions.
+- **Files that programs read in different ways:** if the part after the signature is damaged, other programs can show something else than
+  Kradat. This is a change with the `type` `other`.
+
+**If your app uses `redact()`** and changes pages before that: if you changed the `rotation` or the `cropBox` of a page after `findText()`,
+the matches were at the wrong place. `redact()` removed something else, and the text that you wanted to remove was still in the file. Now
+the matches stay at the right place, also for `addMarkup()`, `addLink()` and `extractTextIn()`. The same applies to the areas of lines,
+images, comments and form fields that you read before.
+
+**If your app opens files of others:** damaged files could keep Kradat busy for a long time, if they contain thousands of texts or streams
+without an end. For example, `loadPdf()` needed half a minute for a file of 300 KB. Now the time only grows with the size of the
+file. `parseFdf()` had the same problem. So had files with thousands of objects that are not where the file says.
+
 ### Added
 
 - **WebP images:** the new package `@kradat/plugin-webp` draws WebP images in browsers, Node.js and Bun:
@@ -13,10 +37,7 @@ still change, and this says what you have to change then.
 - **Plugins for images:** `decode()` can return a `jpeg` file instead of pixels, with the transparency in `alpha`. It can also return
   the `colorProfile` and the `orientation` of the image.
 - **SVG files:** `drawSvg()` also draws embedded images that a plugin can read, such as WebP images.
-
-### Fixed
-
-- **Plugins for images:** if two documents drew the same bytes with different plugins, both documents got the image of the first plugin.
+- **Checking signatures:** in `laterChanges`, a change with the type `signature` has the `page` if the signature field is new and people can see it.
 
 ### Changed
 
@@ -26,6 +47,159 @@ still change, and this says what you have to change then.
 - **Content Security Policy (CSP):** if your page has one, add `'wasm-unsafe-eval'` to `script-src` for the faster compression.
   Without it, Kradat uses JavaScript as before, and the browser reports one violation. See
   [Content Security Policy](docs/performance.md#content-security-policy-csp).
+- **SVG files look more like in browsers:** `drawSvg()` now draws the background color of the file, colors with `oklch()`, `lab()`, `color()`
+  and `light-dark()`, and lines that keep their width in a scaled drawing (`vector-effect`). Before, the background was missing, the
+  colors were black, and the lines were as wide as the drawing was scaled. If you do not want the background, remove it from the file.
+- **Style rules for `@media print`** now apply to SVG files, and rules for `@media screen` no longer do. This is what browsers do when they
+  print the file.
+- **New warnings for SVG files:** `drawSvg()` now names more parts of a file that it cannot draw, such as lengths with `calc()`,
+  `clip-path: circle()`, colors with `color-mix()`, and style rules with selectors that Kradat does not support. Kradat left them
+  out without a warning, or drew them in black. [SVG files](docs/drawing.md#svg-files) lists all of them.
+
+- **Signature fields on a page after `allowedChanges`:** if the first signature has `allowedChanges: "forms"` or `"comments"`, a new signature field
+  that people can see is now an error during development. In production, there is a warning, and the first signature is no longer
+  valid. Add the fields for all signatures before the first one. See [Sign more than once](docs/signatures.md#sign-more-than-once).
+
+- **Passwords with `aes-128` or `rc4-128`:** these algorithms only support the letters of Western European languages. If a password has others, such as Thai or Chinese ones,
+  `protectPdf()` now throws an error, also in production. Other programs could not open such a file. With `aes-256`, which is the default,
+  all letters work. Kradat can still open the files that it made before.
+
+- **Documents without pages and empty names** are now errors during development: `savePdf()` for a document without pages, which most
+  viewers cannot open, and `""` as the name of a layer or an attachment, or as the title of a bookmark. In production, there is a
+  warning.
+
+- **Files that end too early**, such as after an interrupted upload: a PNG or SVG file without its end is now an error during development. In
+  production, there is a warning, and Kradat draws the part that is there. For a JPEG file, it is always a warning, because some programs
+  only forget to write the end. Kradat drew all these files without a warning.
+
+- **Areas without a size:** if the `width` or the `height` of an area is 0, `redact()` now throws an error, also in production. It removed
+  nothing, and did not say so.
+
+- **New warning for form fields:** if the font in the file does not have all letters of the new text, Kradat uses another font for the field.
+  This is now a warning. To choose the font, use [`setFormFonts()`](docs/forms.md#fill-in-non-latin-text).
+
+- **Stamps that contain themselves:** if you draw a stamp on itself, there is now an error during development. In production, there is a warning, and
+  Kradat leaves it out. No viewer could show such a stamp.
+
+- **New warning for emoji:** if a font has several colors for a letter, there is a warning, because Kradat draws the letter in one color.
+
+### Fixed
+
+**Drawing**
+
+- **Cells over several rows** no longer cover the repeated `foot` of a table that continues on the next page.
+- **`rest.rows` of a table:** if you pass `rest.rows` to the next page instead of `rest`, Kradat draws the rows as a new table with the
+  options that you pass. If a row was higher than the page, a loop that waited for the end of the table never ended.
+- **Pages that are drawn several times:** `drawPage()` now shows a page as it is at that moment. If you changed its `cropBox` between two
+  drawings, the second one still showed the old area. If the page got new links or form fields, there was no warning that they do not come along.
+- **Fonts with colored pictures:** some fonts for emoji have no outlines, only pictures. Kradat drew nothing for such a letter. Now the next font in
+  the list is used, or the letter counts as [missing](docs/drawing.md#letters-that-are-missing). If the font has no outlines at all, the
+  error of `loadFont()` says so.
+- **Text after a raised part** is at the right height again. If a part with a `rise` had an outline or an `opacity` too, all text after it was
+  also raised. The same happened in some Thai fonts, which raise the signs above other signs.
+- **Tables with a `width` and a title over all columns:** if only the title has text in the columns without a fixed width, these columns are
+  now equally wide. The table was an error during development, and incomplete in production.
+- **Soft hyphens:** a line that ends with a hyphen no longer is wider than the `width`. Columns of tables are wide enough for the hyphens too.
+- **Numbers in brackets from right to left:** in a line or a cell without Hebrew or Arabic letters, `(1,234.50)` is now also correct in the
+  text that programs copy and search. They read `)1,234.50(`.
+- **Emoji that are made of several ones**, such as a family, are one emoji again if you extract the text.
+- **Lines without a length** with round or square ends are now dots in all viewers, as in SVG. Chrome and Firefox did not show them.
+- **Color profiles of images:** Kradat only embeds profiles that PDF allows. Some images have a profile for the conversion between two
+  devices.
+
+**SVG files**
+
+- **Clips and masks** no longer cut off parts of a `<symbol>` or of an `<svg>` inside the file, if it has a `viewBox`, a position or a size.
+- **Clips, masks and gradients** that depend on the size of a group no longer count a `<symbol>` in this group that is not drawn there.
+- **`<use>` with `x` and `y`** moves its clip and its mask too.
+- **`opacity` on a part of a text**, such as a `<tspan>`, now has an effect.
+- **SVG files inside of SVG files** (`<image>`) now have the size that they have in most browsers. Before, a file without a `viewBox`
+  was often too small.
+
+**Signatures, tags and copied pages**
+
+- **Changes after `sign()`:** if you continue with the same document, such as to fill in the next field, the signature now stays valid. Before, a
+  letter that the embedded font did not have yet changed this font in the signed part of the file. This was an error during development. In
+  production, the signature was no longer valid.
+- **Tags after `movePage()`:** if you moved a page and then copied pages with `addPagesFrom()` or `extractPages()`, the copies had no
+  tags, or those of another page. Screen readers did not read them, or read them in the wrong order.
+- **Tags of new content on pages with drawings:** a drawing on the page, such as a group with an `opacity` or a page of another file, can have
+  its own numbers for tags. New content got the same numbers. In Firefox, a screen reader could read a part of the drawing as the new
+  heading.
+- **`redact()` with a label:** the text after the removed area no longer loses its tag. This happened if the area had an image, or was in a
+  group with an `opacity`.
+- **Documents that lose their last tagged content:** if you remove the last page with tags or redact its text, a document that you loaded
+  still has its tags. Before, `pdf.tags` was `undefined` afterwards, and new content had no tags.
+- **Tags that get new text:** if you remove the text of a tag with `redact()` or `removePage()` and then draw new text into this tag, the
+  tag keeps its place. If you saved the document in between, screen readers read the new text last.
+- **New text on a page that lost all of its content** keeps its tag. It could lose the tag if you saved the document in between, and
+  then removed another page or comment.
+- **Pages that are copied in their own document:** if you call `addPagesFrom(pdf, pdf)`, the copies use the images, fonts and layers of
+  the original pages. Before, the file had all of them twice. The attachments and the bookmarks to other pages no longer come along again.
+- **Pages that are copied one by one:** there is no longer a warning about links to a page that you copied before, and bookmarks
+  lead to this page too. Each layer comes along only once, unless you change it in between. Before, new text in the source was
+  enough for a second layer with the same name.
+- **Links to removed pages:** `extractPages()` and `addPagesFrom()` now have the same warning about them as `savePdf()`. If a link leads to
+  the name of a place, the warning now comes each time that you save the document, and not only the first time.
+- **Names of places on removed pages** are also removed if you save with `incremental: true`.
+- **Radio buttons on several pages:** if you copy a page without the chosen button, the warning names the field of the copy. It named the
+  original field, which still has its value.
+- **Bookmarks that do something else** than open a page, such as open another file or print, still do that after you copy the
+  pages. The copies did nothing.
+- **Page labels of merged files:** some files say in several parts that their pages count from 1. After `mergePdfs()`, the
+  labels are now 1 to 5, and not 1, 2, 3, 1, 2.
+- **Warnings that say how to fix a problem:** the one about attachments now keeps their description and relationship:
+  `addAttachment(pdf, file, file)`. The one about changes that a signature does not allow no longer advises `allowedChanges` for a
+  second signature, which cannot have this option.
+
+**Reading text**
+
+- **Spaces in short lines:** lines such as `A or B` and `5 x 10` keep their spaces, if the file has gaps instead of space characters. In
+  titles with a gap between all letters, there are still no spaces.
+- **Justified columns** with wide gaps between the words are read column by column in more cases. Kradat read them row by row.
+- **Brackets in text from right to left** are at the right place, and have the right direction. `(12)` was `)12(`.
+- **Korean and Hong Kong characters in Node.js:** files without a table for their text lost some characters, such as 똠, 咗 and 嘅. Browsers
+  and Bun read them already. The package for Node.js and Bun is 17 KB larger, compressed with gzip. Bundles for browsers stay as they are.
+- **Spaces inside of words** in Telugu, Kannada, Marathi and others: if the file says what a part of the text is, Kradat no longer
+  adds spaces to it. `findText()` did not find such words.
+
+**Other changes**
+
+- **Attachments from old programs:** `getAttachments()` also finds the data if the file only has it for one system, such as `DOS`. The
+  attachment was empty.
+- **Texts with escape characters**, such as lines that somebody copied from a terminal: titles, form fields and comments no longer lose the
+  text between two of these characters. Kradat now leaves the characters out.
+- **Texts that begin with `ï»¿`** keep these characters.
+- **`setInfoEntry()` with a value of `getInfoEntry()`** keeps the entry as it was. `Trapped` had a type that PDF does not allow, and dates were wrong in
+  the XMP metadata.
+- **Another annotation as options**, such as `addNote(page, note, annotation)`, also passes on its `author`.
+- **Check boxes:** in some files, only the drawing of the checked state has the box. This box now stays if you change the field.
+- **Text fields with several lines:** if somebody opens the file again and changes a letter, the lines stay where they are. With an embedded
+  font, they moved up or down.
+- **Adding pages to two documents in turn:** the list of layers has each heading once. It had some headings twice.
+- **PDF/UA:** if you remove the title or the language of a document, it no longer follows PDF/UA. This is an error during development. In
+  production, there is a warning, and the file does not say anymore that it follows the standard. Kradat did not notice it.
+- **PDF/A:** Kradat now finds invisible text that the font has no glyphs for, colors with more than 32 inks, and color profiles that are damaged
+  or for other colors. The number -2147483648 is allowed.
+- **Checking signatures:** `checkSignatures()` finds the right signature if a damaged file has two fields with the same name. It said that
+  the file was damaged. A signature with thousands of nested parts no longer causes a `RangeError`.
+- **Removing a comment from a signed file** is also allowed if the tags of the document have names, as some programs write them.
+- **Metadata without a password:** `protectPdf()` with `plainMetadata: true` now adds metadata (XMP) that search engines can read, if the
+  document has none. The option had no effect in most documents that Kradat made. With `rc4-128`, which does not support this option,
+  there is an error during development, and a warning in production.
+- **Fonts with `subset: false`:** letters that look the same stay different in the text that programs copy and search. In some Arabic fonts,
+  `ي` became `ی`. In Tamil, the order of some signs was wrong.
+- **Removing the first signature** with `removeField()` also removes its `allowedChanges`. If these were `nothing`, nobody could sign the document
+  anymore.
+- **Numbers and `NaN` as options:** a number in place of a text, such as `author: 5`, is now written as a text. In place of a list or an object,
+  Kradat ignores the number. `NaN` is ignored everywhere. All of this is an error during development, and a warning in production. Some of
+  these values caused a `TypeError`, or a file that Kradat could not save.
+- **Messages about wrong names:** the one for an attachment with a number as its name no longer says that the document already has this file.
+- **Wrong arguments:** if you pass `undefined` or a name instead of a field, an annotation, a bookmark, a layer or a page, the message now
+  says what is wrong. It was a `TypeError` about the code of Kradat, for example if `getField()` found nothing.
+- **Files with an old protection** (RC4) that say that their metadata is not encrypted: Kradat now reads the metadata. Viewers do not
+  use this entry in such files.
+- **Plugins for images:** if two documents drew the same bytes with different plugins, both documents got the image of the first plugin.
 
 ## 0.6.0
 
@@ -70,7 +244,8 @@ install this version. Version 0.5.0 did not fix everything. The new file could s
 no viewer shows them:
 
 - **Images, drawings and names of layers**, if all pages of the file share one list of images and fonts. Files from jsPDF and some
-  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages.
+  other programs have such a list. In every version until 0.5.0, each page came with the images of all pages. `removePage()` still keeps
+  all layers in the list that viewers show, with their names.
 - **Words of tags**, such as alternative text, if a link, a bookmark or another tag leads to the tag of a removed page.
 - **Names of other parts of the document**, such as the customers in a file for printing (PDF/VT), and titles of articles.
 
@@ -171,7 +346,7 @@ end. Now the time only grows with the size of the metadata.
 - **Copied layers** keep the headings above them in the list of the viewer, and the groups in which only one layer can be visible. They
   are also visible, locked and printed in the same cases as before.
 - **Links and bookmarks with several actions:** if you change the `target`, the actions after the first one stay. If you remove the
-  `target`, Kradat removes all actions, and there is a warning.
+  `target` of a bookmark, Kradat removes all actions, and there is a warning.
 - **Text boxes without a border:** `updateAnnotation()` no longer adds a border if the file does not mention one.
 - **`updateXmpProperties()`** no longer accepts the namespaces that Kradat writes itself with another prefix. The title in the metadata
   could be different from the title of the document. The error now names the function to use instead.

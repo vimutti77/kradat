@@ -594,6 +594,22 @@ const NOT_AS_WITHOUT = [
   "SubmitFormAction.fields",
 ];
 
+/** Where a number says something, or where nothing looks at the option because the call does not use it */
+const SILENT_NUMBERS = [
+  // Only the ends of the line have one
+  ...["addLineAnnotation(options).fill", "addPolyLineAnnotation(options).fill"],
+  // The file has no `currentColor`
+  "drawSvg(options).color",
+  // Its server is asked only if the document has a signature
+  "extendSignatures(options).timestamp",
+  // As in `fillForm()`
+  "addTextField(options).value",
+  // Only lists have one
+  ...["addTag(tag).numbering", "TagDetails.numbering"],
+  // As in all documents without tags
+  ...["TableCell.tag", "TableColumn.tag"],
+];
+
 /** They tell something anyway: they are for that, or the signature of the file cannot be trusted */
 const TELLS = [
   ...["extendSignatures(options)", "reportError(options)", "reportWarning(options)"],
@@ -613,6 +629,8 @@ const TEXTS = [
 interface Outcome {
   warnings: string[];
   error?: unknown;
+  /** Why the document cannot be saved afterwards. That is too late to find what was wrong */
+  damage?: unknown;
   /** The file that the call makes, without what differs each time */
   file: string;
 }
@@ -626,9 +644,14 @@ async function attempt(call: Call, change: Change): Promise<Outcome> {
     const pdf = createPdf();
     const page = addPage(pdf);
     const made = await call(page, pdf, change);
-    const file = made instanceof Uint8Array ? made : savePdf(pdf);
 
-    return { warnings, file: textOf(file).replace(/\/ID ?\[.*?\]/s, "") };
+    try {
+      const file = made instanceof Uint8Array ? made : savePdf(pdf);
+
+      return { warnings, file: textOf(file).replace(/\/ID ?\[.*?\]/s, "") };
+    } catch (damage) {
+      return { warnings, damage, file: "" };
+    }
   } catch (error) {
     return { warnings, error, file: "" };
   } finally {
@@ -801,6 +824,13 @@ const isText = (code: string): boolean => {
   );
 };
 
+/**
+ * Whether a number has to be a mistake, such as `NaN` from a calculation with something that is missing. As true or
+ * false, each number is one of them in JavaScript. Most documents have no tags, and take no notice of any
+ */
+const isNumberTold = (type: string): boolean =>
+  !["boolean", "true", "false", "PdfTag"].some(kind => allows(type, kind));
+
 const isList = (code: string): boolean =>
   alternativesOf(code).some(({ type }) => {
     const found = TYPES.types.get(type);
@@ -890,7 +920,7 @@ describe("what is no value", () => {
         });
 
         if (!TELLS.includes(name)) {
-          expect([usual.error, usual.warnings]).toEqual([undefined, []]);
+          expect([usual.error, usual.damage, usual.warnings]).toEqual([undefined, undefined, []]);
         }
 
         // The object that this call has, if there can be different ones
@@ -910,17 +940,22 @@ describe("what is no value", () => {
             ...(isText(type) ? [] : ["false", "5"]),
             ...(isOptional ? [] : [undefined]),
             ...(isList(type) ? [[null]] : []),
-            // As from a calculation with something that is missing
-            ...(allows(type, "number") ? [NaN] : []),
+            ...(isNumberTold(type) ? [NaN, 5] : []),
           ]) {
-            if (allows(type, String(wrong)) || (wrong === undefined && name === "PdfPlugin")) {
+            if (
+              allows(type, String(wrong)) ||
+              (wrong === 5 && allows(type, "number")) ||
+              (wrong === undefined && name === "PdfPlugin")
+            ) {
               continue;
             }
 
-            const { error, warnings, file } = await attempt(call, having(member, wrong));
+            const { error, damage, warnings, file } = await attempt(call, having(member, wrong));
             const about = `${member}: ${Number.isNaN(wrong) ? "NaN" : JSON.stringify(wrong)}`;
 
-            if (error !== undefined && !(error instanceof PdfError)) {
+            if (damage !== undefined) {
+              problems.push(`${about} cannot be saved: ${String(damage)}`);
+            } else if (error !== undefined && !(error instanceof PdfError)) {
               problems.push(`${about} is ${String(error)}`);
             } else if (
               String(error) === String(usual.error) &&
@@ -928,11 +963,12 @@ describe("what is no value", () => {
             ) {
               if (wrong === "" && allows(type, "string")) {
                 emptyTexts.add(member);
-              } else {
+              } else if (wrong !== 5 || !SILENT_NUMBERS.includes(`${name}.${member}`)) {
                 problems.push(`${about} is silent`);
               }
-            } else if (Array.isArray(wrong) || Number.isNaN(wrong)) {
-              // The others that are in the list count. Without a place, a drawing is left out
+            } else if (Array.isArray(wrong) || typeof wrong === "number") {
+              // The others that are in the list count. Without a place, a drawing is left out, and a number can be
+              // written as a text
               continue;
             } else if (
               isOptional &&

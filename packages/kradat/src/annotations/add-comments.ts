@@ -24,7 +24,7 @@ import {
 } from "../graphics/text-layout";
 import { checkPlace, strokeOf } from "../graphics/values";
 import { PdfError } from "../syntax/errors";
-import { needKind, optionsOf, textFrom } from "../syntax/options";
+import { nameFrom, needKind, optionsOf, textFrom } from "../syntax/options";
 import { PdfDict, PdfName, type PdfRef, toDict } from "../syntax/values";
 import { type Area, checkArea, quadsOf } from "../text/page-text";
 import {
@@ -123,7 +123,7 @@ export function addMarkup(
   const { context } = page;
   const style = markupStyleOf(options.style, context);
   const { color = markupColor(style) } = options;
-  const quads = quadsOf(area);
+  const quads = quadsOf(area, page);
   const box = boxAround(quads.flat());
 
   return addComment(
@@ -155,7 +155,7 @@ export function addNote(
 ): PdfAnnotation<"Text"> {
   options = optionsOf(options, page.context);
 
-  const { color = "#ffe100" } = options;
+  const { author, color = "#ffe100", opacity, tag } = options;
   const contents = textFrom(note.contents, "contents of a note", page.context);
   const { x, y } = toPoint(note);
 
@@ -164,7 +164,7 @@ export function addNote(
     PdfAnnotation<"Text">,
     "Text",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
-    { ...options, contents },
+    { author, contents, opacity, tag },
     () => ({ C: [...componentsOf(color, page.context)], Name: PdfName.of("Note") }),
     (look, { annotation, opacity }) =>
       drawGroup(look, { opacity }, () => {
@@ -258,7 +258,7 @@ export function addTextBoxAnnotation(
         { report: () => {} },
       ),
       Q: ["left", "center", "right"].indexOf(style.align ?? "left") || undefined,
-      C: fill && [...componentsOf(fill, context)],
+      C: fill ? [...componentsOf(fill, context)] : undefined,
       BS: new PdfDict({ W: line * scaleOf(matrix) }),
       // Not in the standard, but programs that draw it again look for it (see `frameOf()`)
       Rotate: page.rotation || undefined,
@@ -331,10 +331,10 @@ export function addFileAnnotation(
 ): PdfAnnotation<"FileAttachment"> {
   options = optionsOf(options, page.context);
 
-  const { color = "#333" } = options;
+  const { author, color = "#333", opacity, tag } = options;
   const { context } = page;
   const { x, y } = toPoint(file);
-  const name = textFrom(file.name, "name of a file", context);
+  const name = nameFrom(file.name, "name of a file", context);
   const { contents = options.description ?? name } = options;
 
   return addComment(
@@ -342,7 +342,7 @@ export function addFileAnnotation(
     PdfAnnotation<"FileAttachment">,
     "FileAttachment",
     { x, y, width: NOTE_SIZE, height: NOTE_SIZE },
-    { ...options, contents },
+    { author, contents, opacity, tag },
     () => ({
       C: [...componentsOf(color, context)],
       Name: PdfName.of("Paperclip"),

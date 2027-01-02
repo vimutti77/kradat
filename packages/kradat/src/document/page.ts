@@ -3,6 +3,7 @@ import type { AnyAnnotation } from "../annotations/annotation";
 import { Canvas, type DrawingTarget, type PlacedLink } from "../graphics/canvas";
 import { type Box, boxFromArray, intersect, Matrix } from "../graphics/matrix";
 import type { WalkOptions } from "../graphics/walk-content";
+import type { ObjectCopier } from "../syntax/copy";
 import { PdfError, type Reporter, reportValue } from "../syntax/errors";
 import { PdfDict, PdfName, type PdfRef } from "../syntax/values";
 import { quadsOf } from "../text/page-text";
@@ -48,7 +49,17 @@ export class PdfPage extends Canvas {
   /** Whether somebody heard that it is not in the document anymore */
   private isTold = false;
   /** @internal This page as an object in documents that it was drawn in */
-  forms = new WeakMap<DocumentContext, { ref: PdfRef; revision: number }>();
+  forms = new WeakMap<
+    DocumentContext,
+    {
+      ref: PdfRef;
+      copier: ObjectCopier | undefined;
+      revision: number;
+      cropBox: Box;
+      /** The warnings about what does not come along */
+      told: Set<string>;
+    }
+  >();
 
   constructor(
     /** @internal */

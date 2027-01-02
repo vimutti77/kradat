@@ -36,7 +36,7 @@ export function tellRefusedChanges({ context }: PdfDocument, file: SourceFile): 
   const now = signaturesOf(after);
   const signed = [...signaturesOf(before)].flatMap(([name, dict]) =>
     // Nobody checks a signature that was removed
-    now.has(name) ? [{ name, rules: readRules(dict) }] : [],
+    now.has(name) ? [{ name, rules: readRules(dict, before) }] : [],
   );
   const changes = laterChanges(before, after);
   const broken = signed.filter(({ rules }) => !changes.every(change => isAllowed(change, rules)));
@@ -51,7 +51,9 @@ export function tellRefusedChanges({ context }: PdfDocument, file: SourceFile): 
     names.length === 1
       ? [`The signature ${names[0]} does`, "signature is"]
       : [`The signatures ${listOf(names)} do`, "signatures are"];
-  const canBeAllowed = refused.every(({ type }) => type === "field" || type === "comment");
+  // Only the first signature can have the option
+  const canBeAllowed =
+    signed.length === 1 && refused.every(({ type }) => type === "field" || type === "comment");
   const advice = canBeAllowed
     ? "To allow changes like these, sign the document with the option `allowedChanges`"
     : "Make these changes before the document is signed";
@@ -73,7 +75,9 @@ function nameOf(change: LaterChange): string {
   switch (change.type) {
     case "signature":
     case "timestamp":
-      return `the signature "${change.field}"`;
+      return change.type === "signature" && change.page !== undefined
+        ? `the new signature field "${change.field}" on page ${change.page + 1}`
+        : `the signature "${change.field}"`;
     case "field":
       return `the field "${change.field}"`;
     case "comment":

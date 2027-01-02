@@ -103,12 +103,12 @@ export function findText(
   }
 
   if (from instanceof PageText) {
-    return matchesIn(from, query, optionsOf(options, reporterOf()));
+    return matchesIn(from, query, optionsOf(options, reporterOf()), {});
   }
 
   options = optionsOf(options, from.context);
 
   return ("pages" in from ? from.pages : [from]).flatMap(page =>
-    matchesIn(extractText(page), query, options).map(match => ({ ...match, page })),
+    matchesIn(extractText(page), query, options ?? {}, { page }),
   );
 }

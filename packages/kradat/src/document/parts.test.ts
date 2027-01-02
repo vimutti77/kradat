@@ -1,6 +1,6 @@
 /** Attachments, bookmarks and layers, and how they get from one document to another. */
 
-import { bytesOf, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
+import { bytesOf, countCalls, makePdf, ONE_PAGE, streamSource, textOf } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 
 import { addFileAnnotation } from "../annotations/add-comments";
@@ -65,6 +65,31 @@ describe("attachments", () => {
 
     expect(textOf(addAttachment(other, file).data)).toBe("Hello");
     expect(textOf(comment.file!.data)).toBe("Hello");
+  });
+
+  // The warning about them said to add the file alone, and then its description and relationship were gone
+  it("are copied with all details as the warning about them says", () => {
+    const told: string[] = [];
+    const pdf = withPages(1);
+    const details = {
+      description: "The bill",
+      mimeType: "text/xml",
+      relationship: "Alternative",
+    } as const;
+
+    addPage(pdf, { size: pageSize });
+    addAttachment(pdf, { name: "a.xml", data: bytesOf("<a/>") }, details);
+
+    const part = extractPages(pdf, [0], { onWarning: ({ message }) => told.push(message) });
+
+    expect(told.join()).toContain(
+      "use addAttachment(pdf, file, file) for each file from getAttachments()",
+    );
+    getAttachments(pdf).forEach(file => addAttachment(part, file, file));
+
+    const [{ name, description, mimeType, relationship }] = getAttachments(reload(part));
+
+    expect({ name, description, mimeType, relationship }).toEqual({ name: "a.xml", ...details });
   });
 
   it("come back as they were", () => {
@@ -139,6 +164,24 @@ describe("attachments", () => {
     expect(names(pdf)).toEqual(["one.txt", "two.txt", "three.txt"]);
     removeAttachment(pdf, "one.txt");
     expect(names(loadPdf(savePdf(pdf)))).toEqual(["two.txt", "three.txt"]);
+  });
+
+  // Table 44 has names for each system, which old programs wrote. The file was empty
+  it("are read from the entries of old programs", () => {
+    for (const key of ["Unix", "Mac", "DOS"]) {
+      const pdf = loadPdf(
+        makePdf({
+          objects: {
+            ...ONE_PAGE,
+            1: `<</Pages 2 0 R/Names<</EmbeddedFiles<</Names[(key)<</${key}(old.txt)/EF<</${key} 4 0 R>>>>]>>>>>>`,
+            4: streamSource("old"),
+          },
+        }),
+      );
+      const [{ name, data }] = getAttachments(pdf);
+
+      expect([name, textOf(data)]).toEqual(["old.txt", "old"]);
+    }
   });
 
   it("can be removed by what the list of them has, also if several have one name", () => {
@@ -1036,6 +1079,18 @@ describe("layers", () => {
   });
 
   // As Acrobat writes watermarks that are only for the screen, or only for paper
+  // There was an entry for printing that listed no layer
+  it("have no rule for printing if somebody takes back what was not there", () => {
+    const pdf = createPdf();
+    const layer = addLayer(pdf, "Notes");
+    const rules = () => pdf.catalog.dict("OCProperties")?.dict("D")?.get("AS");
+
+    updateLayer(layer, { print: null });
+    expect(rules()).toBeUndefined();
+    updateLayer(layer, { print: false });
+    expect(rules()).toHaveLength(1);
+  });
+
   it("can decide themselves whether they are shown", () => {
     const usage = (view: string, print: string): string =>
       `/Usage<</View<</ViewState/${view}>>/Print<</PrintState/${print}>>>>`;
@@ -1190,6 +1245,18 @@ describe("layers", () => {
       [["Pipes"]],
     ]);
 
+    // Two copies in turn. Each had the heading twice
+    const shared = load();
+    const targets = [createPdf(), createPdf()];
+
+    for (const page of [0, 1]) {
+      targets.forEach(target => addPagesFrom(target, shared, { pages: [page] }));
+    }
+
+    for (const target of targets) {
+      expect(listsOf(target)[0]).toEqual([["# Languages", "en", "de"], "Pipes", "Plan", ["Wires"]]);
+    }
+
     // Page by page, and once more
     const source = load();
     const pdf = createPdf();
@@ -1339,6 +1406,196 @@ describe("addPagesFrom", () => {
 
     return pdf;
   }
+
+  // Pages that came along before counted as lost, and so did all others of the document that a page is copied in
+  it("knows the pages that were copied before", () => {
+    const told: string[] = [];
+    const onWarning = ({ message }: PdfError) => told.push(message);
+    const area = { x: 10, y: 10, width: 20, height: 10 };
+    const targets = (pdf: PdfDocument) =>
+      pdf.pages.map(page =>
+        getAnnotations(page).map(link => pdf.pages.indexOf((link as PdfLink).target!.page!)),
+      );
+    const pdf = withPages(3);
+    const [first, second] = pdf.pages;
+
+    addLink(second, { area, target: { page: first } });
+    addLink(second, { area, target: { page: second } });
+
+    const other = createPdf({ onWarning });
+
+    pdf.pages.forEach((_, i) => addPagesFrom(other, pdf, { pages: [i] }));
+    expect(told).toEqual([]);
+    expect(targets(reload(other))).toEqual([[], [0, 1], []]);
+
+    // Any change of the source in between was enough to forget them
+    const changed = createPdf({ onWarning });
+
+    for (const [i, page] of pdf.pages.entries()) {
+      addPagesFrom(changed, pdf, { pages: [i] });
+      drawText(page, { text: "Copied", x: 10, y: 50 });
+    }
+
+    expect(told).toEqual([]);
+    expect(targets(reload(changed))).toEqual([[], [0, 1], []]);
+
+    const again = loadPdf(savePdf(pdf), { onWarning });
+
+    addPagesFrom(again, again, { pages: [1] });
+    expect(told).toEqual([]);
+    expect(targets(reload(again))).toEqual([[], [0, 1], [], [0, 3]]);
+  });
+
+  // The copy was on a layer of its own with the same name, so that turning off one of them did not hide both
+  it("keeps the layers of pages that are copied in their document", () => {
+    const pdf = withPages(1);
+    const layer = addLayer(pdf, "Notes");
+
+    drawGroup(pdf.pages[0], { layer }, group => {
+      drawText(group, { text: "Note", x: 10, y: 10 });
+    });
+
+    const saved = reload(pdf);
+
+    addPagesFrom(saved, saved);
+    expect(getLayers(saved).map(({ name }) => name)).toEqual(["Notes"]);
+    expect(getLayers(reload(saved))).toHaveLength(1);
+  });
+
+  /** Two pages with a text on the layer "Notes", which has another one below it */
+  function withNotes(): PdfDocument {
+    const pdf = withPages(2);
+    const layers = ["Notes", "Prices"].map(name => addLayer(pdf, name));
+    const [notes, prices] = layers.map(({ ref }) => ref);
+
+    pdf.catalog
+      .dict("OCProperties")!
+      .dict("D")!
+      .set("Order", [notes, [prices]]);
+
+    for (const page of pdf.pages) {
+      layers.forEach((layer, i) =>
+        drawGroup(page, { layer }, group => {
+          drawText(group, { text: layer.name, x: 10, y: 10 + i * 20 });
+        }),
+      );
+    }
+
+    return pdf;
+  }
+
+  const orderOf = (pdf: PdfDocument): unknown => {
+    const read = (value: PdfValue): unknown => {
+      const item = deref(value);
+
+      return Array.isArray(item)
+        ? item.map(read)
+        : item instanceof PdfString
+          ? item.text
+          : (item as PdfDict).text("Name");
+    };
+
+    return read(reload(pdf).catalog.dict("OCProperties")!.dict("D")!.get("Order") ?? []);
+  };
+
+  // Any change of the source in between was enough for a second layer with the same name, and each hid only its pages
+  it("brings a layer only once, also if something else has changed since then", () => {
+    const [source, target] = [withNotes(), createPdf()];
+
+    for (const page of [0, 1]) {
+      addPagesFrom(target, source, { pages: [page] });
+      drawText(source.pages[1], { text: "More", x: 10, y: 70 });
+    }
+
+    drawPage(target.pages[0], { page: source.pages[1], x: 0, y: 0 });
+    expect(getLayers(target).map(({ name }) => name)).toEqual(["Notes", "Prices"]);
+    expect(orderOf(target)).toEqual(["Notes", ["Prices"]]);
+  });
+
+  // With the first one, people could see on the new page what is hidden in the source
+  it("brings a layer again if the layer itself has changed since then", () => {
+    const [source, target] = [withNotes(), createPdf()];
+
+    addPagesFrom(target, source, { pages: [0] });
+    getLayers(source).forEach(layer => updateLayer(layer, { visible: false }));
+    addPagesFrom(target, source, { pages: [1] });
+    expect(getLayers(target).map(({ name, visible }) => [name, visible])).toEqual([
+      ["Notes", true],
+      ["Prices", true],
+      ["Notes", false],
+      ["Prices", false],
+    ]);
+    // The second one below was in the list of the first
+    expect(orderOf(target)).toEqual(["Notes", ["Prices"], "Notes", ["Prices"]]);
+    addPagesFrom(target, source, { pages: [1] });
+    expect(getLayers(target)).toHaveLength(4);
+  });
+
+  // The list was only the same below the same layer. But the first page did not have the one in front of it
+  it("brings the heading of a list only once if pages come one by one", () => {
+    const pdf = withNotes();
+    const [notes, prices] = getLayers(pdf);
+    const doors = addLayer(pdf, "Doors");
+
+    pdf.catalog
+      .dict("OCProperties")!
+      .dict("D")!
+      .set("Order", [notes.ref, [PdfString.ofText("Floor 1"), prices.ref, doors.ref]]);
+
+    const [first, second] = [addPage(pdf), addPage(pdf)];
+
+    drawGroup(first, { layer: prices }, group => drawText(group, { text: "a", x: 0, y: 0 }));
+
+    for (const layer of [notes, doors]) {
+      drawGroup(second, { layer }, group => drawText(group, { text: "b", x: 0, y: 0 }));
+    }
+
+    const copy = createPdf();
+
+    addPagesFrom(copy, pdf, { pages: [2] });
+    addPagesFrom(copy, pdf, { pages: [3] });
+    expect(orderOf(copy)).toEqual([["Floor 1", "Prices", "Doors"], "Notes"]);
+  });
+
+  // Each copy looked at all of them. With 2000 layers, a page that is drawn 1000 times took 2.4 seconds
+  it("looks at the layers only once if nothing has changed", () => {
+    const [source, target] = [withNotes(), createPdf()];
+    const page = addPage(target);
+    const calls = countCalls(JSON, "stringify", () => {
+      for (let i = 0; i < 20; i++) {
+        addPagesFrom(target, source, { pages: [i % 2] });
+        drawPage(page, { page: source.pages[0], x: i, y: 0 });
+      }
+    });
+
+    expect(calls).toBeLessThan(3);
+    expect(getLayers(target)).toHaveLength(2);
+  });
+
+  // They came without it, so that nothing happened when somebody clicked on them
+  it("copies what bookmarks do besides leading to a page", () => {
+    const pdf = withPages(2);
+    const actions: Record<string, PdfDict> = {
+      "Another file": new PdfDict({ S: PdfName.of("GoToR"), F: PdfString.ofText("b.pdf"), D: [0] }),
+      Print: new PdfDict({ S: PdfName.of("Named"), N: PdfName.of("Print") }),
+    };
+
+    for (const [title, action] of Object.entries(actions)) {
+      addBookmark(pdf, title).dict.set("A", action);
+    }
+
+    addBookmark(pdf, "Page", { target: { page: pdf.pages[1] } });
+
+    const copy = createPdf();
+
+    addPagesFrom(copy, reload(pdf));
+
+    const [file, print, page] = getBookmarks(reload(copy));
+
+    expect(file.dict.dict("A")?.text("F")).toBe("b.pdf");
+    expect(print.dict.dict("A")?.name("N")).toBe("Print");
+    expect(page.target?.page).toBeDefined();
+  });
 
   // Nobody heard that the links of a table of contents did nothing anymore
   it("tells how many links lost their page", () => {
