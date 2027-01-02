@@ -558,11 +558,7 @@ export class ObjectStore implements RefTarget {
       return readObject(bytes, pos, this.fileRef, limit);
     }
 
-    this.objects ??= new ObjectReader(
-      bytes,
-      Array.from(entries.values()).flatMap(entry => (entry.type === "plain" ? entry.pos : [])),
-      this.fileRef,
-    );
+    this.objects ??= new ObjectReader(bytes, entries.values(), this.fileRef);
 
     const object = this.objects.read(num, pos);
 

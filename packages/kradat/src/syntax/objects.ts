@@ -4,6 +4,7 @@ import { ascii, find } from "./bytes";
 import { CHAR_CLASS, isDigit, REGULAR, SPACE } from "./chars";
 import { type MakeRef, Reader } from "./reader";
 import { PdfDict, type PdfRef, PdfStream, type PdfValue } from "./values";
+import type { XrefEntry } from "./xref";
 
 const END = ascii("end");
 const OBJ = ascii("obj");
@@ -28,22 +29,23 @@ type Header = Pick<FileObject, "num" | "gen" | "end">;
 
 /** What is in front of the object at this position, such as `12 0 obj`, and where that ends. */
 export function readHeader(bytes: Uint8Array, pos: number): Header | undefined {
-  const reader = new Reader(bytes.subarray(0, pos + MAX_SPACE), pos);
-
   if (isDigit(bytes[pos]) && isDigit(bytes[pos - 1])) {
     // Inside of a number
     return undefined;
   }
 
-  reader.skipSpace();
+  const reader = new Reader(bytes, pos);
+  const limit = pos + MAX_SPACE;
 
-  const num = reader.integer();
+  reader.skipSpace(limit);
 
-  reader.skipSpace();
+  const num = reader.integer(limit);
 
-  const gen = reader.integer();
+  reader.skipSpace(limit);
 
-  reader.skipSpace();
+  const gen = reader.integer(limit);
+
+  reader.skipSpace(limit);
 
   return num === undefined || gen === undefined || !reader.take("obj")
     ? undefined
@@ -180,10 +182,18 @@ export class ObjectReader {
 
   constructor(
     private readonly bytes: Uint8Array,
-    starts: readonly number[],
+    entries: Iterable<XrefEntry>,
     private readonly ref: (num: number) => PdfRef,
   ) {
-    this.starts = Float64Array.from(starts).sort();
+    const starts: number[] = [];
+
+    for (const entry of entries) {
+      if (entry.type === "plain") {
+        starts.push(entry.pos);
+      }
+    }
+
+    this.starts = new Float64Array(starts).sort();
   }
 
   /** Read the object with this number at this position, or give undefined if it does not start there. */

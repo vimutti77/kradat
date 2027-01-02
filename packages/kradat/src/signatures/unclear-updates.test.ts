@@ -125,6 +125,9 @@ describe("updates that programs read in different ways", () => {
     "the same key twice": updated(signed, {
       body: objectOf(size, evil) + objectOf(3, page.replace("<<", `<</Contents ${size} 0 R`)),
     }),
+    "the same key with nothing and with a value": updated(signed, {
+      body: objectOf(3, page.replace("<<", "<</Contents null")),
+    }),
     "a wrong length": updated(signed, {
       body: objectOf(5, valueOf(5).replace(/\/Length \d+/, "/Length 5")),
     }),
@@ -177,6 +180,11 @@ describe("updates that all programs read in the same way", () => {
       "<</Type/Annot/Subtype/Text/Rect[0 0 9 9]/Contents(See 12 0 obj, or the trailer)>>";
     const cases: Record<string, [string[], string]> = {
       "nothing new": [[], updated(signed, { body: objectOf(3, page) })],
+      // The entry with nothing counted as a second one with its name
+      "an entry with nothing": [
+        [],
+        updated(signed, { body: objectOf(3, page.replace("<<", "<</Thumb null")) }),
+      ],
       "several times": [
         [],
         updated(updated(signed, { body: objectOf(3, page) }), { body: objectOf(3, page) }),

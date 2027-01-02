@@ -104,12 +104,34 @@ const RIGHT_TO_LEFT: ReadonlySet<BidiClass> = new Set([
   "FSI",
 ]);
 
+/** For every 256 characters, whether one of them is such a one. This runs for each line, so it has to be quick */
+let blocks: Uint8Array | undefined;
+
+function readBlocks(): Uint8Array {
+  const { starts, classes } = (ranges ??= readRanges());
+  const found = new Uint8Array(0x1100);
+
+  classes.forEach((type, i) => {
+    if (RIGHT_TO_LEFT.has(type)) {
+      found.fill(1, starts[i] >> 8, (((starts[i + 1] ?? 0x110000) - 1) >> 8) + 1);
+    }
+  });
+
+  return found;
+}
+
 /** Whether nothing goes to the left, as in most texts. Then the levels make no difference */
 const isPlain = (text: string): boolean => {
   for (let i = 0; i < text.length; i++) {
-    // Before Hebrew, no character does. This is quick for most texts
+    // Before Hebrew, no character does
     if (text.charCodeAt(i) >= 0x590) {
-      return !Array.from(text).some(char => RIGHT_TO_LEFT.has(classOf(char.codePointAt(0)!)));
+      const codePoint = text.codePointAt(i)!;
+
+      blocks ??= readBlocks();
+
+      if (blocks[codePoint >> 8] && RIGHT_TO_LEFT.has(classOf(codePoint))) {
+        return false;
+      }
     }
   }
 
@@ -164,11 +186,19 @@ const classesOf = (text: string): BidiClass[] =>
   Array.from(text, char => classOf(char.codePointAt(0)!));
 
 /** Whether a text has letters that go to the left. Programs turn what they read around only then */
-export const hasLettersToLeft = (text: string): boolean =>
-  !isPlain(text) &&
-  Array.from(text).some(
-    char => /[\p{L}\p{M}]/u.test(char) && /^(?:R|AL)$/.test(classOf(char.codePointAt(0)!)),
-  );
+export function hasLettersToLeft(text: string): boolean {
+  if (!isPlain(text)) {
+    for (const char of text) {
+      const type = classOf(char.codePointAt(0)!);
+
+      if ((type === "R" || type === "AL") && /[\p{L}\p{M}]/u.test(char)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
 
 /** The direction of a paragraph: that of its first letter. Undefined if it has none. */
 export function directionOf(text: string): TextDirection | undefined {

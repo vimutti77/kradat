@@ -56,15 +56,20 @@ export class Reader {
     private readonly options: ReaderOptions = {},
   ) {}
 
-  /** Skip white space and comments. */
-  skipSpace(): void {
+  /**
+   * Skip white space and comments.
+   *
+   * @param limit Where to stop, also inside of them
+   */
+  skipSpace(limit = this.bytes.length): void {
     const { bytes } = this;
+    const end = Math.min(limit, bytes.length);
 
-    while (this.pos < bytes.length) {
+    while (this.pos < end) {
       const byte = bytes[this.pos];
 
       if (byte === 0x25) {
-        while (this.pos < bytes.length && bytes[this.pos] !== 0x0a && bytes[this.pos] !== 0x0d) {
+        while (this.pos < end && bytes[this.pos] !== 0x0a && bytes[this.pos] !== 0x0d) {
           this.pos++;
         }
       } else if (CHAR_CLASS[byte] === SPACE) {
@@ -149,12 +154,16 @@ export class Reader {
     return this.keyword();
   }
 
-  /** Read digits at the current position, or give undefined and stay there. */
-  integer(): number | undefined {
+  /**
+   * Read digits at the current position, or give undefined and stay there.
+   *
+   * @param limit Where to stop, also inside of them
+   */
+  integer(limit = this.bytes.length): number | undefined {
     const start = this.pos;
     let value = 0;
 
-    while (this.pos < this.bytes.length && isDigit(this.bytes[this.pos])) {
+    while (this.pos < limit && isDigit(this.bytes[this.pos])) {
       value = value * 10 + this.bytes[this.pos++] - 0x30;
     }
 
@@ -449,7 +458,9 @@ export class Reader {
 
   private dict(): PdfDict {
     const dict = new PdfDict();
-    const repeated: string[] = [];
+    /** The keys with nothing, which are not in the dictionary */
+    let empty: Set<string> | undefined;
+    let hasTwoTypes = false;
 
     if (++this.depth > MAX_DEPTH) {
       this.pos = this.bytes.length;
@@ -490,19 +501,24 @@ export class Reader {
           this.next();
         }
       } else {
-        const { size } = dict;
+        const { text } = key;
 
-        dict.set(key.text, value);
-
-        if (dict.size === size) {
-          repeated.push(key.text);
+        if (dict.has(text) || empty?.has(text)) {
+          // Some programs take the first value, and others the last one
+          hasTwoTypes ||= text === "Type";
+          this.isUnclear ||= text !== "Type";
         }
+
+        if (value === null) {
+          (empty ??= new Set()).add(text);
+        }
+
+        dict.set(text, value);
       }
     }
 
-    // Some programs take the first value, and others the last one. Only for signatures, the type means nothing, and some
-    // timestamps have two
-    this.isUnclear ||= repeated.some(key => key !== "Type" || !dict.has("ByteRange"));
+    // For signatures, the type means nothing, and some timestamps have two
+    this.isUnclear ||= hasTwoTypes && !dict.has("ByteRange");
     this.depth--;
 
     return dict;
