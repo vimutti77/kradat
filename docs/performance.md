@@ -100,8 +100,8 @@ case, allow WebAssembly with `'wasm-unsafe-eval'`:
 Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'
 ```
 
-If the policy does not allow WebAssembly, Kradat uses JavaScript instead. The documents are the same, but large images take about
-twice as long. The browser also reports one violation of the policy.
+If the policy does not allow WebAssembly, Kradat uses JavaScript instead. The documents are the same, but large images take two
+to three times as long. The browser also reports one violation of the policy.
 
 The plugins [`@kradat/plugin-harfbuzz`](drawing.md#languages) and [`@kradat/plugin-webp`](drawing.md#webp-images) always need
 `'wasm-unsafe-eval'`.

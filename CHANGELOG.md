@@ -21,8 +21,11 @@ still change, and this says what you have to change then.
 ### Changed
 
 - **Faster in browsers:** Kradat now compresses and decompresses data with WebAssembly. Before, it used JavaScript. In Chrome,
-  drawing a PNG image takes about 40 % less time, and saving, merging and filling in forms take 15 to 30 % less. In Node.js and Bun,
-  nothing changes, because Kradat uses their own compression. The code for browsers is 5 KB larger, compressed with gzip.
+  drawing or extracting an image takes about 60 to 80 % less time if it is not a JPEG file, and saving, merging and filling in forms
+  take 15 to 30 % less. In Node.js and Bun, nothing changes, because Kradat uses their own compression. The code for browsers is
+  7 KB larger, compressed with gzip.
+- **Size of images in browsers:** photos and scanned pages that are not JPEG files take up to 8 % less space in the document.
+  Screenshots can take up to 3 % more.
 - **Content Security Policy (CSP):** if your page has one, add `'wasm-unsafe-eval'` to `script-src` for the faster compression.
   Without it, Kradat uses JavaScript as before, and the browser reports one violation. See
   [Content Security Policy](docs/performance.md#content-security-policy-csp).
