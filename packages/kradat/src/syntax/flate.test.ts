@@ -1,4 +1,4 @@
-import { fibonacci, FLATE_DATA, noise } from "@kradat/test-utils";
+import { fibonacci, FLATE_DATA, noise, photo, scan } from "@kradat/test-utils";
 import { describe, expect, it } from "bun:test";
 import { deflateRawSync, deflateSync, inflateSync } from "node:zlib";
 
@@ -27,6 +27,26 @@ describe("deflate", () => {
     const zeros = new Uint8Array(1_000_000);
 
     expect(deflate(zeros).length).toBeLessThan(deflateSync(zeros).length * 1.05);
+  });
+
+  // Short matches took more bits than the literals that they stand for. These had 118 KB and 95 KB then
+  it("compresses photos and scanned pages as well as zlib", () => {
+    // Numbers, because Node.js and Bun do not have the same zlib
+    expect(deflate(photo(300_000)).length).toBeLessThan(105_000);
+    expect(deflate(scan(300_000)).length).toBeLessThan(80_000);
+  });
+
+  // Of a long match, only both ends are remembered. If the nearest place with the same bytes is in between, matches have
+  // to come from far away, which takes up to half as many bits more
+  it("compresses data that repeats itself as well as zlib, whatever its period is", () => {
+    const wrong = [1, 2, 15, 16, 17, 32, 33, 100, 200, 241, 242, 243, 257, 258].filter(period => {
+      const data = noise(period);
+      const all = Uint8Array.from({ length: 100_000 }, (_, i) => data[i % period]);
+
+      return deflate(all).length > deflateSync(all).length * 1.05;
+    });
+
+    expect(wrong).toEqual([]);
   });
 
   it("works for data of every size", () => {

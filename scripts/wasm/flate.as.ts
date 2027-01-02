@@ -585,17 +585,31 @@ const WINDOW_BITS = 15;
 const WINDOW = 1 << WINDOW_BITS;
 const MIN_MATCH = 3;
 const MAX_MATCH = 258;
-const HASH_BITS = 15;
-const MAX_CHAIN = 64;
+const HASH_SIZE = 4;
+const HASH_BITS = 16;
+const NEAR_BITS = 13;
+const SMALL: usize = 1 << 17;
+const SMALL_CHAIN = 64;
+const LARGE_CHAIN = 12;
 const GOOD_MATCH = 64;
 const LONG_MATCH = 32;
-const SHORT_CHAIN = 16;
 const FAIR_MATCH = 8;
+const EDGE = 16;
 const BLOCK_SIZE = 1 << 15;
+const BLOCK_BYTES: usize = 1 << 17;
+const FAIR_SIZE = 1024;
+const SAMPLE = 1 << 15;
+const SHORT_RUN = 4;
+const SHARED = 8;
+const USUAL_LITERAL = 8 << 4;
+const USUAL_MATCH = 12 << 4;
+const ENOUGH: u32 = 64;
 
 /** The latest place of each hash, and the one before each place. Both plus one */
 const head = memory.data(4 << HASH_BITS, 16);
 const previous = memory.data(4 << WINDOW_BITS, 16);
+/** The latest place of each hash of three bytes, plus one */
+const near = memory.data(4 << NEAR_BITS, 16);
 /** A literal, or length << 16 | distance */
 const tokens = memory.data(4 * BLOCK_SIZE, 16);
 
@@ -626,6 +640,16 @@ let blockStart: usize = 0;
 let end: usize = 0;
 let windowMask: i32 = 0;
 let hashShift: i32 = 0;
+let nearShift: i32 = 0;
+let maxChain: i32 = 0;
+/** What `remember()` found in `near`, or -1 */
+let nearest: i32 = 0;
+
+// In 1/16 of a bit
+let literalCost: i32 = 0;
+let matchCost: i32 = 0;
+/** The longest match that saves nothing, however near it is */
+let uselessMatch: i32 = 0;
 
 function get(list: usize, index: i32): u32 {
   return load<u32>(list + (index << 2));
@@ -974,8 +998,93 @@ function writeBlock(to: usize, isLast: bool): void {
       writeTokens(literalLengths, LITERALS, distanceLengths);
     }
   }
+}
 
-  startBlock(to);
+/** About the logarithm to the base 2, in 1/16. Between the powers of two, it is a straight line */
+function log2(value: u32): i32 {
+  const whole = 31 - clz(value);
+
+  return (whole << 4) + <i32>((value << 4) >> whole) - 16;
+}
+
+/** How many bits a literal takes, going by the next bytes alone: their entropy */
+function guessLiteralCost(from: usize, to: usize): i32 {
+  // Counted where `add()` does it later
+  let counted: u32 = 0;
+  let run = 0;
+  let last = -1;
+
+  for (const stop = min(from + SAMPLE, to); from < stop; from++) {
+    const byte = <i32>load<u8>(from);
+
+    run = byte === last ? run + 1 : 0;
+    last = byte;
+
+    if (run < SHORT_RUN) {
+      countUp(literalUses, byte);
+      counted++;
+    }
+  }
+
+  if (counted === 0) {
+    return USUAL_LITERAL;
+  }
+
+  const all = log2(counted);
+  let bits: u32 = 0;
+
+  for (let byte = 0; byte < 256; byte++) {
+    const uses = get(literalUses, byte);
+
+    if (uses > 0) {
+      bits += uses * (all - log2(uses));
+    }
+  }
+
+  memory.fill(literalUses, 0, 256 * 4);
+
+  return max(<i32>(bits / counted) + SHARED, 1 << 4);
+}
+
+/** Find out what literals and matches will take in the block that starts here. */
+function setCosts(from: usize, to: usize, isFirst: bool): void {
+  const guess = guessLiteralCost(from, to);
+
+  if (isFirst) {
+    literalCost = guess;
+    matchCost = USUAL_MATCH;
+  } else {
+    literalCost = (guess + literalCost) >> 1;
+  }
+
+  uselessMatch = min(matchCost / literalCost, FAIR_MATCH * 2);
+}
+
+/** Take the costs of the block that was just written, for the next one. */
+function learnCosts(): void {
+  let literals: u32 = 0;
+  let literalBits: u32 = 0;
+  let matches: u32 = 0;
+  let matchBits: u32 = 0;
+
+  for (let byte = 0; byte < 256; byte++) {
+    literals += get(literalUses, byte);
+    literalBits += get(literalUses, byte) * load<u8>(literalLengths + byte);
+  }
+
+  for (let code = 0; code < LENGTHS; code++) {
+    const uses = get(literalUses, 257 + code);
+
+    matches += uses;
+    matchBits += uses * (<u32>load<u8>(literalLengths + 257 + code) + load<u8>(lengthExtra + code));
+  }
+
+  for (let code = 0; code < DISTANCES; code++) {
+    matchBits += get(distanceUses, code) * load<u8>(distanceLengths + code);
+  }
+
+  literalCost = literals > ENOUGH ? <i32>((literalBits << 4) / literals) : USUAL_LITERAL;
+  matchCost = matches > ENOUGH ? <i32>((matchBits << 4) / matches) : USUAL_MATCH;
 }
 
 function startBlock(from: usize): void {
@@ -985,8 +1094,11 @@ function startBlock(from: usize): void {
   memory.fill(distanceUses, 0, DISTANCES * 4);
 }
 
-/** @param to Where the data behind this token starts */
-function add(token: u32, to: usize): void {
+/**
+ * @param to Where the data behind this token starts
+ * @param all Where all of the data ends
+ */
+function add(token: u32, to: usize, all: usize): void {
   set(tokens, tokenCount++, token);
 
   if (token < 256) {
@@ -996,16 +1108,23 @@ function add(token: u32, to: usize): void {
     countUp(distanceUses, load<u8>(distanceCode + (token & 0xffff)));
   }
 
-  if (tokenCount === BLOCK_SIZE) {
+  if (tokenCount === BLOCK_SIZE || (to - blockStart >= BLOCK_BYTES && tokenCount >= FAIR_SIZE)) {
     writeBlock(to, false);
+    learnCosts();
+    startBlock(to);
+    setCosts(to, all, false);
   }
 }
 
 /** Gives the latest place with the same hash, or -1. */
 function remember(at: i32): i32 {
-  const hash = ((bswap(load<u32>(input + at)) >> 8) * 0x9e3779b1) >> hashShift;
+  const next = load<u32>(input + at);
+  const hash = (next * 0x9e3779b1) >> hashShift;
+  const nearHash = ((next << 8) * 0x9e3779b1) >> nearShift;
   const candidate = get(head, hash);
 
+  nearest = get(near, nearHash) - 1;
+  set(near, nearHash, at + 1);
   set(previous, at & windowMask, candidate);
   set(head, hash, at + 1);
 
@@ -1025,37 +1144,69 @@ function matchLength(one: usize, other: usize, longest: i32): i32 {
   return longest;
 }
 
-/** Look for a match that is longer than `atLeast`. Gives length << 16 | distance, or 0. */
-function findMatch(at: i32, candidate: i32, atLeast: i32, size: i32): u32 {
+/** How many bits a match saves, compared with literals. In 1/16 of a bit */
+function savingOf(length: i32, distance: i32): i32 {
+  const extra = <i32>load<u8>(distanceExtra + load<u8>(distanceCode + distance));
+
+  return length * literalCost - matchCost - (extra << 4);
+}
+
+/** Look for a match that is longer and saves more than `other`, which can be 0. Gives length << 16 | distance, or 0. */
+function findMatch(at: i32, candidate: i32, other: u32, size: i32): u32 {
   const longest = min(MAX_MATCH, size - at);
   const first = max(0, at - WINDOW);
   const here = input + at;
-  let chain = atLeast < FAIR_MATCH ? MAX_CHAIN : SHORT_CHAIN;
-  let bestLength = atLeast;
-  let bestDistance = 0;
+  // The next one has to be longer than this, but it is not always that of the best
+  let tried = <i32>(other >> 16);
+  let chain = tried < FAIR_MATCH ? maxChain : maxChain >> 2;
+  let bestSaving = 0;
+  let best: u32 = 0;
 
-  if (bestLength >= longest) {
-    return 0;
+  if (other !== 0) {
+    bestSaving = savingOf(tried, other & 0xffff);
+  } else {
+    // Zeros follow the data, so four bytes are there
+    if (nearest >= first && (load<u32>(input + nearest) ^ load<u32>(here)) << 8 === 0) {
+      bestSaving = savingOf(MIN_MATCH, at - nearest);
+
+      if (bestSaving > 0) {
+        best = (MIN_MATCH << 16) | (at - nearest);
+      } else {
+        bestSaving = 0;
+      }
+    }
+
+    tried = max(MIN_MATCH, uselessMatch);
+  }
+
+  if (tried >= longest) {
+    return best;
   }
 
   // What a longer match has at its end. Most places are no better, and nearly all of those differ here
-  let ending = load<u16>(here + bestLength - 1);
+  let ending = load<u32>(here + tried - 3);
 
   for (let place = candidate; chain > 0 && place >= first; chain--) {
     const there = input + place;
 
-    if (load<u16>(there + bestLength - 1) === ending) {
+    if (load<u32>(there + tried - 3) === ending) {
       const length = matchLength(there, here, longest);
 
-      if (length > bestLength) {
-        bestLength = length;
-        bestDistance = at - place;
+      if (length > tried) {
+        const saving = savingOf(length, at - place);
+
+        if (saving > bestSaving) {
+          bestSaving = saving;
+          best = (length << 16) | (at - place);
+        }
 
         if (length >= GOOD_MATCH || length === longest) {
           break;
         }
 
-        ending = load<u16>(here + length - 1);
+        // All other places are farther away, so with this length, they save no more
+        tried = length;
+        ending = load<u32>(here + length - 3);
       }
     }
 
@@ -1069,25 +1220,23 @@ function findMatch(at: i32, candidate: i32, atLeast: i32, size: i32): u32 {
     place = next;
   }
 
-  // Three bytes from far away take more bits than as literals
-  return bestDistance > 0 && !(bestLength === MIN_MATCH && bestDistance > 4096)
-    ? (bestLength << 16) | bestDistance
-    : 0;
+  return best;
 }
 
 /** Divide the data into literals and matches, and write them. */
 function writeAll(size: i32): void {
-  const last = size - MIN_MATCH;
+  const last = size - HASH_SIZE;
+  const all = input + size;
   let at = 0;
   let match: u32 = 0;
 
   while (at < size) {
     if (match === 0 && at <= last) {
-      match = findMatch(at, remember(at), MIN_MATCH - 1, size);
+      match = findMatch(at, remember(at), 0, size);
     }
 
     if (match === 0) {
-      add(load<u8>(input + at), input + at + 1);
+      add(load<u8>(input + at), input + at + 1, all);
       at++;
       continue;
     }
@@ -1096,20 +1245,36 @@ function writeAll(size: i32): void {
 
     // If a longer match starts at the next byte, that one is better
     if (length < LONG_MATCH && at + 1 <= last) {
-      const better = findMatch(at + 1, remember(at + 1), length, size);
+      const better = findMatch(at + 1, remember(at + 1), match, size);
 
       if (better !== 0) {
-        add(load<u8>(input + at), input + at + 1);
+        add(load<u8>(input + at), input + at + 1, all);
         at++;
         match = better;
         continue;
       }
     }
 
-    add(match, input + at + length);
+    add(match, input + at + length, all);
 
+    const stop = min(at + length, last + 1);
     // The next byte was looked at already, but not if the match is long
-    for (let i = at + (length < LONG_MATCH ? 2 : 1); i < at + length && i <= last; i++) {
+    let i = at + (length < LONG_MATCH ? 2 : 1);
+
+    // What is in the middle of a long match is there once more, where the match leads to. But if the match repeats
+    // itself, the last of these is the nearest one for what comes next
+    const distance = <i32>(match & 0xffff);
+    const tail = distance < length ? max(distance, EDGE) : EDGE;
+
+    if (length > EDGE + tail) {
+      for (const pause = at + EDGE; i < pause; i++) {
+        remember(i);
+      }
+
+      i = at + length - tail;
+    }
+
+    for (; i < stop; i++) {
       remember(i);
     }
 
@@ -1117,17 +1282,35 @@ function writeAll(size: i32): void {
     match = 0;
   }
 
-  writeBlock(input + size, true);
+  writeBlock(all, true);
   align();
 }
 
+/** Every other byte of eight */
+const EVEN_BYTES: u64 = ((<u64>0x00ff00ff) << 32) | 0x00ff00ff;
+
 function adler32(size: usize): u32 {
+  const to = input + size;
   let a: u32 = 1;
   let b: u32 = 0;
+  let at = input;
 
-  for (let at = input, to = input + size; at < to;) {
+  while (at < to) {
     // The most bytes that cannot overflow 32 bits
-    for (const stop = min(at + 5552, to); at < stop; at++) {
+    const stop = min(at + 5552, to);
+
+    // Eight at once, as four numbers of 16 bits twice. A product has the sum of all four in its highest bits
+    for (; at + 8 <= stop; at += 8) {
+      const bytes = load<u64>(at);
+      const even = bytes & EVEN_BYTES;
+      const odd = (bytes >> 8) & EVEN_BYTES;
+
+      // The first byte is in the next eight sums, the second one in seven...
+      b += (a << 3) + <u32>((even * 0x0008000600040002 + odd * 0x0007000500030001) >> 48);
+      a += <u32>(((even + odd) * 0x0001000100010001) >> 48);
+    }
+
+    for (; at < stop; at++) {
       a += load<u8>(at);
       b += a;
     }
@@ -1152,9 +1335,13 @@ export function deflate(size: usize): i32 {
   // Clearing large tables would take longer than compressing a small stream
   const sizeBits = min(32 - clz(<u32>size), WINDOW_BITS);
   const hashBits = min(sizeBits + 2, HASH_BITS);
+  const nearBits = min(sizeBits + 2, NEAR_BITS);
 
+  maxChain = size > SMALL ? LARGE_CHAIN : SMALL_CHAIN;
   windowMask = (1 << sizeBits) - 1;
   hashShift = 32 - hashBits;
+  nearShift = 32 - nearBits;
+  memory.fill(near, 0, 4 << nearBits);
   memory.fill(head, 0, 4 << hashBits);
   memory.fill(previous, 0, 4 << sizeBits);
 
@@ -1163,6 +1350,7 @@ export function deflate(size: usize): i32 {
   end = output;
   put(0x9c78, 16);
   startBlock(input);
+  setCosts(input, input + size, true);
   writeAll(<i32>size);
   put(bswap(adler32(size)), 32);
 

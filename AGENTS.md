@@ -52,6 +52,7 @@ packages/
   test-utils/        helpers for tests, not published
   benchmark/         measures Kradat and other libraries, not published. Its readme has the results
 docs/              for the people who use Kradat. roadmap.md is for us too
+  agents/          what we have learned, for everybody who works on Kradat. Not on the web site
 scripts/
   packages/        makes the packages that are published, and tries them
   site/            makes the web pages of README.md and docs/, with the title of each for search engines, and the
@@ -62,7 +63,8 @@ scripts/
   sponsors/        writes the part of README.md about sponsors, as their tiers on GitHub promise
   wasm/            our own code in AssemblyScript, which becomes WebAssembly: flate.as.ts is the compression for browsers,
                    and webp/ reads WebP images and writes JPEG files. After a change there, `bun scripts/wasm/build.ts`
-                   compiles it into `syntax/flate-wasm.generated.ts` and `plugin-webp/src/webp.generated.ts`
+                   compiles it into `syntax/flate-wasm.generated.ts` and `plugin-webp/src/webp.generated.ts`.
+                   Read docs/agents/webassembly.md first: it says how to measure, and what helped and what did not
 ```
 
 A folder of `kradat/src` imports only from itself and from the folders above it in this list. Only

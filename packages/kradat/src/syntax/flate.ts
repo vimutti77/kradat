@@ -434,18 +434,48 @@ const WINDOW_BITS = 15;
 const WINDOW = 1 << WINDOW_BITS;
 const MIN_MATCH = 3;
 const MAX_MATCH = 258;
-const HASH_BITS = 15;
-/** How many earlier places to look at for a match: more is slower and smaller */
-const MAX_CHAIN = 64;
+/**
+ * Places are found by a hash of four bytes. With three, most places that it finds are no better than literals. For
+ * matches of three bytes, there is only the latest place
+ */
+const HASH_SIZE = 4;
+const HASH_BITS = 16;
+const NEAR_BITS = 13;
+/**
+ * How many earlier places to look at for a match: more is slower and smaller. Data over `SMALL` is nearly always an
+ * image, where more places take much time and save little. Lists of numbers, such as tables, need more of them
+ */
+const SMALL = 1 << 17;
+const SMALL_CHAIN = 64;
+const LARGE_CHAIN = 12;
 /** A match this long is good enough to stop looking */
 const GOOD_MATCH = 64;
 /** After a match this long, a better one at the next byte is hardly worth the time (RFC 1951, 4) */
 const LONG_MATCH = 32;
-/** How many places to look at for a better one, after a match of at least `FAIR_MATCH` */
-const SHORT_CHAIN = 16;
+/** After a match of at least this length, a quarter of the places is enough for a better one */
 const FAIR_MATCH = 8;
+/** How many places to remember at both ends of a long match */
+const EDGE = 16;
 /** Literals and matches in a block */
 const BLOCK_SIZE = 1 << 15;
+/**
+ * After so many bytes, a block also ends if it has at least `FAIR_SIZE` of them: other parts of an image need other
+ * codes. Those of a new block take about 80 bytes, which is too much for a few long matches
+ */
+const BLOCK_BYTES = 1 << 17;
+const FAIR_SIZE = 1024;
+
+// What literals and matches take, in 1/16 of a bit. See `Costs`
+/** How many bytes to look at for a guess */
+const SAMPLE = 1 << 15;
+/** Equal bytes after so many others become a match, and never literals */
+const SHORT_RUN = 4;
+/** Literals share their codes with the lengths of matches, so they take a little more than alone */
+const SHARED = 8;
+const USUAL_LITERAL = 8 << 4;
+const USUAL_MATCH = 12 << 4;
+/** With fewer of them in a block, their codes say little */
+const ENOUGH = 64;
 
 /** The code for a length or distance, by its value */
 function codeTable({ base }: Ranges, size: number): Uint8Array {
@@ -615,6 +645,116 @@ function packLengths(lengths: Uint8Array): Array<[symbol: number, extra: number,
 const lastUsed = (lengths: Uint8Array, atLeast: number): number =>
   Math.max(atLeast, lengths.findLastIndex(length => length > 0) + 1);
 
+/** About the logarithm to the base 2, in 1/16. Between the powers of two, it is a straight line */
+function log2(value: number): number {
+  const whole = 31 - Math.clz32(value);
+
+  return (whole << 4) + ((value << 4) >> whole) - 16;
+}
+
+/** How many bits a literal takes, going by the next bytes alone: their entropy */
+function guessLiteralCost(data: Uint8Array, from: number): number {
+  const counts = new Uint32Array(256);
+  let counted = 0;
+  let run = 0;
+  let last = -1;
+
+  for (let i = from, end = Math.min(from + SAMPLE, data.length); i < end; i++) {
+    const byte = data[i];
+
+    run = byte === last ? run + 1 : 0;
+    last = byte;
+
+    if (run < SHORT_RUN) {
+      counts[byte]++;
+      counted++;
+    }
+  }
+
+  if (counted === 0) {
+    return USUAL_LITERAL;
+  }
+
+  const all = log2(counted);
+  let bits = 0;
+
+  for (const count of counts) {
+    bits += count > 0 ? count * (all - log2(count)) : 0;
+  }
+
+  return Math.max(Math.floor(bits / counted) + SHARED, 1 << 4);
+}
+
+/**
+ * How many bits literals and matches take. A match of five bytes can take more than five literals: in photos, a literal
+ * has about three bits, and a match twenty.
+ *
+ * What they take is only known when the block is complete, so this is a guess, from two sides. The bytes that come next
+ * say what literals take if there are few matches, as in photos. The codes of the block before say it if there are many,
+ * as in scanned pages. With only one of them, the other kind of image gets up to 15 % larger.
+ */
+class Costs {
+  private literal: number;
+  private match = USUAL_MATCH;
+  /** The longest match that saves nothing, however near it is */
+  useless: number;
+
+  constructor(private readonly data: Uint8Array) {
+    this.literal = guessLiteralCost(data, 0);
+    this.useless = this.findUseless();
+  }
+
+  private findUseless(): number {
+    return Math.min(Math.floor(this.match / this.literal), FAIR_MATCH * 2);
+  }
+
+  /** How many bits a match saves, compared with literals */
+  savingOf(length: number, distance: number): number {
+    return length * this.literal - this.match - (DISTANCES.extra[DISTANCE_CODE[distance]] << 4);
+  }
+
+  /**
+   * Get ready for the block that starts at `next`.
+   *
+   * @param literalCounts How often each symbol occurs in the block before
+   * @param literalLengths And how long its code is
+   */
+  learn(
+    next: number,
+    literalCounts: Uint32Array,
+    literalLengths: Uint8Array,
+    distanceCounts: Uint32Array,
+    distanceLengths: Uint8Array,
+  ): void {
+    let literals = 0;
+    let literalBits = 0;
+    let matches = 0;
+    let matchBits = 0;
+
+    for (let byte = 0; byte < 256; byte++) {
+      literals += literalCounts[byte];
+      literalBits += literalCounts[byte] * literalLengths[byte];
+    }
+
+    for (let code = 0; code < LENGTHS.base.length; code++) {
+      const count = literalCounts[257 + code];
+
+      matches += count;
+      matchBits += count * (literalLengths[257 + code] + LENGTHS.extra[code]);
+    }
+
+    for (let code = 0; code < distanceCounts.length; code++) {
+      matchBits += distanceCounts[code] * distanceLengths[code];
+    }
+
+    const learned = literals > ENOUGH ? Math.floor((literalBits * 16) / literals) : USUAL_LITERAL;
+
+    this.literal = (guessLiteralCost(this.data, next) + learned) >> 1;
+    this.match = matches > ENOUGH ? Math.floor((matchBits * 16) / matches) : USUAL_MATCH;
+    this.useless = this.findUseless();
+  }
+}
+
 class Deflater {
   private readonly writer: BitWriter;
   /** A literal, or length × 65536 + distance */
@@ -624,6 +764,7 @@ class Deflater {
   private distanceCounts = new Uint32Array(30);
   /** Where the block starts in the data */
   private blockStart = 0;
+  private readonly costs: Costs;
 
   constructor(
     private readonly data: Uint8Array,
@@ -631,63 +772,98 @@ class Deflater {
   ) {
     this.writer = new BitWriter(output);
     this.tokens = new Uint32Array(Math.min(data.length, BLOCK_SIZE));
+    this.costs = new Costs(data);
   }
 
   run(): void {
-    const { data } = this;
-    const last = data.length - MIN_MATCH;
+    const { data, costs } = this;
+    const last = data.length - HASH_SIZE;
     // The latest place of each hash, and the one before each place. Both plus one
     // Most streams are small, and clearing large tables would take longer than compressing them
     const sizeBits = Math.min(32 - Math.clz32(data.length), WINDOW_BITS);
     const hashBits = Math.min(sizeBits + 2, HASH_BITS);
+    const nearBits = Math.min(sizeBits + 2, NEAR_BITS);
     const head = new Int32Array(1 << hashBits);
     const previous = new Int32Array(1 << sizeBits);
+    /** The latest place of each hash of three bytes, plus one */
+    const near = new Int32Array(1 << nearBits);
     const mask = previous.length - 1;
+    const maxChain = data.length > SMALL ? LARGE_CHAIN : SMALL_CHAIN;
+    /** What `remember()` found in `near`, or -1 */
+    let nearest = -1;
 
     const remember = (at: number): number => {
-      const hash =
-        Math.imul((data[at] << 16) | (data[at + 1] << 8) | data[at + 2], 0x9e3779b1) >>>
-        (32 - hashBits);
+      const three = (data[at] << 8) | (data[at + 1] << 16) | (data[at + 2] << 24);
+      const four = (three >>> 8) | (data[at + 3] << 24);
+      const hash = Math.imul(four, 0x9e3779b1) >>> (32 - hashBits);
+      const nearHash = Math.imul(three, 0x9e3779b1) >>> (32 - nearBits);
       const candidate = head[hash];
 
+      nearest = near[nearHash] - 1;
+      near[nearHash] = at + 1;
       previous[at & mask] = candidate;
       head[hash] = at + 1;
 
       return candidate - 1;
     };
 
-    const findMatch = (at: number, candidate: number, atLeast: number): number => {
+    /** Look for a match that is longer and saves more than `other`, which can be 0. Gives 0 if there is none. */
+    const findMatch = (at: number, candidate: number, other: number): number => {
       const longest = Math.min(MAX_MATCH, data.length - at);
-      const chain = atLeast < FAIR_MATCH ? MAX_CHAIN : SHORT_CHAIN;
       const first = Math.max(0, at - WINDOW);
-      let bestLength = atLeast;
-      let bestDistance = 0;
+      // The next one has to be longer than this, but it is not always that of the best
+      let tried = other >>> 16;
+      const chain = tried < FAIR_MATCH ? maxChain : maxChain >> 2;
+      let bestSaving = 0;
+      let best = 0;
 
-      if (bestLength >= longest) {
-        return 0;
+      if (other !== 0) {
+        bestSaving = costs.savingOf(tried, other & 0xffff);
+      } else {
+        if (
+          nearest >= first &&
+          data[nearest] === data[at] &&
+          data[nearest + 1] === data[at + 1] &&
+          data[nearest + 2] === data[at + 2]
+        ) {
+          bestSaving = Math.max(0, costs.savingOf(MIN_MATCH, at - nearest));
+          best = bestSaving > 0 ? MIN_MATCH * 65536 + at - nearest : 0;
+        }
+
+        tried = Math.max(MIN_MATCH, costs.useless);
+      }
+
+      if (tried >= longest) {
+        return best;
       }
 
       // What a longer match has at its end. All candidates are compared with it, which is most of the work
-      let end = data[at + bestLength];
-      let beforeEnd = data[at + bestLength - 1];
+      let end = data[at + tried];
+      let beforeEnd = data[at + tried - 1];
 
       for (let i = 0, place = candidate; i < chain && place >= first; i++) {
         // Most places are no better, and nearly all of those differ here
-        if (data[place + bestLength] === end && data[place + bestLength - 1] === beforeEnd) {
+        if (data[place + tried] === end && data[place + tried - 1] === beforeEnd) {
           let length = 0;
 
           while (length < longest && data[place + length] === data[at + length]) {
             length++;
           }
 
-          if (length > bestLength) {
-            bestLength = length;
-            bestDistance = at - place;
+          if (length > tried) {
+            const saving = costs.savingOf(length, at - place);
+
+            if (saving > bestSaving) {
+              bestSaving = saving;
+              best = length * 65536 + at - place;
+            }
 
             if (length >= GOOD_MATCH || length === longest) {
               break;
             }
 
+            // All other places are farther away, so with this length, they save no more
+            tried = length;
             end = data[at + length];
             beforeEnd = data[at + length - 1];
           }
@@ -703,17 +879,14 @@ class Deflater {
         place = next;
       }
 
-      // Three bytes from far away take more bits than as literals
-      return bestDistance > 0 && !(bestLength === MIN_MATCH && bestDistance > 4096)
-        ? bestLength * 65536 + bestDistance
-        : 0;
+      return best;
     };
 
     let at = 0;
     let match = 0;
 
     while (at < data.length) {
-      match ||= at <= last ? findMatch(at, remember(at), MIN_MATCH - 1) : 0;
+      match ||= at <= last ? findMatch(at, remember(at), 0) : 0;
 
       if (match === 0) {
         this.add(data[at], at + 1);
@@ -725,7 +898,7 @@ class Deflater {
 
       // If a longer match starts at the next byte, that one is better
       if (length < LONG_MATCH && at + 1 <= last) {
-        const better = findMatch(at + 1, remember(at + 1), length);
+        const better = findMatch(at + 1, remember(at + 1), match);
 
         if (better !== 0) {
           this.add(data[at], at + 1);
@@ -737,8 +910,24 @@ class Deflater {
 
       this.add(match, at + length);
 
+      const stop = Math.min(at + length, last + 1);
       // The next byte was looked at already, but not if the match is long
-      for (let i = at + (length < LONG_MATCH ? 2 : 1); i < at + length && i <= last; i++) {
+      let i = at + (length < LONG_MATCH ? 2 : 1);
+
+      // What is in the middle of a long match is there once more, where the match leads to. But if the match repeats
+      // itself, the last of these is the nearest one for what comes next
+      const distance = match & 0xffff;
+      const tail = distance < length ? Math.max(distance, EDGE) : EDGE;
+
+      if (length > EDGE + tail) {
+        for (const pause = at + EDGE; i < pause; i++) {
+          remember(i);
+        }
+
+        i = at + length - tail;
+      }
+
+      for (; i < stop; i++) {
         remember(i);
       }
 
@@ -761,7 +950,10 @@ class Deflater {
       this.distanceCounts[DISTANCE_CODE[token & 0xffff]]++;
     }
 
-    if (this.tokenCount === BLOCK_SIZE) {
+    if (
+      this.tokenCount === BLOCK_SIZE ||
+      (end - this.blockStart >= BLOCK_BYTES && this.tokenCount >= FAIR_SIZE)
+    ) {
       this.flush(end, false);
     }
   }
@@ -844,6 +1036,10 @@ class Deflater {
 
         this.writeTokens(literalLengths, distanceLengths);
       }
+    }
+
+    if (!last) {
+      this.costs.learn(end, literalCounts, literalLengths, distanceCounts, distanceLengths);
     }
 
     this.blockStart = end;
